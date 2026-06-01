@@ -1,0 +1,309 @@
+<script setup lang="ts">
+import { nextTick, onMounted, ref } from "vue";
+import { TabsContent, TabsIndicator, TabsList, TabsRoot, TabsTrigger } from "reka-ui";
+import { FolderInput, History, Images, RefreshCw, Sparkles } from "@lucide/vue";
+import { open } from "@tauri-apps/plugin-dialog";
+import CollectionManager from "./lib/components/CollectionManager.vue";
+import UsageHistoryPanel from "./lib/components/UsageHistoryPanel.vue";
+import WallpaperDetail from "./lib/components/WallpaperDetail.vue";
+import WallpaperInbox from "./lib/components/WallpaperInbox.vue";
+import WallpaperLibrary from "./lib/components/WallpaperLibrary.vue";
+import {
+  acceptWallpaper,
+  addImportSource,
+  createCollection,
+  deleteCollection,
+  emptyWallpaperFilter,
+  listCollections,
+  listInbox,
+  listWallpapers,
+  rejectWallpaper,
+  updateCollection,
+  type WallpaperCollection,
+  type WallpaperItem,
+} from "./lib/wallpaper-library";
+import {
+  applyWallpaper,
+  listUsageHistory,
+  type WallpaperUsageEntry,
+} from "./lib/wallpaper-application";
+import { palette } from "./lib/design/tokens";
+
+const activeTab = ref("inbox");
+const importPath = ref("");
+const statusMessage = ref("Ready");
+const inbox = ref<WallpaperItem[]>([]);
+const wallpapers = ref<WallpaperItem[]>([]);
+const collections = ref<WallpaperCollection[]>([]);
+const history = ref<WallpaperUsageEntry[]>([]);
+const selected = ref<WallpaperItem | null>(null);
+const reviewTags = ref<string[]>(["calm"]);
+const reviewCollectionIds = ref<string[]>([]);
+const pendingId = ref<string | null>(null);
+const importing = ref(false);
+const applying = ref(false);
+const importSourceStorageKey = "seren.importSource";
+const waitForPaint = async () => {
+  await nextTick();
+  await new Promise<void>((resolve) => window.requestAnimationFrame(() => resolve()));
+};
+
+const parentFolder = (path: string) => {
+  const normalized = path.replaceAll("\\", "/");
+  const index = normalized.lastIndexOf("/");
+  return index > 0 ? normalized.slice(0, index) : "";
+};
+
+const inferSourceFromWallpapers = (items: WallpaperItem[]) => {
+  const folders = items
+    .map((item) => item.source_path)
+    .filter((path): path is string => Boolean(path))
+    .map(parentFolder)
+    .filter(Boolean);
+  if (!folders.length) return "";
+
+  return folders.reduce((common, folder) => {
+    while (common && folder !== common && !folder.startsWith(`${common}/`)) {
+      common = parentFolder(common);
+    }
+    return common;
+  });
+};
+
+const importSource = async (path: string) => {
+  importing.value = true;
+  try {
+    window.localStorage.setItem(importSourceStorageKey, path);
+    statusMessage.value = "Scanning source...";
+    await waitForPaint();
+    const summary = await addImportSource(path);
+    statusMessage.value = `${summary.discovered} scanned, ${summary.created} added, ${summary.duplicate} duplicate, ${summary.unsupported} unsupported, ${summary.failed} failed`;
+    await loadLibrary();
+  } finally {
+    importing.value = false;
+  }
+};
+
+const loadLibrary = async () => {
+  const [nextInbox, nextWallpapers, nextHistory] = await Promise.all([
+    listInbox(),
+    listWallpapers(emptyWallpaperFilter()),
+    listUsageHistory(),
+  ]);
+  const nextCollections = await listCollections();
+  inbox.value = nextInbox;
+  wallpapers.value = nextWallpapers;
+  history.value = nextHistory;
+  collections.value = nextCollections;
+  if (!importPath.value.trim()) {
+    const inferredSource = inferSourceFromWallpapers([...nextInbox, ...nextWallpapers]);
+    if (inferredSource) {
+      importPath.value = inferredSource;
+      window.localStorage.setItem(importSourceStorageKey, inferredSource);
+    }
+  }
+  reviewCollectionIds.value = reviewCollectionIds.value.filter((id) =>
+    nextCollections.some((collection) => collection.id === id),
+  );
+  if (selected.value) {
+    selected.value =
+      nextInbox.find((item) => item.id === selected.value?.id) ??
+      nextWallpapers.find((item) => item.id === selected.value?.id) ??
+      selected.value;
+  }
+};
+
+const refreshImportSource = async () => {
+  const path = importPath.value.trim();
+  if (!path) {
+    statusMessage.value = "Choose an import source to rescan";
+    await loadLibrary();
+    return;
+  }
+  await importSource(path);
+};
+
+const runImport = async () => {
+  const path = importPath.value.trim();
+  if (!path) return;
+  await importSource(path);
+};
+
+const chooseImportSource = async () => {
+  if (importing.value) return;
+  try {
+    const selectedPath = await open({
+      directory: true,
+      multiple: false,
+      title: "Choose wallpaper folder",
+    });
+    if (!selectedPath || Array.isArray(selectedPath)) return;
+    importPath.value = selectedPath;
+    await importSource(selectedPath);
+  } catch (error) {
+    statusMessage.value =
+      error instanceof Error ? error.message : "Unable to open the source picker";
+  }
+};
+
+const accept = async (wallpaper: WallpaperItem) => {
+  pendingId.value = wallpaper.id;
+  try {
+    await acceptWallpaper(
+      wallpaper.id,
+      reviewTags.value.map((tag) => tag.trim()).filter(Boolean),
+      reviewCollectionIds.value,
+    );
+    await loadLibrary();
+  } finally {
+    pendingId.value = null;
+  }
+};
+
+const reject = async (wallpaper: WallpaperItem) => {
+  pendingId.value = wallpaper.id;
+  try {
+    await rejectWallpaper(wallpaper.id, "not for this library");
+    await loadLibrary();
+  } finally {
+    pendingId.value = null;
+  }
+};
+
+const createAtmosphereCollection = async (name: string) => {
+  const collection = await createCollection(name);
+  collections.value = [...collections.value, collection];
+};
+
+const renameCollection = async (id: string, name: string, description?: string | null) => {
+  await updateCollection(id, name, description ?? undefined);
+  await loadLibrary();
+};
+
+const removeCollection = async (id: string) => {
+  await deleteCollection(id);
+  collections.value = collections.value.filter((collection) => collection.id !== id);
+  reviewCollectionIds.value = reviewCollectionIds.value.filter(
+    (collectionId) => collectionId !== id,
+  );
+};
+
+const applySelected = async (wallpaper: WallpaperItem) => {
+  applying.value = true;
+  try {
+    await applyWallpaper(wallpaper.id);
+    statusMessage.value = "Wallpaper applied";
+    await loadLibrary();
+  } finally {
+    applying.value = false;
+  }
+};
+
+onMounted(() => {
+  importPath.value = window.localStorage.getItem(importSourceStorageKey) ?? "";
+  loadLibrary().catch((error) => {
+    statusMessage.value = error instanceof Error ? error.message : "Unable to load library";
+  });
+});
+</script>
+
+<template>
+  <main class="min-h-screen text-stone-100" :style="{ backgroundColor: palette.ink }">
+    <div class="window-drag-region" data-tauri-drag-region aria-hidden="true"></div>
+    <section class="app-shell">
+      <aside class="sidebar">
+        <div class="brand-mark">
+          <Sparkles :size="18" aria-hidden="true" />
+          <span>Seren</span>
+        </div>
+
+        <form class="import-box" @submit.prevent="runImport">
+          <label for="import-path">Import source</label>
+          <div>
+            <input id="import-path" v-model="importPath" placeholder="/Users/name/Pictures" />
+            <button
+              type="button"
+              title="Choose and import source"
+              :disabled="importing"
+              @click="chooseImportSource"
+            >
+              <FolderInput :size="16" aria-hidden="true" />
+            </button>
+          </div>
+        </form>
+
+        <p class="status-line">{{ statusMessage }}</p>
+      </aside>
+
+      <TabsRoot v-model="activeTab" class="workspace">
+        <header class="workspace-header">
+          <div>
+            <p class="eyebrow">Local-first atmosphere library</p>
+            <h1>Wallpaper management</h1>
+          </div>
+          <button
+            class="refresh-button"
+            :class="{ 'is-loading': importing }"
+            type="button"
+            :title="importPath.trim() ? 'Rescan import source' : 'Refresh library'"
+            :disabled="importing"
+            @click="refreshImportSource"
+          >
+            <RefreshCw :size="16" aria-hidden="true" />
+          </button>
+        </header>
+
+        <TabsList class="tab-list" aria-label="Wallpaper workflow">
+          <TabsTrigger class="tab-trigger" value="inbox">
+            <FolderInput :size="16" aria-hidden="true" />
+            <span>Inbox</span>
+          </TabsTrigger>
+          <TabsTrigger class="tab-trigger" value="library">
+            <Images :size="16" aria-hidden="true" />
+            <span>Library</span>
+          </TabsTrigger>
+          <TabsTrigger class="tab-trigger" value="history">
+            <History :size="16" aria-hidden="true" />
+            <span>History</span>
+          </TabsTrigger>
+          <TabsIndicator class="tab-indicator" />
+        </TabsList>
+
+        <TabsContent value="inbox" class="workflow-grid">
+          <WallpaperInbox
+            :items="inbox"
+            v-model:selected-tags="reviewTags"
+            v-model:selected-collection-ids="reviewCollectionIds"
+            :collections="collections"
+            :pending-id="pendingId"
+            @accept="accept"
+            @reject="reject"
+            @select="selected = $event"
+          />
+          <WallpaperDetail :wallpaper="selected" :applying="applying" @apply="applySelected" />
+        </TabsContent>
+
+        <TabsContent value="library" class="workflow-grid">
+          <WallpaperLibrary
+            :wallpapers="wallpapers"
+            :selected-id="selected?.id"
+            @select="selected = $event"
+          />
+          <div class="side-stack">
+            <CollectionManager
+              :collections="collections"
+              @create="createAtmosphereCollection"
+              @rename="renameCollection"
+              @delete="removeCollection"
+            />
+            <WallpaperDetail :wallpaper="selected" :applying="applying" @apply="applySelected" />
+          </div>
+        </TabsContent>
+
+        <TabsContent value="history">
+          <UsageHistoryPanel :history="history" />
+        </TabsContent>
+      </TabsRoot>
+    </section>
+  </main>
+</template>

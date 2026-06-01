@@ -1,0 +1,41 @@
+{
+  "name": "seren",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "dev:app": "tauri dev",
+    "typecheck": "vue-tsc --noEmit",
+    "lint": "oxlint --vue-plugin src vite.config.ts",
+    "format": "oxfmt src vite.config.ts package.json index.html tsconfig.json .oxfmtrc.json .oxlintrc.json",
+    "format:check": "oxfmt --check src vite.config.ts package.json index.html tsconfig.json .oxfmtrc.json .oxlintrc.json",
+    "test:unit": "vitest run",
+    "build": "vue-tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "tauri": "tauri"
+  },
+  "dependencies": {
+    "@lucide/vue": "1.17.0",
+    "@tailwindcss/vite": "4.3.0",
+    "@tanstack/vue-virtual": "3.13.26",
+    "@tauri-apps/api": "2.11.0",
+    "@tauri-apps/plugin-dialog": "2.7.1",
+    "@vitejs/plugin-vue": "6.0.7",
+    "@vueuse/core": "14.3.0",
+    "reka-ui": "2.9.8",
+    "tailwindcss": "4.3.0",
+    "typescript": "6.0.3",
+    "vite": "8.0.14",
+    "vue": "3.5.35",
+    "vue-tsc": "3.3.2"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "2.11.2",
+    "happy-dom": "20.9.0",
+    "oxfmt": "0.52.0",
+    "oxlint": "1.67.0",
+    "vitest": "4.1.7"
+  },
+  "packageManager": "pnpm@10.8.1"
+}
