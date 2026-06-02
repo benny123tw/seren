@@ -1,7 +1,16 @@
 <script setup lang="ts">
-import { nextTick, onMounted, ref } from "vue";
+import { computed, nextTick, onMounted, ref } from "vue";
 import { TabsContent, TabsIndicator, TabsList, TabsRoot, TabsTrigger } from "reka-ui";
-import { FolderInput, History, Images, RefreshCw, Sparkles } from "@lucide/vue";
+import {
+  Folder,
+  FolderInput,
+  FolderPlus,
+  History,
+  Images,
+  RefreshCw,
+  Settings2,
+  Sparkles,
+} from "@lucide/vue";
 import { open } from "@tauri-apps/plugin-dialog";
 import CollectionManager from "./lib/components/CollectionManager.vue";
 import UsageHistoryPanel from "./lib/components/UsageHistoryPanel.vue";
@@ -27,9 +36,10 @@ import {
   listUsageHistory,
   type WallpaperUsageEntry,
 } from "./lib/wallpaper-application";
-import { palette } from "./lib/design/tokens";
 
 const activeTab = ref("inbox");
+const showingLaunch = ref(true);
+const showingAppShell = ref(false);
 const importPath = ref("");
 const statusMessage = ref("Ready");
 const inbox = ref<WallpaperItem[]>([]);
@@ -42,6 +52,7 @@ const reviewCollectionIds = ref<string[]>([]);
 const pendingId = ref<string | null>(null);
 const importing = ref(false);
 const applying = ref(false);
+const showingSourceManager = ref(false);
 const importSourceStorageKey = "seren.importSource";
 const waitForPaint = async () => {
   await nextTick();
@@ -53,6 +64,17 @@ const parentFolder = (path: string) => {
   const index = normalized.lastIndexOf("/");
   return index > 0 ? normalized.slice(0, index) : "";
 };
+
+const folderName = (path: string) => {
+  const normalized = path.replaceAll("\\", "/").replace(/\/$/, "");
+  const index = normalized.lastIndexOf("/");
+  return index >= 0 ? normalized.slice(index + 1) : normalized;
+};
+
+const currentSourceName = computed(() => {
+  const path = importPath.value.trim();
+  return path ? folderName(path) : "No source selected";
+});
 
 const inferSourceFromWallpapers = (items: WallpaperItem[]) => {
   const folders = items
@@ -120,12 +142,6 @@ const refreshImportSource = async () => {
     await loadLibrary();
     return;
   }
-  await importSource(path);
-};
-
-const runImport = async () => {
-  const path = importPath.value.trim();
-  if (!path) return;
   await importSource(path);
 };
 
@@ -201,109 +217,148 @@ const applySelected = async (wallpaper: WallpaperItem) => {
 
 onMounted(() => {
   importPath.value = window.localStorage.getItem(importSourceStorageKey) ?? "";
-  loadLibrary().catch((error) => {
-    statusMessage.value = error instanceof Error ? error.message : "Unable to load library";
-  });
+  loadLibrary()
+    .catch((error) => {
+      statusMessage.value = error instanceof Error ? error.message : "Unable to load library";
+    })
+    .finally(() => {
+      window.setTimeout(() => {
+        showingLaunch.value = false;
+        showingAppShell.value = true;
+      }, 720);
+    });
 });
 </script>
 
 <template>
-  <main class="min-h-screen text-stone-100" :style="{ backgroundColor: palette.ink }">
+  <main class="min-h-screen text-stone-100">
     <div class="window-drag-region" data-tauri-drag-region aria-hidden="true"></div>
-    <section class="app-shell">
-      <aside class="sidebar">
-        <div class="brand-mark">
-          <Sparkles :size="18" aria-hidden="true" />
+    <Transition name="launch-screen">
+      <section v-if="showingLaunch" class="launch-screen" aria-label="Seren is launching">
+        <div class="launch-logo" data-tauri-drag-region>
+          <Sparkles :size="42" aria-hidden="true" />
           <span>Seren</span>
         </div>
+      </section>
+    </Transition>
+    <Transition name="app-shell">
+      <section v-if="showingAppShell" class="app-shell">
+        <aside class="sidebar">
+          <nav class="sidebar-nav" aria-label="Wallpaper sources">
+            <section class="sidebar-section">
+              <p class="sidebar-heading">Sources</p>
+              <button
+                class="sidebar-item sidebar-item-primary"
+                type="button"
+                :disabled="importing"
+                @click="chooseImportSource"
+              >
+                <FolderPlus :size="16" aria-hidden="true" />
+                <span>Add source folder</span>
+              </button>
+              <button
+                class="sidebar-item"
+                :class="{ 'is-loading': importing }"
+                type="button"
+                :disabled="importing || !importPath.trim()"
+                @click="refreshImportSource"
+              >
+                <RefreshCw :size="16" aria-hidden="true" />
+                <span>Rescan source</span>
+              </button>
+              <button
+                class="sidebar-item"
+                type="button"
+                :aria-expanded="showingSourceManager"
+                @click="showingSourceManager = !showingSourceManager"
+              >
+                <Settings2 :size="16" aria-hidden="true" />
+                <span>Manage sources</span>
+              </button>
 
-        <form class="import-box" @submit.prevent="runImport">
-          <label for="import-path">Import source</label>
-          <div>
-            <input id="import-path" v-model="importPath" placeholder="/Users/name/Pictures" />
+              <div v-if="showingSourceManager" class="source-summary">
+                <div>
+                  <Folder :size="15" aria-hidden="true" />
+                  <strong>{{ currentSourceName }}</strong>
+                </div>
+                <p>{{ importPath.trim() || "Choose a folder to begin." }}</p>
+              </div>
+            </section>
+          </nav>
+
+          <p class="status-line sidebar-status">{{ statusMessage }}</p>
+        </aside>
+
+        <TabsRoot v-model="activeTab" class="workspace">
+          <header class="workspace-header">
+            <div>
+              <p class="eyebrow">Local-first atmosphere library</p>
+              <h1>Wallpaper management</h1>
+            </div>
             <button
+              class="refresh-button"
+              :class="{ 'is-loading': importing }"
               type="button"
-              title="Choose and import source"
+              :title="importPath.trim() ? 'Rescan import source' : 'Refresh library'"
               :disabled="importing"
-              @click="chooseImportSource"
+              @click="refreshImportSource"
             >
-              <FolderInput :size="16" aria-hidden="true" />
+              <RefreshCw :size="16" aria-hidden="true" />
             </button>
-          </div>
-        </form>
+          </header>
 
-        <p class="status-line">{{ statusMessage }}</p>
-      </aside>
+          <TabsList class="tab-list" aria-label="Wallpaper workflow">
+            <TabsTrigger class="tab-trigger" value="inbox">
+              <FolderInput :size="16" aria-hidden="true" />
+              <span>Inbox</span>
+            </TabsTrigger>
+            <TabsTrigger class="tab-trigger" value="library">
+              <Images :size="16" aria-hidden="true" />
+              <span>Library</span>
+            </TabsTrigger>
+            <TabsTrigger class="tab-trigger" value="history">
+              <History :size="16" aria-hidden="true" />
+              <span>History</span>
+            </TabsTrigger>
+            <TabsIndicator class="tab-indicator" />
+          </TabsList>
 
-      <TabsRoot v-model="activeTab" class="workspace">
-        <header class="workspace-header">
-          <div>
-            <p class="eyebrow">Local-first atmosphere library</p>
-            <h1>Wallpaper management</h1>
-          </div>
-          <button
-            class="refresh-button"
-            :class="{ 'is-loading': importing }"
-            type="button"
-            :title="importPath.trim() ? 'Rescan import source' : 'Refresh library'"
-            :disabled="importing"
-            @click="refreshImportSource"
-          >
-            <RefreshCw :size="16" aria-hidden="true" />
-          </button>
-        </header>
-
-        <TabsList class="tab-list" aria-label="Wallpaper workflow">
-          <TabsTrigger class="tab-trigger" value="inbox">
-            <FolderInput :size="16" aria-hidden="true" />
-            <span>Inbox</span>
-          </TabsTrigger>
-          <TabsTrigger class="tab-trigger" value="library">
-            <Images :size="16" aria-hidden="true" />
-            <span>Library</span>
-          </TabsTrigger>
-          <TabsTrigger class="tab-trigger" value="history">
-            <History :size="16" aria-hidden="true" />
-            <span>History</span>
-          </TabsTrigger>
-          <TabsIndicator class="tab-indicator" />
-        </TabsList>
-
-        <TabsContent value="inbox" class="workflow-grid">
-          <WallpaperInbox
-            :items="inbox"
-            v-model:selected-tags="reviewTags"
-            v-model:selected-collection-ids="reviewCollectionIds"
-            :collections="collections"
-            :pending-id="pendingId"
-            @accept="accept"
-            @reject="reject"
-            @select="selected = $event"
-          />
-          <WallpaperDetail :wallpaper="selected" :applying="applying" @apply="applySelected" />
-        </TabsContent>
-
-        <TabsContent value="library" class="workflow-grid">
-          <WallpaperLibrary
-            :wallpapers="wallpapers"
-            :selected-id="selected?.id"
-            @select="selected = $event"
-          />
-          <div class="side-stack">
-            <CollectionManager
+          <TabsContent value="inbox" class="workflow-grid">
+            <WallpaperInbox
+              :items="inbox"
+              v-model:selected-tags="reviewTags"
+              v-model:selected-collection-ids="reviewCollectionIds"
               :collections="collections"
-              @create="createAtmosphereCollection"
-              @rename="renameCollection"
-              @delete="removeCollection"
+              :pending-id="pendingId"
+              @accept="accept"
+              @reject="reject"
+              @select="selected = $event"
             />
             <WallpaperDetail :wallpaper="selected" :applying="applying" @apply="applySelected" />
-          </div>
-        </TabsContent>
+          </TabsContent>
 
-        <TabsContent value="history">
-          <UsageHistoryPanel :history="history" />
-        </TabsContent>
-      </TabsRoot>
-    </section>
+          <TabsContent value="library" class="workflow-grid">
+            <WallpaperLibrary
+              :wallpapers="wallpapers"
+              :selected-id="selected?.id"
+              @select="selected = $event"
+            />
+            <div class="side-stack">
+              <CollectionManager
+                :collections="collections"
+                @create="createAtmosphereCollection"
+                @rename="renameCollection"
+                @delete="removeCollection"
+              />
+              <WallpaperDetail :wallpaper="selected" :applying="applying" @apply="applySelected" />
+            </div>
+          </TabsContent>
+
+          <TabsContent value="history">
+            <UsageHistoryPanel :history="history" />
+          </TabsContent>
+        </TabsRoot>
+      </section>
+    </Transition>
   </main>
 </template>
