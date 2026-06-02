@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref } from "vue";
+import { computed, nextTick, onMounted, onUnmounted, ref } from "vue";
 import { TabsContent, TabsIndicator, TabsList, TabsRoot, TabsTrigger } from "reka-ui";
 import {
   Folder,
@@ -7,6 +7,8 @@ import {
   FolderPlus,
   History,
   Images,
+  PanelLeftClose,
+  PanelLeftOpen,
   RefreshCw,
   Settings2,
   Sparkles,
@@ -40,6 +42,7 @@ import {
 const activeTab = ref("inbox");
 const showingLaunch = ref(true);
 const showingAppShell = ref(false);
+const showingSidebar = ref(true);
 const importPath = ref("");
 const statusMessage = ref("Ready");
 const inbox = ref<WallpaperItem[]>([]);
@@ -53,7 +56,10 @@ const pendingId = ref<string | null>(null);
 const importing = ref(false);
 const applying = ref(false);
 const showingSourceManager = ref(false);
+const peekingSidebar = ref(false);
 const importSourceStorageKey = "seren.importSource";
+const sidebarStorageKey = "seren.showingSidebar";
+let sidebarPeekTimeout: number | undefined;
 const waitForPaint = async () => {
   await nextTick();
   await new Promise<void>((resolve) => window.requestAnimationFrame(() => resolve()));
@@ -75,6 +81,43 @@ const currentSourceName = computed(() => {
   const path = importPath.value.trim();
   return path ? folderName(path) : "No source selected";
 });
+
+const sidebarToggleLabel = computed(() => (showingSidebar.value ? "Hide sidebar" : "Show sidebar"));
+
+const clearSidebarPeekTimeout = () => {
+  if (sidebarPeekTimeout === undefined) return;
+  window.clearTimeout(sidebarPeekTimeout);
+  sidebarPeekTimeout = undefined;
+};
+
+const revealSidebarPeek = () => {
+  if (showingSidebar.value) return;
+  clearSidebarPeekTimeout();
+  peekingSidebar.value = true;
+};
+
+const scheduleHideSidebarPeek = () => {
+  if (showingSidebar.value) return;
+  clearSidebarPeekTimeout();
+  sidebarPeekTimeout = window.setTimeout(() => {
+    peekingSidebar.value = false;
+    sidebarPeekTimeout = undefined;
+  }, 140);
+};
+
+const toggleSidebar = () => {
+  clearSidebarPeekTimeout();
+  showingSidebar.value = !showingSidebar.value;
+  peekingSidebar.value = false;
+  window.localStorage.setItem(sidebarStorageKey, String(showingSidebar.value));
+};
+
+const handleGlobalShortcut = (event: KeyboardEvent) => {
+  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "b") {
+    event.preventDefault();
+    toggleSidebar();
+  }
+};
 
 const inferSourceFromWallpapers = (items: WallpaperItem[]) => {
   const folders = items
@@ -217,6 +260,8 @@ const applySelected = async (wallpaper: WallpaperItem) => {
 
 onMounted(() => {
   importPath.value = window.localStorage.getItem(importSourceStorageKey) ?? "";
+  showingSidebar.value = window.localStorage.getItem(sidebarStorageKey) !== "false";
+  window.addEventListener("keydown", handleGlobalShortcut);
   loadLibrary()
     .catch((error) => {
       statusMessage.value = error instanceof Error ? error.message : "Unable to load library";
@@ -228,11 +273,40 @@ onMounted(() => {
       }, 720);
     });
 });
+
+onUnmounted(() => {
+  clearSidebarPeekTimeout();
+  window.removeEventListener("keydown", handleGlobalShortcut);
+});
 </script>
 
 <template>
   <main class="min-h-screen text-stone-100">
     <div class="window-drag-region" data-tauri-drag-region aria-hidden="true"></div>
+    <button
+      v-if="showingAppShell"
+      class="titlebar-sidebar-toggle"
+      type="button"
+      :title="`${sidebarToggleLabel} (⌘B)`"
+      :aria-label="sidebarToggleLabel"
+      :aria-expanded="showingSidebar"
+      aria-controls="seren-sidebar"
+      @click="toggleSidebar"
+      @mouseenter="revealSidebarPeek"
+      @mouseleave="scheduleHideSidebarPeek"
+      @focus="revealSidebarPeek"
+      @blur="scheduleHideSidebarPeek"
+    >
+      <PanelLeftClose v-if="showingSidebar" :size="15" aria-hidden="true" />
+      <PanelLeftOpen v-else :size="15" aria-hidden="true" />
+    </button>
+    <p
+      v-if="showingAppShell"
+      class="titlebar-window-title"
+      :class="{ 'is-offset-by-sidebar': showingSidebar }"
+    >
+      Wallpaper management
+    </p>
     <Transition name="launch-screen">
       <section v-if="showingLaunch" class="launch-screen" aria-label="Seren is launching">
         <div class="launch-logo" data-tauri-drag-region>
@@ -242,8 +316,20 @@ onMounted(() => {
       </section>
     </Transition>
     <Transition name="app-shell">
-      <section v-if="showingAppShell" class="app-shell">
-        <aside class="sidebar">
+      <section
+        v-if="showingAppShell"
+        class="app-shell"
+        :class="{
+          'is-sidebar-hidden': !showingSidebar,
+          'is-sidebar-peeking': peekingSidebar && !showingSidebar,
+        }"
+      >
+        <aside
+          id="seren-sidebar"
+          class="sidebar"
+          @mouseenter="revealSidebarPeek"
+          @mouseleave="scheduleHideSidebarPeek"
+        >
           <nav class="sidebar-nav" aria-label="Wallpaper sources">
             <section class="sidebar-section">
               <p class="sidebar-heading">Sources</p>
@@ -290,11 +376,37 @@ onMounted(() => {
         </aside>
 
         <TabsRoot v-model="activeTab" class="workspace">
-          <header class="workspace-header">
-            <div>
-              <p class="eyebrow">Local-first atmosphere library</p>
-              <h1>Wallpaper management</h1>
+          <header class="workspace-command-bar">
+            <h1 class="sr-only">Wallpaper management</h1>
+            <div class="workspace-metrics" aria-label="Wallpaper library summary">
+              <div>
+                <span>Inbox</span>
+                <strong>{{ inbox.length }}</strong>
+              </div>
+              <div>
+                <span>Library</span>
+                <strong>{{ wallpapers.length }}</strong>
+              </div>
+              <div>
+                <span>Used</span>
+                <strong>{{ history.length }}</strong>
+              </div>
             </div>
+            <TabsList class="tab-list" aria-label="Wallpaper workflow">
+              <TabsTrigger class="tab-trigger" value="inbox">
+                <FolderInput :size="16" aria-hidden="true" />
+                <span>Inbox</span>
+              </TabsTrigger>
+              <TabsTrigger class="tab-trigger" value="library">
+                <Images :size="16" aria-hidden="true" />
+                <span>Library</span>
+              </TabsTrigger>
+              <TabsTrigger class="tab-trigger" value="history">
+                <History :size="16" aria-hidden="true" />
+                <span>History</span>
+              </TabsTrigger>
+              <TabsIndicator class="tab-indicator" />
+            </TabsList>
             <button
               class="refresh-button"
               :class="{ 'is-loading': importing }"
@@ -306,22 +418,6 @@ onMounted(() => {
               <RefreshCw :size="16" aria-hidden="true" />
             </button>
           </header>
-
-          <TabsList class="tab-list" aria-label="Wallpaper workflow">
-            <TabsTrigger class="tab-trigger" value="inbox">
-              <FolderInput :size="16" aria-hidden="true" />
-              <span>Inbox</span>
-            </TabsTrigger>
-            <TabsTrigger class="tab-trigger" value="library">
-              <Images :size="16" aria-hidden="true" />
-              <span>Library</span>
-            </TabsTrigger>
-            <TabsTrigger class="tab-trigger" value="history">
-              <History :size="16" aria-hidden="true" />
-              <span>History</span>
-            </TabsTrigger>
-            <TabsIndicator class="tab-indicator" />
-          </TabsList>
 
           <TabsContent value="inbox" class="workflow-grid">
             <WallpaperInbox

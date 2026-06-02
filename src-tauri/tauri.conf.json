@@ -16,7 +16,7 @@
         "title": "Seren",
         "width": 1180,
         "height": 760,
-        "minWidth": 920,
+        "minWidth": 520,
         "minHeight": 620,
         "transparent": true,
         "windowEffects": {
