@@ -13,6 +13,7 @@
   background: transparent;
   --glass-edge: rgba(255, 248, 231, 0.14);
   --sidebar-width: 17rem;
+  --workspace-radius: 0.625rem;
 }
 
 html,
@@ -412,14 +413,18 @@ input {
 }
 
 .workspace {
+  box-sizing: border-box;
   grid-column: 2;
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
   gap: 0.95rem;
+  width: calc(100% + var(--workspace-radius));
+  margin-left: calc(-1 * var(--workspace-radius));
   min-height: 0;
   overflow: hidden;
-  border-radius: 0.625rem 0 0 0.625rem;
-  padding: 3.75rem clamp(1rem, 2.2vw, 1.6rem) clamp(1rem, 2.2vw, 1.6rem);
+  border-radius: var(--workspace-radius) 0 0 var(--workspace-radius);
+  padding: 3.75rem clamp(1rem, 2.2vw, 1.6rem) clamp(1rem, 2.2vw, 1.6rem)
+    calc(clamp(1rem, 2.2vw, 1.6rem) + var(--workspace-radius));
   background:
     linear-gradient(180deg, rgba(255, 248, 231, 0.035), transparent 9rem),
     radial-gradient(circle at 78% 18%, rgba(214, 174, 114, 0.05), transparent 18rem),
@@ -428,7 +433,10 @@ input {
 }
 
 .app-shell.is-sidebar-hidden .workspace {
+  width: 100%;
+  margin-left: 0;
   border-radius: 0;
+  padding-left: clamp(1rem, 2.2vw, 1.6rem);
 }
 
 .workspace-command-bar,
