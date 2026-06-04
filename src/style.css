@@ -910,11 +910,15 @@ h2 {
   left: 0;
   right: 0;
   display: grid;
+  align-items: start;
   gap: 0.75rem;
 }
 
 .wallpaper-card {
   display: grid;
+  grid-template-rows: auto auto;
+  align-content: start;
+  align-items: start;
   gap: 0.5rem;
   min-height: 0;
   border: 0;
@@ -941,6 +945,7 @@ h2 {
 }
 
 .thumb {
+  width: 100%;
   aspect-ratio: 16 / 10;
 }
 
@@ -954,8 +959,10 @@ h2 {
 
 .card-meta {
   display: grid;
+  align-self: start;
   gap: 0.125rem;
   min-width: 0;
+  width: 100%;
 }
 
 .detail-panel {
