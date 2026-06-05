@@ -1,24 +1,20 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, ref } from "vue";
-import { TabsContent, TabsIndicator, TabsList, TabsRoot, TabsTrigger } from "reka-ui";
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import {
-  Folder,
-  FolderInput,
+  Check,
   FolderPlus,
-  History,
-  Images,
-  PanelLeftClose,
-  PanelLeftOpen,
   RefreshCw,
-  Settings2,
   Sparkles,
+  X,
 } from "@lucide/vue";
 import { open } from "@tauri-apps/plugin-dialog";
 import CollectionManager from "./lib/components/CollectionManager.vue";
-import UsageHistoryPanel from "./lib/components/UsageHistoryPanel.vue";
-import WallpaperDetail from "./lib/components/WallpaperDetail.vue";
-import WallpaperInbox from "./lib/components/WallpaperInbox.vue";
-import WallpaperLibrary from "./lib/components/WallpaperLibrary.vue";
+import IntegratedTitlebar from "./lib/components/IntegratedTitlebar.vue";
+import NavigationRail from "./lib/components/NavigationRail.vue";
+import WallpaperContactSheet from "./lib/components/WallpaperContactSheet.vue";
+import WallpaperInspectorShelf from "./lib/components/WallpaperInspectorShelf.vue";
+import WallpaperReviewQueue from "./lib/components/WallpaperReviewQueue.vue";
+import { localAssetUrl } from "./lib/asset-url";
 import {
   acceptWallpaper,
   addImportSource,
@@ -39,10 +35,11 @@ import {
   type WallpaperUsageEntry,
 } from "./lib/wallpaper-application";
 
-const activeTab = ref("inbox");
+type ActiveView = "inbox" | "library" | "history";
+
+const activeTab = ref<ActiveView>("inbox");
 const showingLaunch = ref(true);
 const showingAppShell = ref(false);
-const showingSidebar = ref(true);
 const importPath = ref("");
 const statusMessage = ref("Ready");
 const inbox = ref<WallpaperItem[]>([]);
@@ -55,11 +52,7 @@ const reviewCollectionIds = ref<string[]>([]);
 const pendingId = ref<string | null>(null);
 const importing = ref(false);
 const applying = ref(false);
-const showingSourceManager = ref(false);
-const peekingSidebar = ref(false);
 const importSourceStorageKey = "seren.importSource";
-const sidebarStorageKey = "seren.showingSidebar";
-let sidebarPeekTimeout: number | undefined;
 const waitForPaint = async () => {
   await nextTick();
   await new Promise<void>((resolve) => window.requestAnimationFrame(() => resolve()));
@@ -82,40 +75,45 @@ const currentSourceName = computed(() => {
   return path ? folderName(path) : "No source selected";
 });
 
-const sidebarToggleLabel = computed(() => (showingSidebar.value ? "Hide sidebar" : "Show sidebar"));
+const sourceCount = computed(() => inbox.value.length + wallpapers.value.length);
+const scanStatus = computed(() => {
+  if (importing.value) return "Scanning source";
+  if (!importPath.value.trim()) return "Choose source";
+  return inbox.value.length ? `${inbox.value.length} waiting` : "Scan complete";
+});
+const reviewProgress = computed(() => {
+  const total = sourceCount.value;
+  if (!total) return 0;
+  return Math.round((wallpapers.value.length / total) * 100);
+});
+const selectedInboxWallpaper = computed(() =>
+  selected.value?.status === "inbox" ? selected.value : null,
+);
+const selectedAcceptedWallpaper = computed(() =>
+  selected.value?.status === "accepted" ? selected.value : null,
+);
+const visibleWallpaper = computed(() => {
+  if (activeTab.value === "inbox") return selectedInboxWallpaper.value;
+  return selectedAcceptedWallpaper.value;
+});
+const visibleSourcePath = computed(() => visibleWallpaper.value?.source_path ?? "No wallpaper selected");
+const visiblePreviewUrl = computed(() =>
+  localAssetUrl(visibleWallpaper.value?.source_path ?? visibleWallpaper.value?.thumbnail_path),
+);
 
-const clearSidebarPeekTimeout = () => {
-  if (sidebarPeekTimeout === undefined) return;
-  window.clearTimeout(sidebarPeekTimeout);
-  sidebarPeekTimeout = undefined;
-};
+const chooseDefaultSelection = () => {
+  if (activeTab.value === "inbox") {
+    selected.value = inbox.value[0] ?? null;
+    return;
+  }
 
-const revealSidebarPeek = () => {
-  if (showingSidebar.value) return;
-  clearSidebarPeekTimeout();
-  peekingSidebar.value = true;
-};
-
-const scheduleHideSidebarPeek = () => {
-  if (showingSidebar.value) return;
-  clearSidebarPeekTimeout();
-  sidebarPeekTimeout = window.setTimeout(() => {
-    peekingSidebar.value = false;
-    sidebarPeekTimeout = undefined;
-  }, 140);
-};
-
-const toggleSidebar = () => {
-  clearSidebarPeekTimeout();
-  showingSidebar.value = !showingSidebar.value;
-  peekingSidebar.value = false;
-  window.localStorage.setItem(sidebarStorageKey, String(showingSidebar.value));
+  selected.value = wallpapers.value[0] ?? null;
 };
 
 const handleGlobalShortcut = (event: KeyboardEvent) => {
   if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "b") {
     event.preventDefault();
-    toggleSidebar();
+    activeTab.value = activeTab.value === "library" ? "inbox" : "library";
   }
 };
 
@@ -174,9 +172,29 @@ const loadLibrary = async () => {
     selected.value =
       nextInbox.find((item) => item.id === selected.value?.id) ??
       nextWallpapers.find((item) => item.id === selected.value?.id) ??
-      selected.value;
+      null;
+  }
+
+  if (!selected.value) {
+    chooseDefaultSelection();
+  } else if (activeTab.value === "inbox" && selected.value.status !== "inbox") {
+    chooseDefaultSelection();
+  } else if (activeTab.value !== "inbox" && selected.value.status !== "accepted") {
+    chooseDefaultSelection();
   }
 };
+
+watch(activeTab, () => {
+  if (activeTab.value === "inbox") {
+    if (selected.value?.status !== "inbox") {
+      selected.value = inbox.value[0] ?? null;
+    }
+  } else {
+    if (selected.value?.status !== "accepted") {
+      selected.value = wallpapers.value[0] ?? null;
+    }
+  }
+});
 
 const refreshImportSource = async () => {
   const path = importPath.value.trim();
@@ -260,7 +278,6 @@ const applySelected = async (wallpaper: WallpaperItem) => {
 
 onMounted(() => {
   importPath.value = window.localStorage.getItem(importSourceStorageKey) ?? "";
-  showingSidebar.value = window.localStorage.getItem(sidebarStorageKey) !== "false";
   window.addEventListener("keydown", handleGlobalShortcut);
   loadLibrary()
     .catch((error) => {
@@ -275,38 +292,12 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
-  clearSidebarPeekTimeout();
   window.removeEventListener("keydown", handleGlobalShortcut);
 });
 </script>
 
 <template>
-  <main class="min-h-screen text-stone-100">
-    <div class="window-drag-region" data-tauri-drag-region aria-hidden="true"></div>
-    <button
-      v-if="showingAppShell"
-      class="titlebar-sidebar-toggle"
-      type="button"
-      :title="`${sidebarToggleLabel} (⌘B)`"
-      :aria-label="sidebarToggleLabel"
-      :aria-expanded="showingSidebar"
-      aria-controls="seren-sidebar"
-      @click="toggleSidebar"
-      @mouseenter="revealSidebarPeek"
-      @mouseleave="scheduleHideSidebarPeek"
-      @focus="revealSidebarPeek"
-      @blur="scheduleHideSidebarPeek"
-    >
-      <PanelLeftClose v-if="showingSidebar" :size="15" aria-hidden="true" />
-      <PanelLeftOpen v-else :size="15" aria-hidden="true" />
-    </button>
-    <p
-      v-if="showingAppShell"
-      class="titlebar-window-title"
-      :class="{ 'is-offset-by-sidebar': showingSidebar }"
-    >
-      Wallpaper management
-    </p>
+  <main class="seren-window">
     <Transition name="launch-screen">
       <section v-if="showingLaunch" class="launch-screen" aria-label="Seren is launching">
         <div class="launch-logo" data-tauri-drag-region>
@@ -316,144 +307,184 @@ onUnmounted(() => {
       </section>
     </Transition>
     <Transition name="app-shell">
-      <section
-        v-if="showingAppShell"
-        class="app-shell"
-        :class="{
-          'is-sidebar-hidden': !showingSidebar,
-          'is-sidebar-peeking': peekingSidebar && !showingSidebar,
-        }"
-      >
-        <aside
-          id="seren-sidebar"
-          class="sidebar"
-          @mouseenter="revealSidebarPeek"
-          @mouseleave="scheduleHideSidebarPeek"
-        >
-          <nav class="sidebar-nav" aria-label="Wallpaper sources">
-            <section class="sidebar-section">
-              <p class="sidebar-heading">Sources</p>
-              <button
-                class="sidebar-item sidebar-item-primary"
-                type="button"
-                :disabled="importing"
-                @click="chooseImportSource"
-              >
-                <FolderPlus :size="16" aria-hidden="true" />
-                <span>Add source folder</span>
-              </button>
-              <button
-                class="sidebar-item"
-                :class="{ 'is-loading': importing }"
-                type="button"
-                :disabled="importing || !importPath.trim()"
-                @click="refreshImportSource"
-              >
-                <RefreshCw :size="16" aria-hidden="true" />
-                <span>Rescan source</span>
-              </button>
-              <button
-                class="sidebar-item"
-                type="button"
-                :aria-expanded="showingSourceManager"
-                @click="showingSourceManager = !showingSourceManager"
-              >
-                <Settings2 :size="16" aria-hidden="true" />
-                <span>Manage sources</span>
-              </button>
+      <section v-if="showingAppShell" class="integrated-shell">
+        <IntegratedTitlebar
+          v-model:active-view="activeTab"
+          :source-name="currentSourceName"
+          :source-count="sourceCount"
+          :scan-status="scanStatus"
+          :importing="importing"
+          @choose-source="chooseImportSource"
+          @refresh-source="refreshImportSource"
+        />
 
-              <div v-if="showingSourceManager" class="source-summary">
-                <div>
-                  <Folder :size="15" aria-hidden="true" />
-                  <strong>{{ currentSourceName }}</strong>
+        <div class="app-surface" :class="`is-${activeTab}`">
+          <NavigationRail
+            v-model:active-view="activeTab"
+            :inbox-count="inbox.length"
+            :library-count="wallpapers.length"
+            :history-count="history.length"
+            :review-progress="reviewProgress"
+            @choose-source="chooseImportSource"
+          />
+
+          <section class="stage" aria-label="Wallpaper workspace">
+            <header class="stage-topline">
+              <div class="stage-title">
+                <span class="micro-label">{{ activeTab }}</span>
+                <h1>
+                  {{
+                    activeTab === "inbox"
+                      ? "Review the next desktop mood"
+                      : activeTab === "library"
+                        ? "Browse accepted wallpaper moods"
+                        : "Restore a previous desktop mood"
+                  }}
+                </h1>
+                <p>{{ statusMessage }}</p>
+              </div>
+              <div v-if="activeTab === 'inbox' && selectedInboxWallpaper" class="stage-actions">
+                <button
+                  class="quiet-action"
+                  type="button"
+                  :disabled="pendingId === selectedInboxWallpaper.id"
+                  @click="reject(selectedInboxWallpaper)"
+                >
+                  <X :size="15" aria-hidden="true" />
+                  <span>Reject</span>
+                </button>
+                <button
+                  class="primary-action"
+                  type="button"
+                  :disabled="pendingId === selectedInboxWallpaper.id"
+                  @click="accept(selectedInboxWallpaper)"
+                >
+                  <Check :size="15" aria-hidden="true" />
+                  <span>Accept</span>
+                </button>
+              </div>
+              <div v-else-if="activeTab === 'inbox'" class="stage-actions">
+                <button
+                  class="primary-action"
+                  :class="{ 'is-loading': importing }"
+                  type="button"
+                  :disabled="importing"
+                  @click="refreshImportSource"
+                >
+                  <RefreshCw :size="15" aria-hidden="true" />
+                  <span>Rescan</span>
+                </button>
+              </div>
+            </header>
+
+            <div v-if="activeTab === 'inbox'" class="review-surface">
+              <div class="review-column">
+                <WallpaperReviewQueue
+                  :items="inbox"
+                  :selected-id="selected?.id"
+                  v-model:selected-tags="reviewTags"
+                  v-model:selected-collection-ids="reviewCollectionIds"
+                  :collections="collections"
+                  :pending-id="pendingId"
+                  @accept="accept"
+                  @reject="reject"
+                  @select="selected = $event"
+                />
+              </div>
+
+              <section class="preview-deck" aria-label="Selected wallpaper preview">
+                <div
+                  class="preview-art"
+                  :class="{ 'is-empty': !visibleWallpaper }"
+                  :style="{ background: visibleWallpaper?.dominant_colors[0]?.hex ?? '#24352d' }"
+                >
+                  <img v-if="visiblePreviewUrl" :src="visiblePreviewUrl" alt="" />
+                  <div v-else class="preview-empty-copy">
+                    <Sparkles :size="24" aria-hidden="true" />
+                    <strong>Inbox clear</strong>
+                    <span>Accepted wallpapers stay in Library until a new source scan adds review items.</span>
+                  </div>
                 </div>
-                <p>{{ importPath.trim() || "Choose a folder to begin." }}</p>
-              </div>
-            </section>
-          </nav>
-
-          <p class="status-line sidebar-status">{{ statusMessage }}</p>
-        </aside>
-
-        <TabsRoot v-model="activeTab" class="workspace">
-          <header class="workspace-command-bar">
-            <h1 class="sr-only">Wallpaper management</h1>
-            <div class="workspace-metrics" aria-label="Wallpaper library summary">
-              <div>
-                <span>Inbox</span>
-                <strong>{{ inbox.length }}</strong>
-              </div>
-              <div>
-                <span>Library</span>
-                <strong>{{ wallpapers.length }}</strong>
-              </div>
-              <div>
-                <span>Used</span>
-                <strong>{{ history.length }}</strong>
-              </div>
+                <div class="preview-meta">
+                  <div>
+                    <strong>{{
+                      visibleWallpaper
+                        ? `${visibleWallpaper.width}x${visibleWallpaper.height}`
+                        : "No wallpaper selected"
+                    }}</strong>
+                    <span>{{ visibleSourcePath }}</span>
+                  </div>
+                  <div v-if="visibleWallpaper" class="tag-row">
+                    <span v-for="tag in visibleWallpaper?.tags ?? []" :key="tag.id">{{ tag.name }}</span>
+                    <span v-if="!(visibleWallpaper?.tags.length)">untagged</span>
+                  </div>
+                </div>
+              </section>
             </div>
-            <TabsList class="tab-list" aria-label="Wallpaper workflow">
-              <TabsTrigger class="tab-trigger" value="inbox">
-                <FolderInput :size="16" aria-hidden="true" />
-                <span>Inbox</span>
-              </TabsTrigger>
-              <TabsTrigger class="tab-trigger" value="library">
-                <Images :size="16" aria-hidden="true" />
-                <span>Library</span>
-              </TabsTrigger>
-              <TabsTrigger class="tab-trigger" value="history">
-                <History :size="16" aria-hidden="true" />
-                <span>History</span>
-              </TabsTrigger>
-              <TabsIndicator class="tab-indicator" />
-            </TabsList>
-            <button
-              class="refresh-button"
-              :class="{ 'is-loading': importing }"
-              type="button"
-              :title="importPath.trim() ? 'Rescan import source' : 'Refresh library'"
-              :disabled="importing"
-              @click="refreshImportSource"
-            >
-              <RefreshCw :size="16" aria-hidden="true" />
-            </button>
-          </header>
 
-          <TabsContent value="inbox" class="workflow-grid">
-            <WallpaperInbox
-              :items="inbox"
-              v-model:selected-tags="reviewTags"
-              v-model:selected-collection-ids="reviewCollectionIds"
-              :collections="collections"
-              :pending-id="pendingId"
-              @accept="accept"
-              @reject="reject"
-              @select="selected = $event"
-            />
-            <WallpaperDetail :wallpaper="selected" :applying="applying" @apply="applySelected" />
-          </TabsContent>
-
-          <TabsContent value="library" class="workflow-grid">
-            <WallpaperLibrary
-              :wallpapers="wallpapers"
-              :selected-id="selected?.id"
-              @select="selected = $event"
-            />
-            <div class="side-stack">
-              <CollectionManager
-                :collections="collections"
-                @create="createAtmosphereCollection"
-                @rename="renameCollection"
-                @delete="removeCollection"
+            <div v-else-if="activeTab === 'library'" class="library-surface">
+              <WallpaperContactSheet
+                density="gallery"
+                :wallpapers="wallpapers"
+                :selected-id="visibleWallpaper?.id"
+                @select="selected = $event"
               />
-              <WallpaperDetail :wallpaper="selected" :applying="applying" @apply="applySelected" />
+              <section class="collection-dock">
+                <CollectionManager
+                  :collections="collections"
+                  @create="createAtmosphereCollection"
+                  @rename="renameCollection"
+                  @delete="removeCollection"
+                />
+              </section>
             </div>
-          </TabsContent>
 
-          <TabsContent value="history">
-            <UsageHistoryPanel :history="history" />
-          </TabsContent>
-        </TabsRoot>
+            <section v-else class="history-surface">
+              <header class="section-head">
+                <div>
+                  <span class="micro-label">Usage history</span>
+                  <h2>{{ history.length }} applied wallpapers</h2>
+                </div>
+              </header>
+              <ol v-if="history.length" class="history-timeline">
+                <li v-for="entry in history" :key="entry.id">
+                  <span class="history-dot" aria-hidden="true"></span>
+                  <div>
+                    <strong>{{ entry.wallpaper_id }}</strong>
+                    <small>{{ entry.applied_at }}</small>
+                    <p>{{ entry.platform_result.message }}</p>
+                  </div>
+                </li>
+              </ol>
+              <p v-else class="empty-state-copy">Applied wallpapers will appear here.</p>
+            </section>
+
+            <section v-if="!importPath.trim() && !sourceCount" class="source-setup-card">
+              <div>
+                <span class="micro-label">Source setup</span>
+                <h2>Choose a wallpaper folder to begin.</h2>
+                <p>Seren will scan supported images, place new items in Inbox, and keep duplicates out of your review queue.</p>
+              </div>
+              <button class="primary-action" type="button" :disabled="importing" @click="chooseImportSource">
+                <FolderPlus :size="16" aria-hidden="true" />
+                <span>Choose folder</span>
+              </button>
+            </section>
+          </section>
+
+          <WallpaperInspectorShelf
+            :wallpaper="visibleWallpaper"
+            :collections="collections"
+            :applying="applying"
+            @apply="applySelected"
+          />
+        </div>
+
+        <footer class="statusbar">
+          <span>{{ statusMessage }}</span>
+          <span>{{ currentSourceName }}</span>
+          <span>⌘B toggles Inbox/Library</span>
+        </footer>
       </section>
     </Transition>
   </main>

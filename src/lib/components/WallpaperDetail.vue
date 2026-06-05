@@ -13,7 +13,9 @@ defineEmits<{
   apply: [wallpaper: WallpaperItem];
 }>();
 
-const previewUrl = computed(() => localAssetUrl(props.wallpaper?.thumbnail_path));
+const previewUrl = computed(() =>
+  localAssetUrl(props.wallpaper?.source_path ?? props.wallpaper?.thumbnail_path),
+);
 </script>
 
 <template>

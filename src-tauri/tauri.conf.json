@@ -27,14 +27,14 @@
         "hiddenTitle": true,
         "trafficLightPosition": {
           "x": 18,
-          "y": 18
+          "y": 22
         }
       }
     ],
     "security": {
       "assetProtocol": {
         "enable": true,
-        "scope": ["$APPDATA/**", "$APPLOCALDATA/**"]
+        "scope": ["$APPDATA/**", "$APPLOCALDATA/**", "$HOME/**"]
       },
       "csp": null
     }
