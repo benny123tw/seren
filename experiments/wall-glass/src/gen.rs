@@ -1,4 +1,3 @@
-//! 產生像照片一樣有細節的假縮圖（固定種子，每台機器都一樣），三種高度各一份。
 use image::{codecs::jpeg::JpegEncoder, imageops, Rgb, RgbImage};
 use std::{fs, path::Path, sync::atomic::{AtomicUsize, Ordering}};
 

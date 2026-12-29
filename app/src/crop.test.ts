@@ -20,7 +20,6 @@ test('拖到哪就裁到哪，裁不到的方向不動', () => {
   const at = drag(2, 1, { x: 0.5, y: 0.2 }, 0.1, 0.7)
   expect(at.y).toBe(0.2)
   expect(crop(2, 1, at).x).toBeCloseTo(0.1)
-  // 拖過頭就停在邊上，往回拖馬上有反應
   expect(drag(2, 1, mid, 9, 0).x).toBeCloseTo(0.75)
   expect(drag(2, 1, mid, -9, 0).x).toBeCloseTo(0.25)
 })

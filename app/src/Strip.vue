@@ -1,5 +1,4 @@
 <script setup lang="ts">
-// 色帶：每張圖一條線，從暗排到亮。同時是捲軸、總覽、篩選結果和讀圖的進度。
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import { mac, thumb } from './api'
 import { lit } from './albums'
@@ -11,9 +10,7 @@ const canvas = useTemplateRef('canvas')
 const frame = useTemplateRef('frame')
 const width = ref(0)
 
-/** 看全部的合輯時，標出放進合輯的，或滑鼠停著的那個合輯。 */
 const browsing = computed(() => page.value === 'albums' && !opened.value)
-/** 打開一個合輯時，色帶只剩它的圖。 */
 const all = computed(() => {
   if (!opened.value) return found.value.all
   const mine = new Set(opened.value.images)
@@ -26,9 +23,7 @@ const hit = computed(() => {
   return [...new Set(some.flatMap((a) => a.images))].filter((id) => place.value.has(id))
 })
 const place = computed(() => new Map(all.value.map((id, k) => [id, k])))
-/** 讀圖時色帶只佔已經讀好的比例，讀完剛好填滿。 */
 const share = computed(() => (scan.value?.asked && scan.value.found && !opened.value ? Math.min(1, scan.value.done / scan.value.found) : 1))
-/** 在色帶上的位置，0 到 1。 */
 const at = (id: number) => {
   const k = place.value.get(id)
   return k === undefined ? null : ((k + 0.5) / all.value.length) * share.value
@@ -53,7 +48,6 @@ function draw() {
     pen.fillStyle = tiles.value.get(id)?.color ?? 'transparent'
     pen.fillRect(Math.floor(k * w), H - h, gap ? w - gap : Math.max(on && tall ? 3 : 0, Math.ceil(w) + 0.5), h)
   }
-  // 符合條件的後畫，才不會被旁邊的蓋住
   all.value.forEach((id, k) => (!on || !on.has(id)) && bar(id, k, !on))
   if (on) all.value.forEach((id, k) => on.has(id) && bar(id, k, true))
 }
@@ -72,7 +66,6 @@ const marks = computed(() => {
   const out: Mark[] = []
   for (const m of list) {
     const z = out.at(-1)
-    // 太近會疊在一起，合成一個
     if (z && m.left - z.left < 0.1) Object.assign(z, { left: (z.left + m.left) / 2, text: here === undefined ? `${z.text}、${m.text}` : z.text, n: z.n + 1 })
     else out.push(m)
   }
@@ -80,8 +73,6 @@ const marks = computed(() => {
   const x = picked.value === null ? null : at(picked.value)
   return x === null ? out : [...out.filter((m) => Math.abs(m.left - x) > 0.08), { left: x, text: '選取中', n: 1 }]
 })
-
-// ── 滑鼠 ──
 
 const peek = shallowRef<{ id: number; x: number } | null>(null)
 let held = false
@@ -104,7 +95,6 @@ function move(e: PointerEvent) {
 }
 const image = computed(() => (peek.value ? tiles.value.get(peek.value.id) : undefined))
 
-/** 圖牆捲動時每一格都會叫，所以直接改樣式。 */
 let shown: [number | null, number | null] = [null, null]
 function view(first: number | null, last: number | null) {
   shown = [first, last]
@@ -125,7 +115,7 @@ defineExpose({ view })
 
 let watcher: ResizeObserver
 onMounted(() => {
-  watcher = new ResizeObserver(() => (width.value = box.value!.clientWidth || width.value)) // 看大圖時收起來，寬是 0
+  watcher = new ResizeObserver(() => (width.value = box.value!.clientWidth || width.value))
   watcher.observe(box.value!)
 })
 onBeforeUnmount(() => watcher.disconnect())

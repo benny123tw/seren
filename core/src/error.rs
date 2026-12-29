@@ -12,7 +12,6 @@ pub enum Error {
     Unsupported,
     #[error("圖片壞了或不完整")]
     Broken,
-    /// 圖沒有壞，是 Windows 少了讀它的元件。
     #[error("這台電腦還讀不了這種圖，要先裝 HEIF 或 AV1 擴充")]
     Codec,
     #[error("圖片太大")]
@@ -25,7 +24,6 @@ pub enum Error {
     Empty,
     #[error("系統拒絕換桌布：{0}")]
     Desktop(String),
-    /// 沒有刪掉，檔案還在原處。例如網路磁碟沒有垃圾桶。
     #[error("丟不進垃圾桶：{0}")]
     Trash(String),
     #[error("原來的位置已經有別的檔案：{0}")]
@@ -33,7 +31,6 @@ pub enum Error {
 }
 
 impl Error {
-    /// 給介面判斷用的固定代碼，不隨文字改變。
     pub fn code(&self) -> &'static str {
         match self {
             Error::Db(_) => "db",

@@ -1,10 +1,8 @@
-//! 找出同一張圖的不同版本：檔案完全一樣、縮小過、重新壓縮過、換過格式。裁切過的找不到。
 use crate::store::Image;
 use std::collections::HashMap;
 
 #[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct Group {
-    /// 建議留的在第一個：像素最多，其次檔案最大，再來最早加入。
     pub images: Vec<i64>,
 }
 
@@ -20,9 +18,7 @@ pub(crate) fn same(a: &Image, b: &Image) -> bool {
     mean < 0.012 && worst < 0.06
 }
 
-/// `keep` 是使用者說過「兩張都留」的配對，小的編號在前。
 pub fn find(images: &[Image], keep: &[(i64, i64)]) -> Vec<Group> {
-    // 照亮度排好，只跟亮度相近的比，一萬張也不會慢
     let mut by_light: Vec<&Image> = images.iter().collect();
     by_light.sort_by(|a, b| a.average.l.total_cmp(&b.average.l));
     let mut root: HashMap<i64, i64> = images.iter().map(|i| (i.id, i.id)).collect();

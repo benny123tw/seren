@@ -1,4 +1,3 @@
-//! 合輯：裡面有哪些圖、多久換一張、掛在哪些螢幕，還有常駐的輪播。
 use crate::shelf::{Fail, Shelf, Step, hold};
 use jiff::ZonedDateTime;
 use seren_core::{
@@ -14,17 +13,14 @@ use std::{
     sync::mpsc::Receiver,
 };
 
-/// 掛在哪些螢幕，看 `Screen::album`。
 #[derive(Debug, PartialEq, Serialize)]
 pub struct Album {
     pub id: i64,
     pub name: String,
     pub plan: Schedule,
-    /// 照使用者排的順序。檔案不見的不列出來，但還在合輯裡。
     pub images: Vec<i64>,
 }
 
-/// 拖進來的檔案要放進哪裡。
 #[derive(Clone, Copy, Debug, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Goal {
@@ -32,14 +28,12 @@ pub enum Goal {
     Old(i64),
 }
 
-/// 掃完之後，這些位置的圖要放進合輯。
 #[derive(Debug)]
 pub struct Into {
     pub goal: Goal,
     pub paths: Vec<PathBuf>,
 }
 
-/// 掃完之後真的放進去了。
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
 pub struct Filled {
     pub album: i64,
@@ -58,14 +52,12 @@ impl Shelf {
         self.store.albums()?.into_iter().map(of).collect()
     }
 
-    /// 還沒取名的叫「未命名 1」、「未命名 2」。
     fn create(&self, images: &[i64]) -> Result<i64> {
         let used: HashSet<String> = self.store.albums()?.into_iter().map(|a| a.name).collect();
         let name = (1..).map(|n| format!("未命名 {n}")).find(|n| !used.contains(n)).expect("數字用不完");
         self.store.create_album(&name, images)
     }
 
-    /// 開一個新的。給了螢幕就馬上在那裡輪播，掛不上去就當作沒開過。
     pub fn new_album(&self, images: &[i64], display: Option<&str>) -> Result<i64> {
         let id = self.create(images)?;
         let mut steps = vec![Step::New(id)];
@@ -82,7 +74,6 @@ impl Shelf {
         Ok(id)
     }
 
-    /// 取了名字、排了時間，就不再是「剛開的」，復原不該把它整個刪掉。
     fn settle(&self, id: i64) {
         let mut last = hold(&self.undo);
         if last.iter().any(|s| matches!(s, Step::New(a) if *a == id)) {
@@ -90,7 +81,6 @@ impl Shelf {
         }
     }
 
-    /// 空白的名字不收，維持原樣。
     pub fn name_album(&self, id: i64, name: &str) -> Result<()> {
         self.settle(id);
         match name.trim() {
@@ -104,7 +94,6 @@ impl Shelf {
         self.store.set_schedule(id, plan)
     }
 
-    /// 回傳真的加進幾張，本來就在的不算。
     pub fn fill_album(&self, id: i64, images: &[i64]) -> Result<usize> {
         let was = self.store.album_images(self.store.album(id)?.id)?;
         let n = self.store.add_to_album(id, images)?;
@@ -114,7 +103,6 @@ impl Shelf {
         Ok(n)
     }
 
-    /// 圖還在圖庫裡，正掛在螢幕上的也不會馬上換掉。
     pub fn thin_album(&self, id: i64, images: &[i64]) -> Result<()> {
         let was = self.store.album_images(id)?;
         self.store.remove_from_album(id, images)?;
@@ -122,7 +110,6 @@ impl Shelf {
         Ok(())
     }
 
-    /// `order` 是看得到的那些。檔案不見的跟著它前面那張走。
     pub fn order_album(&self, id: i64, order: &[i64]) -> Result<()> {
         let was = self.store.album_images(id)?;
         let shown: HashSet<i64> = order.iter().copied().collect();
@@ -137,7 +124,6 @@ impl Shelf {
         Ok(())
     }
 
-    /// 掛著它的螢幕留著現在那張，不再輪播。
     pub fn drop_album(&self, id: i64) -> Result<()> {
         let on: Vec<String> = self.store.walls()?.into_iter().filter(|w| w.target == Target::Album(id)).map(|w| w.display).collect();
         let mut steps = vec![];
@@ -152,12 +138,11 @@ impl Shelf {
     fn hang_album(&self, display: &str, id: i64) -> Result<Step> {
         let before = hold(&self.engine).hang_album(&*self.desk, display, id, &ZonedDateTime::now())?;
         if let Some(w) = self.store.wall(display)? {
-            self.take_in(&[w.image])?; // 用過的次數變了
+            self.take_in(&[w.image])?;
         }
         Ok(Step::Wall(before))
     }
 
-    /// 就掛在這些螢幕上。新的馬上換上一張，拿掉的留著現在那張。
     pub fn spin_album(&self, id: i64, displays: &[String]) -> Result<()> {
         let walls = self.store.walls()?;
         let has = |d: &str| walls.iter().any(|w| w.display == d && w.target == Target::Album(id));
@@ -172,14 +157,12 @@ impl Shelf {
             Ok(())
         };
         let done = go();
-        // 中途失敗的話，前面做好的也要能復原
         if !steps.is_empty() {
             self.did(steps);
         }
         done
     }
 
-    /// 掃完了，把拖進來的圖放進合輯。回傳最後一個。
     pub(crate) fn fill(&self, into: &[Into]) -> Result<Option<Filled>> {
         let mut out = None;
         for Into { goal, paths } in into {
@@ -201,7 +184,6 @@ impl Shelf {
         Ok(out)
     }
 
-    /// 常駐的輪播，會擋住執行緒。換了圖或換不了，都叫一次 `on`。
     pub fn reside(&self, battery: bool, notes: Receiver<Note>, on: &dyn Fn(Option<Fail>)) {
         resident::run(&self.engine, &*self.desk, battery, notes, &Pace::default(), &|r| {
             let (ids, bad) = match r {
@@ -224,7 +206,6 @@ mod tests {
     use seren_core::{desktop::Desktop, rotate::Every};
     use std::{fs, sync::{Mutex, mpsc::channel}, time::Duration};
 
-    /// 圖庫裡有四張圖，兩個螢幕掛著別處的圖。
     fn four() -> (Bench, [i64; 4]) {
         let b = bench();
         for (d, c) in [("左", [90, 90, 30]), ("右", [30, 90, 90])] {
@@ -263,13 +244,11 @@ mod tests {
         assert_eq!((b.shelf.albums().unwrap(), b.on(), b.files()), (vec![], [None; 2], was));
         assert!(!b.shelf.undo().unwrap(), "只能復原一次");
 
-        // 空的可以開，但不能掛；掛不上去就不留下空殼
         let one = b.shelf.new_album(&[], None).unwrap();
         assert_eq!(b.shelf.new_album(&[], Some("左")).unwrap_err().code(), "empty");
         let two = b.shelf.new_album(&[y], None).unwrap();
         let names: Vec<_> = b.shelf.albums().unwrap().into_iter().map(|a| a.name).collect();
         assert_eq!(names, ["未命名 1", "未命名 2"]);
-        // 取過名字就不會被復原刪掉
         b.shelf.name_album(two, "  冬天 ").unwrap();
         b.shelf.name_album(one, "   ").unwrap();
         assert!(!b.shelf.undo().unwrap());
@@ -294,7 +273,6 @@ mod tests {
         b.shelf.undo().unwrap();
         assert_eq!(b.images(a), [w, x, z, y]);
 
-        // 檔案不見的看不到，但排序時不會弄丟，跟著它前面那張走
         fs::rename(b.root.join("圖/c.jpg"), b.root.join("c.jpg")).unwrap();
         b.scan(b.shelf.add(&[b.root.join("圖")], None).unwrap().unwrap());
         assert_eq!(b.images(a), [w, x, y]);
@@ -321,7 +299,6 @@ mod tests {
         b.shelf.undo().unwrap();
         assert_eq!(b.on(), [Some(a), None]);
 
-        // 刪掉合輯，桌布留著；復原就接著輪播
         b.shelf.drop_album(a).unwrap();
         assert_eq!((b.shelf.albums().unwrap(), b.on(), &b.files()[0]), (vec![], [None; 2], &left));
         b.shelf.undo().unwrap();
@@ -339,7 +316,6 @@ mod tests {
         let new = b.save("新/夏天/e.jpg", [250, 250, 250]);
         let a = end(Goal::New, &[b.root.join("新")]).unwrap();
         assert_eq!((a.count, a.new, b.images(a.album)), (1, true, vec![b.id("e.jpg")]));
-        // 已經在圖庫裡的也放得進去，再放一次就是零張
         let old = [b.root.join("圖/a.jpg"), new];
         assert_eq!(end(Goal::Old(a.album), &old), Some(Filled { album: a.album, count: 1, new: false }));
         assert_eq!(end(Goal::Old(a.album), &old).unwrap().count, 0);

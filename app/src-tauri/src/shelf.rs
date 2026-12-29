@@ -1,4 +1,3 @@
-//! 圖庫、螢幕和掃描，介面要的都從這裡拿。不碰 Tauri，所以能單獨測。
 use crate::albums::{Filled, Goal, Into};
 use jiff::Timestamp;
 use seren_core::{
@@ -26,13 +25,9 @@ use std::{
     time::{Duration, SystemTime},
 };
 
-/// 讀圖時多久告訴介面一次。
 const BEAT: Duration = Duration::from_millis(120);
-/// 猜資料夾時最多看幾個檔案，免得使用者的下載資料夾有幾十萬個。
 const MOST: usize = 50_000;
-/// 畫小螢幕時，螢幕之間空幾公釐。照真的邊框畫會擠在一起。
 const AIR: f64 = 33.0;
-/// 看大圖時可以要的高度。視窗再大也用不到更高的。
 pub const LARGE: [u32; 3] = [1080, 1600, 2400];
 
 #[derive(Clone, Debug, Serialize)]
@@ -46,7 +41,6 @@ impl From<Error> for Fail {
     }
 }
 
-/// 圖牆上的一張圖。
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Tile {
     pub id: i64,
@@ -55,7 +49,6 @@ pub struct Tile {
     pub w: u32,
     pub h: u32,
     pub color: String,
-    /// 12 段色相，沒有就是灰階。
     pub hue: Option<u8>,
 }
 impl From<&Image> for Tile {
@@ -70,24 +63,17 @@ pub struct Screen {
     pub name: String,
     pub main: bool,
     pub px: (u32, u32),
-    /// 畫小螢幕用的位置，照真實的大小，公釐。
     pub place: Rect,
-    /// 現在掛的是圖庫裡的哪一張。使用者在別處換的就沒有。
     pub image: Option<i64>,
-    /// 正在輪播哪個合輯。
     pub album: Option<i64>,
-    /// 這張圖裁切時留住哪裡。
     pub focus: Focus,
-    /// 現在的桌布的縮圖和主色。動態桌布之類讀不了的沒有。
     pub hash: Option<String>,
     pub palette: Vec<Swatch>,
 }
 
 #[derive(Debug, Serialize)]
 pub struct Found {
-    /// 整個圖庫，照排序。色帶用。
     pub all: Vec<i64>,
-    /// 符合條件的，照排序。沒有設條件時是 None。
     pub hit: Option<Vec<i64>>,
 }
 
@@ -106,18 +92,15 @@ pub struct Paint {
     pub hue: Option<u8>,
 }
 
-/// 看大圖時旁邊寫的事。
 #[derive(Debug, Serialize)]
 pub struct Detail {
     pub folder: String,
     pub kind: String,
     pub bytes: u64,
-    /// 毫秒。
     pub added: i64,
     pub used: u32,
     pub focus: Focus,
     pub palette: Vec<Paint>,
-    /// 顏色相近的圖。
     pub near: Vec<i64>,
 }
 
@@ -127,12 +110,10 @@ pub struct Guess {
     pub count: usize,
 }
 
-/// 要掃描了。`asked` 是使用者自己加的，介面會把進度擺在最前面。
 #[derive(Default)]
 pub struct Job {
     pub files: Vec<PathBuf>,
     pub asked: bool,
-    /// 掃完要放進合輯的。
     pub into: Vec<Into>,
 }
 
@@ -141,10 +122,8 @@ pub struct Scan {
     pub asked: bool,
     pub found: usize,
     pub done: usize,
-    /// 上次通知之後讀好的。
     pub fresh: Vec<Tile>,
     pub end: Option<End>,
-    /// 掃完之後放進了哪個合輯。
     pub filled: Option<Filled>,
 }
 
@@ -155,15 +134,11 @@ pub enum End {
     Failed(Fail),
 }
 
-/// 做過的事，復原時從最後一步倒著來。
 #[derive(Debug)]
 pub enum Step {
     Wall(Before),
-    /// 合輯裡原本有哪些圖。
     List(i64, Vec<i64>),
-    /// 開了一個新合輯。
     New(i64),
-    /// 刪了一個合輯。
     Gone(Gone),
 }
 
@@ -175,11 +150,8 @@ pub struct Shelf {
     pub(crate) desk: Desk,
     /// 不要在主執行緒上鎖它：mac 換桌布要等主執行緒，會互相等。
     pub(crate) engine: Mutex<Engine<'static>>,
-    /// 檔案還在的圖。篩選和排序都在記憶體裡做。
     pub(crate) images: RwLock<Vec<Image>>,
-    /// 最近做的一件事，只能復原這件。
     pub(crate) undo: Mutex<Vec<Step>>,
-    /// 不在圖庫裡的桌布。檔案沒變就不用重讀。
     strangers: Mutex<HashMap<PathBuf, (Option<SystemTime>, Option<Look>)>>,
     ctl: Mutex<Control>,
 }
@@ -193,7 +165,6 @@ fn is_image(p: &Path) -> bool {
 }
 
 impl Shelf {
-    /// 圖庫會一直開到 app 結束，所以不收回來。
     pub fn open(dir: &Path, desk: Desk) -> Result<Self> {
         let store: &'static Store = Box::leak(Box::new(Store::open(dir)?));
         let me = Shelf {
@@ -230,8 +201,6 @@ impl Shelf {
         Found { all: ids(&Filter::default()), hit: (!any).then(|| ids(filter)) }
     }
 
-    // ── 螢幕 ──
-
     pub fn screens(&self) -> Result<Vec<Screen>> {
         let (all, walls) = (self.desk.displays()?, self.store.walls()?);
         let places = display::layout(&all, AIR);
@@ -258,7 +227,6 @@ impl Shelf {
             .collect())
     }
 
-    /// 這個檔案是圖庫裡的哪一張。`hung` 是 Seren 自己掛的，裁過的檔案只有靠它才認得。
     fn shown(&self, file: &Path, hung: Option<i64>) -> Option<(i64, Look)> {
         let real = file.canonicalize().ok();
         let images = self.images.read().unwrap();
@@ -294,7 +262,7 @@ impl Shelf {
     pub fn hang(&self, display: &str, image: i64) -> Result<()> {
         let before = hold(&self.engine).hang(&*self.desk, display, image, Timestamp::now())?;
         self.did(vec![Step::Wall(before)]);
-        self.take_in(&[image])?; // 用過的次數變了
+        self.take_in(&[image])?;
         Ok(())
     }
 
@@ -302,7 +270,6 @@ impl Shelf {
         *hold(&self.undo) = steps;
     }
 
-    /// 回傳 false 表示沒有東西可以復原。中途失敗的話，還沒復原的留著，可以再試。
     pub fn undo(&self) -> Result<bool> {
         let mut last = hold(&self.undo);
         let any = !last.is_empty();
@@ -318,9 +285,6 @@ impl Shelf {
         Ok(any)
     }
 
-    // ── 看大圖 ──
-
-    /// 記憶體裡的這張圖。
     fn with<T>(&self, id: i64, f: impl FnOnce(&Image) -> T) -> Result<T> {
         let all = self.images.read().unwrap();
         all.iter().find(|i| i.id == id).map(f).ok_or_else(|| Error::NotFound(format!("圖 {id}")))
@@ -340,7 +304,6 @@ impl Shelf {
         })
     }
 
-    /// 裁切時留住哪裡。下次掛的時候才用得到，桌面上的不會跟著動。
     pub fn focus(&self, image: i64, at: Focus) -> Result<()> {
         self.store.set_focus(image, at)?;
         self.take_in(&[image])?;
@@ -352,8 +315,6 @@ impl Shelf {
         if p.exists() { Ok(p) } else { Err(Error::Missing(p)) }
     }
 
-    // ── 試看 ──
-
     pub fn display(&self, id: &str) -> Result<Display> {
         self.desk.displays()?.into_iter().find(|d| d.id == id).ok_or_else(|| Error::NotFound(format!("螢幕 {id}")))
     }
@@ -362,7 +323,6 @@ impl Shelf {
         self.with(image, |i| i.palette.clone())
     }
 
-    /// 這幾張圖，照給的順序。已經不在的跳過。
     pub fn some(&self, ids: &[i64]) -> Vec<Tile> {
         let images = self.images.read().unwrap();
         let by: HashMap<i64, &Image> = images.iter().map(|i| (i.id, i)).collect();
@@ -391,12 +351,9 @@ impl Shelf {
         }
     }
 
-    /// 上次試看到一半就當掉的話，先換回來。
     pub fn recover(&self) -> Result<()> {
         hold(&self.engine).try_recover(&*self.desk)
     }
-
-    // ── 加圖 ──
 
     fn wallpapers(&self) -> Vec<PathBuf> {
         let on = |d: Display| self.desk.current(&d.id);
@@ -407,13 +364,11 @@ impl Shelf {
         all
     }
 
-    /// 剛開 app 要掃什麼。第一次用時，先把桌面上現在的圖收進來。
     pub fn first(&self) -> Result<Job> {
         let new = self.store.folders()?.is_empty() && self.store.images()?.is_empty();
         Ok(Job { files: if new { self.wallpapers() } else { vec![] }, ..Default::default() })
     }
 
-    /// 現在的桌布放在哪裡，那裡多半就是使用者放桌布的地方。
     pub fn guess(&self) -> Result<Vec<Guess>> {
         let have: Vec<_> = self.store.folders()?.into_iter().map(|f| f.path).collect();
         let home = std::env::home_dir().unwrap_or_default();
@@ -426,8 +381,6 @@ impl Shelf {
         Ok(dirs.into_iter().map(|path| Guess { count: import::count(&path, MOST), path }).filter(|g| g.count > 1).collect())
     }
 
-    /// 記下使用者選的資料夾和圖。`goal` 是掃完要放進哪個合輯。
-    /// 回傳要掃的工作，什麼都不能用就是 None。
     pub fn add(&self, paths: &[PathBuf], goal: Option<Goal>) -> Result<Option<Job>> {
         let (mut files, mut all) = (vec![], vec![]);
         for p in paths.iter().map(|p| p.canonicalize().map(plain).unwrap_or_else(|_| p.clone())) {
@@ -450,7 +403,6 @@ impl Shelf {
         if on { ctl.pause() } else { ctl.resume() }
     }
 
-    /// 一次只掃一輪。掃的時候又有新的，掃完再一起處理。
     pub fn work(&self, jobs: Receiver<Job>, on: &(dyn Fn(Scan) + Sync)) {
         while let Ok(mut job) = jobs.recv() {
             for more in jobs.try_iter() {
@@ -511,7 +463,6 @@ impl Shelf {
         }
     }
 
-    /// 從資料庫拿最新的樣子，放進記憶體。
     pub(crate) fn take_in(&self, ids: &[i64]) -> Result<Vec<Tile>> {
         if ids.is_empty() {
             return Ok(vec![]);
@@ -524,7 +475,6 @@ impl Shelf {
         Ok(tiles)
     }
 
-    /// 縮圖檔。網址是 `/<指紋>/<高度>`，不合規矩的一律不給。比縮圖高的從原圖現做。
     pub fn thumb(&self, url: &str) -> Option<Vec<u8>> {
         let (hash, tier) = url.trim_start_matches('/').split_once('/')?;
         let tier = tier.parse().ok()?;
@@ -539,7 +489,6 @@ impl Shelf {
     }
 }
 
-/// 家目錄寫成 `~`，比較好讀。
 fn short(p: &Path) -> String {
     match std::env::home_dir().and_then(|h| p.strip_prefix(h).ok().map(Path::to_path_buf)) {
         Some(rest) if cfg!(not(windows)) => Path::new("~").join(rest).display().to_string(),
@@ -562,7 +511,6 @@ pub(crate) mod tests {
     use seren_core::{color::Tone, search::Hue};
     use std::sync::Arc;
 
-    /// 兩個螢幕的假桌面。
     #[derive(Default, Clone)]
     pub(crate) struct Fake(pub Arc<Mutex<HashMap<String, PathBuf>>>);
     impl Desktop for Fake {
@@ -661,12 +609,10 @@ pub(crate) mod tests {
         let all = [b.id("暗.jpg"), b.id("藍.jpg"), b.id("亮.jpg")];
         let find = |f: Filter| b.shelf.find(&f, Sort::Light);
         assert_eq!((find(Filter::default()).all, find(Filter::default()).hit), (all.to_vec(), None));
-        // 只打了空白不算條件
         assert_eq!(find(Filter { text: "  ".into(), ..Default::default() }).hit, None);
         let gray = find(Filter { hue: Some(Hue::Gray), ..Default::default() });
         assert_eq!((gray.all, gray.hit), (all.to_vec(), Some(vec![all[0], all[2]])));
         assert_eq!(find(Filter { hue: Some(Hue::Gray), tone: Some(Tone::Mid), ..Default::default() }).hit, Some(vec![]));
-        // 介面送來的樣子
         let f: Filter = serde_json::from_str(r#"{"hue":{"step":9},"tone":null,"suits":[192,108],"unused":true,"fresh":true,"text":"藍"}"#).unwrap();
         assert_eq!(find(f).hit, Some(vec![all[1]]));
     }
@@ -679,7 +625,6 @@ pub(crate) mod tests {
         b.save("圖/a.jpg", [200, 30, 30]);
         let job = b.shelf.add(&[b.root.join("圖")], None).unwrap().unwrap();
         b.scan(job);
-        // 不在圖庫裡的桌布也要畫得出來，但不能算圖庫裡的圖
         let s = b.shelf.screens().unwrap();
         assert_eq!((s[0].image, s[0].hash.is_some(), s[0].palette.is_empty()), (None, true, false));
         assert!(b.shelf.thumb(&format!("/{}/128", s[0].hash.as_ref().unwrap())).is_some());
@@ -694,7 +639,6 @@ pub(crate) mod tests {
         assert!(b.shelf.undo().unwrap());
         assert_eq!(b.desk.current("左"), Some(was));
         assert!(!b.shelf.undo().unwrap());
-        // 檔案不見了要說，而且不能把上一次的復原弄丟
         b.shelf.hang("左", a).unwrap();
         fs::remove_file(b.root.join("圖/a.jpg")).unwrap();
         assert_eq!(b.shelf.hang("右", a).unwrap_err().code(), "missing");
@@ -714,7 +658,6 @@ pub(crate) mod tests {
         assert_eq!(b.shelf.screens().unwrap()[1].image, Some(b.id("現在.jpg")));
         let g = b.shelf.guess().unwrap();
         assert_eq!((g.len(), g[0].count, g[0].path.as_path()), (1, 2, now.parent().unwrap()));
-        // 之後再開就不再自己收
         assert!(b.shelf.first().unwrap().files.is_empty());
         b.shelf.add(&[g[0].path.clone()], None).unwrap().unwrap();
         assert!(b.shelf.guess().unwrap().is_empty());
@@ -760,7 +703,6 @@ pub(crate) mod tests {
         assert_eq!(d.near, [b.id("粉.jpg"), b.id("藍.jpg")]);
         assert_eq!(b.shelf.path(id).unwrap(), p);
 
-        // 直的螢幕才看得出左右焦點；記住之後，掛上去的檔案不再是原圖
         let left = Focus { x: 0.1, y: 0.5 };
         b.shelf.focus(id, left).unwrap();
         assert_eq!(b.shelf.detail(id).unwrap().focus, left);
@@ -768,7 +710,6 @@ pub(crate) mod tests {
         assert_eq!(b.shelf.screens().unwrap()[0].focus, left);
         assert_eq!(b.shelf.detail(id).unwrap().used, 1);
 
-        // 大張的從原圖做，原圖不見了就沒有
         let url = format!("/{}/1080", b.shelf.some(&[id])[0].hash);
         assert!(b.shelf.thumb(&url).is_some());
         fs::remove_file(&p).unwrap();

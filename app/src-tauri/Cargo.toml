@@ -1,4 +1,4 @@
-# Seren 新版的桌面 app。空的 [workspace] 讓它獨立於 repo 根目錄的舊 workspace。
+# 空的 [workspace] 讓它獨立於 repo 根目錄的舊 workspace。
 [workspace]
 
 [package]
@@ -9,7 +9,6 @@ rust-version = "1.96"
 publish = false
 
 [features]
-# 只給自動檢查用：假的桌面、模擬捲動、截自己的視窗。正式版不要開。
 probe = []
 
 [build-dependencies]

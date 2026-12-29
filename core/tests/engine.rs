@@ -1,4 +1,3 @@
-//! 用假的桌面走一遍掛圖、輪播、插拔螢幕，不會動到真的桌布。
 use image::{Rgb, RgbImage};
 use jiff::{Timestamp, ToSpan, ZonedDateTime};
 use seren_core::{
@@ -21,16 +20,12 @@ struct Fake {
     on: RefCell<HashMap<String, PathBuf>>,
     sets: RefCell<usize>,
     broken: RefCell<Option<String>>,
-    /// 像真的 mac：剛換完時，問到的還是換之前的那張。
     slow: RefCell<bool>,
     was: RefCell<HashMap<String, PathBuf>>,
-    /// 醒來後慢慢才出現的螢幕。
     late: RefCell<Option<(Instant, Display)>>,
     asked: RefCell<usize>,
-    /// 像 Windows：不能直接拿 PNG 當桌布。
     picky: RefCell<bool>,
     locked: RefCell<Vec<PathBuf>>,
-    /// 這個時間之後，A 變成別的空間的桌布。
     drift: RefCell<Option<(Instant, PathBuf)>>,
 }
 
@@ -75,7 +70,6 @@ impl Desktop for Fake {
 }
 
 impl Fake {
-    /// 使用者自己放的一張桌布，不在圖庫裡。
     fn picture(&self, name: &str) -> PathBuf {
         let p = self.on.borrow().values().next().unwrap().with_file_name(format!("{name}.png"));
         RgbImage::from_pixel(60, 30, Rgb([9, 9, 9])).save(&p).unwrap();
@@ -97,7 +91,6 @@ struct Bench {
     ids: Vec<i64>,
 }
 
-/// 左邊 A、右邊 B 兩個螢幕，圖庫裡有這些亮度的圖。
 fn bench(lights: &[u8]) -> Bench {
     let tmp = tempfile::tempdir().unwrap();
     let root = tmp.path().canonicalize().unwrap();
@@ -218,7 +211,6 @@ fn an_album_turns_on_time_on_every_display() {
     assert_eq!((b.showing("A"), b.showing("B")), (b.ids[2], b.ids[3]));
     e.skip(&b.desk, a, &at("2026-12-29T13:05")).unwrap();
     assert_eq!(b.showing("A"), b.ids[4]);
-    // 單獨換掉一個螢幕，它就不再跟著輪播
     e.hang(&b.desk, "B", b.ids[0], one.timestamp()).unwrap();
     assert_eq!(e.signal(&b.desk, Signal::Tick, false, &at("2026-12-29T15:00")).unwrap().len(), 1);
     assert_eq!(b.showing("B"), b.ids[0]);
@@ -236,7 +228,6 @@ fn nights_are_dark_and_do_not_reset_the_days() {
         seen.push(b.showing("A"));
     }
     assert!(seen.iter().all(|i| b.ids[..2].contains(i)), "{seen:?}");
-    // 白天看過的亮圖，過了一晚不能又從頭來
     let day = |e: &mut Engine, t: &str| {
         e.signal(&b.desk, Signal::Tick, false, &at(t)).unwrap();
         b.showing("A")
@@ -271,7 +262,6 @@ fn trying_leaves_no_trace_unless_kept() {
 
     let was = b.desk.current("A");
     e.try_on(&b.desk, "A", b.ids[2]).unwrap();
-    // 換到另一個螢幕試看，前一個要先還原
     e.try_on(&b.desk, "B", b.ids[3]).unwrap();
     assert_eq!(b.desk.current("A"), was);
     e.try_on(&b.desk, "A", b.ids[3]).unwrap();
@@ -286,7 +276,6 @@ fn trying_leaves_no_trace_unless_kept() {
 fn trying_again_right_away_still_goes_back_to_the_original() {
     let b = bench(&[50, 60]);
     let mut e = Engine::new(&b.store);
-    // 使用者原本的桌布，Seren 還沒碰過這個螢幕
     let mine = b.store.dir().join("我的.jpg");
     fs::write(&mine, "x").unwrap();
     b.desk.on.borrow_mut().insert("A".into(), mine.clone());
@@ -307,10 +296,9 @@ fn going_back_respects_a_wallpaper_the_user_set_elsewhere() {
     let noon = at("2026-12-29T12:00").timestamp();
     e.hang(&b.desk, "A", b.ids[0], noon).unwrap();
     let ours = b.desk.current("A").unwrap();
-    // 之後使用者在系統設定自己換了一張
     let theirs = b.store.dir().join("我的.jpg");
     fs::write(&theirs, "x").unwrap();
-    let change = || Engine::new(&b.store); // 隔一陣子才會信系統說的，用新的引擎代替等待
+    let change = || Engine::new(&b.store);
     b.desk.on.borrow_mut().insert("A".into(), theirs.clone());
     e = change();
     e.try_on(&b.desk, "A", b.ids[1]).unwrap();
@@ -320,7 +308,6 @@ fn going_back_respects_a_wallpaper_the_user_set_elsewhere() {
     e.undo(&b.desk, &before).unwrap();
     assert_eq!(b.desk.current("A"), Some(theirs.clone()));
 
-    // 那張已經不在了，就退回 Seren 掛的
     e = change();
     e.try_on(&b.desk, "A", b.ids[1]).unwrap();
     fs::remove_file(&theirs).unwrap();
@@ -345,12 +332,10 @@ fn a_crash_while_trying_is_put_right_next_time() {
     let tried = crash();
     recover();
     assert_eq!(b.desk.current("A"), Some(mine.clone()));
-    // 只補一次，之後使用者自己掛同一張也不會被換掉
     put(&tried);
     recover();
     assert_eq!(b.desk.current("A"), Some(tried));
 
-    // 當掉後使用者自己換過，就不動
     put(&mine);
     crash();
     let other = b.store.dir().join("別的.jpg");
@@ -359,7 +344,6 @@ fn a_crash_while_trying_is_put_right_next_time() {
     recover();
     assert_eq!(b.desk.current("A"), Some(other));
 
-    // 正常結束不留東西
     for keep in [true, false] {
         let mut e = Engine::new(&b.store);
         e.try_on(&b.desk, "A", b.ids[2]).unwrap();
@@ -379,7 +363,6 @@ fn bad_pictures_are_passed_over() {
     assert_eq!(b.showing("A"), b.ids[2]);
     assert!(b.store.image(b.ids[0]).unwrap().missing);
 
-    // 全都不能用：保持原樣，不當掉
     b.store.set_hidden(b.ids[2], true).unwrap();
     assert!(e.signal(&b.desk, Signal::Tick, false, &at("2026-12-29T14:00")).unwrap().is_empty());
     assert_eq!(b.showing("A"), b.ids[2]);
@@ -403,7 +386,6 @@ fn other_spaces_catch_up_but_waking_leaves_the_desktop_alone() {
     assert_eq!(b.desk.current("A"), Some(mine));
 }
 
-/// 假的垃圾桶：一個普通的資料夾。
 struct Can(PathBuf, RefCell<bool>);
 impl Bin for Can {
     fn put(&self, f: &Path) -> Result<PathBuf> {
@@ -452,21 +434,18 @@ fn trash_problems_leave_everything_in_place() {
     assert!(gone.is_empty() && failed.iter().all(|f| f.1.code() == "trash"));
     assert_eq!(b.store.images().unwrap(), was);
 
-    // 中間夾著一張不存在的：其他的照丟，而且都能復原
     bin.1.replace(false);
     let (gone, failed) = e.trash(&b.desk, &bin, &[b.ids[0], 999, b.ids[1]]);
     assert_eq!((gone.len(), failed[0].0, failed[0].1.code()), (2, 999, "not-found"));
     assert!(e.untrash(&bin, &gone).is_empty());
     assert_eq!(b.store.images().unwrap(), was);
 
-    // 原處又有了別的檔案：不能蓋掉，垃圾桶裡的也留著
     let (gone, _) = e.trash(&b.desk, &bin, &b.ids[..1]);
     fs::write(&was[0].path, "別人的檔案").unwrap();
     assert_eq!(e.untrash(&bin, &gone)[0].1.code(), "taken");
     assert_eq!(fs::read_to_string(&was[0].path).unwrap(), "別人的檔案");
     assert!(gone[0].inside.exists() && b.store.images().unwrap().len() == 1);
 
-    // 垃圾桶清空了
     fs::remove_file(&was[0].path).unwrap();
     fs::remove_file(&gone[0].inside).unwrap();
     assert_eq!(e.untrash(&bin, &gone)[0].1.code(), "missing");
@@ -478,7 +457,6 @@ fn trashing_what_is_on_the_desktop_does_not_blank_it() {
     let (bin, e) = (can(&b), Engine::new(&b.store));
     let now = at("2026-12-29T12:00").timestamp();
     e.hang(&b.desk, "A", b.ids[0], now).unwrap();
-    // B 是使用者自己在系統設定裡選的同一張
     let path = b.store.image(b.ids[0]).unwrap().path;
     b.desk.set("B", &path).unwrap();
     e.trash(&b.desk, &bin, &b.ids[..1]);
@@ -509,7 +487,6 @@ fn the_lock_screen_follows_the_main_display() {
     let first = e.hang(&b.desk, "A", b.ids[0], now).unwrap();
     let a = b.desk.current("A").unwrap();
     assert_eq!(b.desk.locked.borrow().as_slice(), std::slice::from_ref(&a));
-    // 別的螢幕和試看都不影響
     e.hang(&b.desk, "B", b.ids[1], now).unwrap();
     e.try_on(&b.desk, "A", b.ids[2]).unwrap();
     assert_eq!(b.desk.locked.borrow().len(), 1);
@@ -517,12 +494,10 @@ fn the_lock_screen_follows_the_main_display() {
     let second = e.hang(&b.desk, "A", b.ids[1], now).unwrap();
     e.undo(&b.desk, &second).unwrap();
     assert_eq!(b.desk.locked.borrow().last(), Some(&a), "復原時一起回來");
-    // 最早那張不是 Seren 掛的，不知道鎖定畫面原本是什麼，就不動
     let n = b.desk.locked.borrow().len();
     e.undo(&b.desk, &first).unwrap();
     assert_eq!(b.desk.locked.borrow().len(), n);
 
-    // 鎖定畫面失敗不能連累桌面，但要查得到
     b.desk.broken.replace(Some("鎖定畫面".into()));
     e.hang(&b.desk, "A", b.ids[2], now).unwrap();
     assert_eq!(b.showing("A"), b.ids[2]);
@@ -532,14 +507,11 @@ fn the_lock_screen_follows_the_main_display() {
     assert!(e.lock_error().is_none());
 }
 
-// ── 常駐 ──
-
 fn every(e: Every) -> Schedule {
     Schedule { every: e, night_dark: false, ..Default::default() }
 }
 
 impl Bench {
-    /// 一個合輯掛在這個螢幕上，上次換是 `ago` 毫秒前。
     fn rotating(&self, e: &mut Engine, d: &str, s: Schedule, ago: i64) -> i64 {
         let a = self.album(s);
         e.hang_album(&self.desk, d, a, &ZonedDateTime::now()).unwrap();
@@ -547,7 +519,6 @@ impl Bench {
         a
     }
 
-    /// 照劇本送通知，跑 `ms` 毫秒。回傳第幾毫秒、哪個螢幕換了。
     fn play(&self, e: Engine, battery: bool, script: &[(u64, Note)], ms: u64) -> Vec<(u64, String)> {
         let pace = Pace { space: Duration::from_millis(100), displays: Duration::from_millis(150), woke: Duration::from_millis(200), late: Duration::from_secs(2), retry: Duration::from_millis(500) };
         let (tx, rx) = mpsc::channel();
@@ -586,7 +557,6 @@ fn one_wake_is_one_picture_even_when_a_screen_shows_up_late() {
     let mut e = Engine::new(&b.store);
     b.rotating(&mut e, "A", every(Every::Wake), 1000);
     b.rotating(&mut e, "B", every(Every::Wake), 1000);
-    // B 是外接的，醒來 0.7 秒後才出現
     let late = b.desk.screens.borrow_mut().pop().unwrap();
     b.desk.late.replace(Some((Instant::now() + Duration::from_millis(700), late)));
     let shown = Note::System(Event::Displays);
@@ -604,7 +574,6 @@ fn battery_holds_rotation_and_power_makes_up_for_it() {
         let log = b.play(e, true, &[(100, woke()), (600, on), (800, off), (900, on), (1000, off)], 1500);
         assert!(matches!(&log[..], [(800..=1000, _)]), "{plan:?} {log:?}");
 
-        // 關掉這個設定就照常換
         let mut e = Engine::new(&b.store);
         e.configure(Settings { battery_pause: false, ..e.settings }).unwrap();
         b.rotating(&mut e, "A", plan, 3_600_000 - 200);
@@ -645,7 +614,6 @@ fn starting_up_catches_up_but_does_not_put_back_what_the_user_changed() {
     let log = b.play(Engine::new(&b.store), false, &[(50, Note::System(Event::Space))], 400);
     assert!(matches!(&log[..], [(_, d)] if d == "A"), "{log:?}");
     assert_eq!(b.desk.current("B").unwrap(), mine, "切換空間也不會補回去");
-    // 啟動時還是我們的，之後切到別的空間就會補
     e.hang(&b.desk, "B", b.ids[1], Timestamp::now()).unwrap();
     let ours = b.desk.current("B").unwrap();
     Engine::new(&b.store).yield_changed(&b.desk).unwrap();
@@ -674,15 +642,13 @@ fn a_screen_can_leave_an_album_and_keep_its_picture() {
     e.undo(&b.desk, &before).unwrap();
     assert_eq!((b.store.wall("A").unwrap().unwrap().target, b.desk.current("A").unwrap()), (Target::Album(a), left));
 
-    // 使用者自己換過別張：放開之後就不再是我們的
     let mine = b.desk.picture("我換的");
     b.desk.set("A", &mine).unwrap();
-    let mut e = Engine::new(&b.store); // 剛換完的兩秒內以自己記的為準，換一個新的就像過了很久
+    let mut e = Engine::new(&b.store);
     let before = e.release(&b.desk, "A").unwrap().unwrap();
     assert!(b.store.wall("A").unwrap().is_none());
     e.signal(&b.desk, Signal::Space, false, &at("2026-12-28T11:01")).unwrap();
     assert_eq!(b.desk.current("A").unwrap(), mine);
-    // 復原時螢幕拔掉了，紀錄還是要回來
     let gone = b.desk.screens.borrow_mut().remove(0);
     e.undo(&b.desk, &before).unwrap();
     assert_eq!(b.store.wall("A").unwrap().unwrap().target, Target::Album(a));

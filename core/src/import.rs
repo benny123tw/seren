@@ -1,4 +1,3 @@
-//! 把圖片讀進圖庫。在背景跑，可以暫停、繼續、停止；已經讀好的馬上能用。
 use crate::{
     Error, Result, analyze,
     decode::EXTENSIONS,
@@ -23,7 +22,6 @@ enum State {
     Stop,
 }
 
-/// 匯入的遙控器，複製出去給介面用。
 #[derive(Clone)]
 pub struct Control(Arc<(Mutex<State>, Condvar)>);
 
@@ -50,7 +48,6 @@ impl Control {
     pub fn stop(&self) {
         self.set(State::Stop)
     }
-    /// 暫停時等在這裡。回傳 false 表示該收工了。
     fn go(&self) -> bool {
         let s = self.0.1.wait_while(self.0.0.lock().unwrap(), |s| *s == State::Pause).unwrap();
         *s != State::Stop
@@ -60,11 +57,9 @@ impl Control {
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Event {
-    /// 這次總共要讀幾張。已經讀過、沒變過的不算。
     Found(usize),
     Added(i64),
     Updated(i64),
-    /// 認出是搬過家的舊圖，合輯和使用紀錄都還在。
     Moved(i64),
     Skipped { path: PathBuf, why: Skip },
     Failed { path: PathBuf, code: &'static str, message: String },
@@ -77,19 +72,14 @@ pub struct Summary {
     pub moved: usize,
     pub narrow: usize,
     pub failed: usize,
-    /// 檔案還在 iCloud 或 OneDrive，沒有下載，這次先不讀。
     pub in_cloud: usize,
-    /// 這次發現不見了的圖。
     pub missing: usize,
-    /// 現在找不到的資料夾。硬碟沒接上的，裡面的圖不會被當成不見。
     pub offline: Vec<PathBuf>,
-    /// 沒有權限或讀不了的地方。裡面的圖維持原狀。
     pub unreadable: Vec<PathBuf>,
     pub stopped: bool,
 }
 
 pub struct Options {
-    /// 幾張一起讀。預設用一半的核心，留一半給使用者。
     pub threads: usize,
 }
 
@@ -106,7 +96,6 @@ struct Job {
     stamp: Stamp,
 }
 
-/// 重新掃過所有資料夾，加上 `files` 這些單獨指定的圖。會擋住呼叫的執行緒，請在背景執行緒叫它。
 pub fn run(store: &Store, files: &[PathBuf], opts: &Options, ctl: &Control, on: &(dyn Fn(Event) + Sync)) -> Result<Summary> {
     let mut sum = Summary::default();
     let (jobs, gone) = scan(store, files, &mut sum)?;
@@ -127,7 +116,6 @@ pub fn run(store: &Store, files: &[PathBuf], opts: &Options, ctl: &Control, on: 
                                 Event::Updated(_) => t.updated += 1,
                                 Event::Moved(id) => {
                                     t.moved += 1;
-                                    // 剛剛以為不見的，其實是搬家
                                     t.missing -= gone.contains(id) as usize;
                                 }
                                 Event::Skipped { .. } => t.narrow += 1,
@@ -137,7 +125,6 @@ pub fn run(store: &Store, files: &[PathBuf], opts: &Options, ctl: &Control, on: 
                             drop(t);
                             on(e);
                         }
-                        // 資料庫壞了或磁碟滿了，後面的也一定會失敗，不要硬跑
                         Err(e) => {
                             fatal.lock().unwrap().get_or_insert(e);
                             ctl.stop();
@@ -155,7 +142,6 @@ pub fn run(store: &Store, files: &[PathBuf], opts: &Options, ctl: &Control, on: 
     Ok(sum)
 }
 
-/// 找出要讀的檔案，順便標記不見的和回來的。回傳要讀的，和這次才不見的。
 fn scan(store: &Store, files: &[PathBuf], sum: &mut Summary) -> Result<(Vec<Job>, Vec<i64>)> {
     let known = store.images()?;
     let by_path: HashMap<&Path, _> = known.iter().map(|i| (i.path.as_path(), i)).collect();
@@ -174,7 +160,6 @@ fn scan(store: &Store, files: &[PathBuf], sum: &mut Summary) -> Result<(Vec<Job>
                 return;
             }
         } else if let Some((s, removed)) = skipped.get(&path) {
-            // 使用者親手加的，就算以前移除過或嫌太窄也要收
             if !asked && (*removed || *s == stamp) {
                 return;
             }
@@ -193,7 +178,6 @@ fn scan(store: &Store, files: &[PathBuf], sum: &mut Summary) -> Result<(Vec<Job>
             if away == f.online {
                 store.set_online(f.id, !away)?;
             }
-            // 硬碟沒接上，裡面的圖不能當成不見；資料夾被刪或改名就是真的不見了
             if away && !unplugged(&f.path) {
                 gone.extend(known.iter().filter(|i| i.folder == Some(f.id) && !i.missing).map(|i| i.id));
             }
@@ -222,7 +206,6 @@ fn scan(store: &Store, files: &[PathBuf], sum: &mut Summary) -> Result<(Vec<Job>
     for p in files {
         consider(p.clone(), None, 0, true, sum);
     }
-    // 單獨加進來的圖沒有資料夾可以判斷：連上一層都不在，就當作硬碟沒接上
     gone.extend(known.iter().filter(|i| i.folder.is_none() && !i.missing && lost(&i.path) && i.path.parent().is_some_and(Path::exists)).map(|i| i.id));
     store.set_missing(&back, false)?;
     store.set_missing(&gone, true)?;
@@ -230,7 +213,6 @@ fn scan(store: &Store, files: &[PathBuf], sum: &mut Summary) -> Result<(Vec<Job>
     Ok((jobs, gone))
 }
 
-/// 不見的資料夾是因為整顆硬碟都不在。上一層還在的話，就是資料夾自己被刪或改名了。
 fn unplugged(folder: &Path) -> bool {
     match folder.parent() {
         None => true, // Windows 的 `E:\`
@@ -240,12 +222,10 @@ fn unplugged(folder: &Path) -> bool {
     }
 }
 
-/// 確定不在，而不是沒有權限看。
 fn lost(p: &Path) -> bool {
     matches!(p.try_exists(), Ok(false))
 }
 
-/// 隱藏檔，還有相簿、app 這類看起來像檔案的資料夾，都不進去。
 pub(crate) fn wanted(p: &Path) -> bool {
     let name = p.file_name().unwrap_or_default().to_string_lossy();
     let pack = [".photoslibrary", ".app", ".bundle", ".madesktop", ".lrdata", ".lrlibrary"];
@@ -273,7 +253,6 @@ fn in_cloud(_meta: &fs::Metadata) -> bool {
     false
 }
 
-/// 告訴系統這是背景工作，使用者在忙的時候會讓路。
 fn background() {
     #[cfg(target_os = "macos")]
     unsafe {
@@ -286,12 +265,10 @@ fn background() {
     }
 }
 
-/// 內容的指紋，縮圖用它命名。
 fn hash(bytes: &[u8]) -> String {
     blake3::hash(bytes).to_hex()[..32].to_string()
 }
 
-/// 讀一張不在圖庫裡的圖，備好縮圖但不收進來。介面要畫使用者在系統設定裡換的桌布時用。
 pub fn look(store: &Store, path: &Path) -> Result<(String, analyze::Analysis)> {
     let bytes = fs::read(path).at(path)?;
     let (hash, a) = (hash(&bytes), analyze::analyze(&bytes)?);
@@ -299,24 +276,21 @@ pub fn look(store: &Store, path: &Path) -> Result<(String, analyze::Analysis)> {
     Ok((hash, a))
 }
 
-/// 資料夾裡有幾張圖，連子資料夾一起算。只看檔名，最多看 `most` 個檔案。
 pub fn count(folder: &Path, most: usize) -> usize {
     let files = WalkDir::new(folder).into_iter().filter_entry(|e| e.depth() == 0 || wanted(e.path())).flatten();
     files.take(most).filter(|e| e.file_type().is_file() && is_image(e.path())).count()
 }
 
-/// 讀一張。單張圖的問題回報成事件；只有會影響全部的錯誤才往上丟。
 fn read(store: &Store, job: &Job) -> Result<Event> {
     let Job { path, folder, min_width, stamp } = job;
     let failed = |e: Error| Event::Failed { path: path.clone(), code: e.code(), message: e.to_string() };
     let bytes = match fs::read(path).at(path) {
         Ok(b) => b,
-        Err(e) => return Ok(failed(e)), // 沒權限或剛好被刪：不記，下次再試
+        Err(e) => return Ok(failed(e)),
     };
     let hash = hash(&bytes);
     let twins = store.find_by_hash(&hash)?;
     if !twins.iter().any(|t| t.path == *path) {
-        // 內容一樣、原本的檔案又確定不在了，就是搬家或改名。硬碟沒接上的不算
         let folders = store.folders()?;
         let here = |t: &crate::store::Image| match t.folder {
             Some(f) => folders.iter().any(|x| x.id == f && x.online && x.path.exists()),

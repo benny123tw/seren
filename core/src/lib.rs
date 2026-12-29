@@ -1,5 +1,3 @@
-//! Seren 的核心：圖庫、螢幕、匯入、輪播。不含介面，也不依賴 Tauri。
-
 pub mod analyze;
 pub mod color;
 pub mod decode;

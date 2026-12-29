@@ -1,7 +1,6 @@
 #!/bin/sh
-# 在 mac 上檢查 Windows 的程式對不對，不會產生能執行的檔案。
 # 要先裝：rustup target add x86_64-pc-windows-msvc
-# SQLite 之類的 C 程式用假的編譯器帶過，因為這裡只看 Rust 的部分。
+# SQLite 之類的 C 程式用假的編譯器帶過，這裡只看 Rust 的部分。
 set -e
 cd "$(dirname "$0")"
 out="$PWD/target/windows-check"

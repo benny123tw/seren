@@ -1,5 +1,4 @@
 <script setup lang="ts">
-// 所有合輯，一個一條。點哪裡都是打開它。
 import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue'
 import { create, lit, names, on } from './albums'
 import { mac, thumb, tierFor, type Album, type Tile } from './api'
@@ -9,7 +8,6 @@ const HIGH = 128
 const GAP = 3
 const box = useTemplateRef('box')
 const width = ref(innerWidth)
-/** 只放看得到的那幾張。 */
 function front(a: Album) {
   const out: (Tile & { wide: number })[] = []
   let x = 0

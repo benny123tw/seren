@@ -1,4 +1,3 @@
-// 介面的顏色全部從主螢幕的桌布算出來，用 OKLCH 才能讓每種色相的明度看起來一樣。算法照設計稿。
 import type { Swatch } from './api'
 
 const byte = (v: number) => {
@@ -7,7 +6,6 @@ const byte = (v: number) => {
 }
 
 export type Rgb = [number, number, number]
-/** 明度 0–1、彩度、色相（弧度）→ 0–255 的紅綠藍。 */
 export function lch(L: number, C: number, h: number): Rgb {
   const a = C * Math.cos(h)
   const b = C * Math.sin(h)
@@ -22,7 +20,6 @@ export function lch(L: number, C: number, h: number): Rgb {
 }
 export const css = (c: Rgb, alpha = 1) => `rgba(${c.join(',')},${alpha})`
 
-/** 佔最多的顏色先考慮，但鮮豔的小色塊也有機會。 */
 const WEIGHT = [1, 0.72, 0.42, 0.28, 0.2]
 
 export function tint(palette: Swatch[], dark: boolean): Record<string, string> {
@@ -51,7 +48,6 @@ export function tint(palette: Swatch[], dark: boolean): Record<string, string> {
   }
 }
 
-/** 把整個視窗換成這組顏色。 */
 export function dress(palette: Swatch[], dark: boolean) {
   const root = document.documentElement
   root.classList.toggle('dark', dark)

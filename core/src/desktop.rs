@@ -1,14 +1,10 @@
-//! 跟作業系統打交道的地方：有哪些螢幕、現在掛什麼、換一張。
 use crate::{Result, display::Display};
 use std::path::{Path, PathBuf};
 
 pub trait Desktop {
     fn displays(&self) -> Result<Vec<Display>>;
-    /// 系統現在記的桌布檔案。問不到就是 None。剛換完的零點幾秒內可能還是舊的。
     fn current(&self, display: &str) -> Option<PathBuf>;
-    /// 填滿整個螢幕，多的從中間往兩邊裁。
     fn set(&self, display: &str, file: &Path) -> Result<()>;
-    /// 系統能不能直接拿這個檔案當桌布。不能的話，會先轉成 JPEG 再給它。
     fn shows(&self, _file: &Path) -> bool {
         true
     }
@@ -51,7 +47,6 @@ mod mac {
     /// 系統的限制：換桌布只影響每個螢幕目前的「空間」，其他空間要等切過去時再補。
     pub struct Mac;
 
-    /// (編號, 識別碼, 螢幕)
     fn screens(main: MainThreadMarker) -> Vec<(CGDirectDisplayID, String, Retained<NSScreen>)> {
         NSScreen::screens(main)
             .into_iter()
@@ -149,9 +144,6 @@ mod win {
         core::HSTRING,
     };
 
-    /// 可以在任何執行緒用。只在 mac 上確認過能編譯，還沒在 Windows 上跑過。
-    ///
-    /// 還不知道的事：開了好幾個虛擬桌面時，換的是目前這個還是全部。文件沒寫，也查不到通知可以聽。
     pub struct Win;
 
     fn wallpaper() -> windows::core::Result<IDesktopWallpaper> {
@@ -162,7 +154,6 @@ mod win {
         Error::Desktop(e.message())
     }
 
-    /// 螢幕的名字和實體尺寸。問不到就算了，不影響換桌布。
     fn about(id: &str) -> windows::core::Result<(String, (f64, f64))> {
         let m = DisplayMonitor::FromInterfaceIdAsync(&HSTRING::from(id))?.join()?;
         let mm = m.PhysicalSizeInInches().and_then(|s| s.Value()).map_or((0.0, 0.0), |s| (s.Width as f64 * 25.4, s.Height as f64 * 25.4));

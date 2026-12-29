@@ -1,5 +1,4 @@
 <script setup lang="ts">
-// 試看時留在桌面下方的小面板。它是另一個視窗，主視窗這時收起來了。
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef, watchEffect } from 'vue'
 import { api, mac, thumb, type Fail, type Swatch, type Trial } from './api'
 import { dress } from './color'
@@ -18,7 +17,6 @@ watchEffect(() => dress(palette.value, dark.value))
 
 const n = computed(() => info.value?.tiles.length ?? 0)
 const tile = computed(() => info.value?.tiles[at.value])
-/** 左右各四張，頭尾相連。圖不夠多就不重複。 */
 const film = computed(() => {
   const side = Math.min(4, Math.floor((n.value - 1) / 2))
   const all = []
@@ -26,12 +24,10 @@ const film = computed(() => {
     const i = (at.value + k + n.value) % n.value
     all.push({ i, on: !k, t: info.value!.tiles[i] })
   }
-  // 雙數張時補上落單的那張
   if (n.value > 1 && n.value < 9 && n.value % 2 === 0) all.push({ i: (at.value + n.value / 2) % n.value, on: false, t: info.value!.tiles[(at.value + n.value / 2) % n.value] })
   return all
 })
 
-/** 桌布一次只換一張。按得比換得快時，中間的跳過，直接換到最後按的那張。 */
 let busy = false
 let going = Promise.resolve()
 let shown = 0
@@ -55,7 +51,6 @@ async function chase() {
 async function end(keep: boolean) {
   if (over) return
   over = true
-  // 要留的是眼前這張，等桌布換到它；換不上去就不能留
   if (keep) await going
   if (!keep || !trouble.value) await api.tryEnd(keep).catch(why)
   over = false

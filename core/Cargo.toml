@@ -1,4 +1,3 @@
-# Seren 新版的核心：不含介面，也不知道 Tauri 的存在。
 # 空的 [workspace] 讓它獨立於 repo 根目錄的舊 workspace。
 [workspace]
 

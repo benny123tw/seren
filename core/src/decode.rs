@@ -1,19 +1,14 @@
-//! 解碼成轉正過的 sRGB。mac 用系統的 ImageIO（吃 HEIC、AVIF，也會轉色域），
-//! 其他平台用純 Rust 的解碼器；Windows 上的 HEIC 和 AVIF 交給系統，要看電腦有沒有裝擴充。
 use crate::{Error, Result};
 use image::RgbImage;
 
-/// 副檔名在這裡面的才會被當成圖片。
 pub const EXTENSIONS: [&str; 10] = ["jpg", "jpeg", "png", "webp", "heic", "heif", "avif", "tif", "tiff", "bmp"];
 const MAX_PIXELS: u64 = 500_000_000;
 
 pub struct Picture {
-    /// 原圖轉正後的尺寸。`rgb` 可能比它小。
     pub size: (u32, u32),
     pub rgb: RgbImage,
 }
 
-/// `min_height` 有值時，只解到夠高就好（不會放大），快很多。
 pub fn decode(bytes: &[u8], min_height: Option<u32>) -> Result<Picture> {
     if !complete(bytes) {
         return Err(Error::Broken);
@@ -29,7 +24,6 @@ pub fn decode(bytes: &[u8], min_height: Option<u32>) -> Result<Picture> {
 }
 
 /// 檔案有沒有結尾。下載到一半的圖，解碼器大多照收，下半截會變成灰的，所以自己檢查。
-/// 認不得的格式一律放行，交給解碼器決定。
 fn complete(b: &[u8]) -> bool {
     if b.starts_with(&[0xFF, 0xD8]) {
         // 跳過前面的區段（裡面可能藏著有自己結尾的小縮圖），從真正的影像資料開始找結尾
@@ -57,7 +51,6 @@ fn complete(b: &[u8]) -> bool {
         return u32::from_le_bytes(b[4..8].try_into().unwrap()) as usize + 8 <= b.len();
     }
     if b.len() >= 12 && &b[4..8] == b"ftyp" {
-        // HEIC、AVIF：一個個盒子接起來，最後一個必須在檔案裡結束
         let mut i = 0;
         while i + 8 <= b.len() {
             let n = match u32::from_be_bytes(b[i..i + 4].try_into().unwrap()) {
@@ -123,7 +116,6 @@ pub mod portable {
         Picture { size, rgb }
     }
 
-    /// 透明的地方當成黑底。
     fn flatten(img: DynamicImage) -> RgbImage {
         if !img.color().has_alpha() {
             return img.into_rgb8();
@@ -166,7 +158,6 @@ mod system {
                 });
             }
             let i = src.primary_image_index();
-            // 下載到一半的檔案，系統會解出下半截灰色的圖，這裡直接擋掉
             if src.status_at_index(i) != CGImageSourceStatus::StatusComplete {
                 return Err(Error::Broken);
             }
@@ -191,7 +182,6 @@ mod system {
         })
     }
 
-    /// 畫進 sRGB 畫布，順便把廣色域轉過來。
     unsafe fn pixels(img: &CGImage) -> Result<RgbImage> {
         let (w, h) = (CGImage::width(Some(img)), CGImage::height(Some(img)));
         let mut buf = vec![0u8; w * h * 4];
@@ -207,8 +197,6 @@ mod system {
     }
 }
 
-/// Windows 內建的解碼介面，只拿來讀 HEIC 和 AVIF。
-/// 只在 mac 上確認過能編譯，還沒在 Windows 上跑過；方向和顏色對不對要用真的照片看。
 #[cfg(windows)]
 mod wic {
     use super::*;
@@ -224,7 +212,6 @@ mod wic {
 
     pub fn decode(bytes: &[u8], min_height: Option<u32>) -> Result<Picture> {
         crate::win::com();
-        // 檔案的結構剛剛檢查過是完整的，所以讀不了多半是少了 HEVC 或 AV1 元件
         let (rgb, turn) = unsafe { read(bytes) }.map_err(|_| Error::Codec)?;
         let mut img = DynamicImage::ImageRgb8(rgb.ok_or(Error::TooBig)?);
         img.apply_orientation(turn);
@@ -245,7 +232,7 @@ mod wic {
             let bgr = &GUID_WICPixelFormat24bppBGR;
             let src = match srgb(&wic, &frame, bgr) {
                 Ok(s) => s,
-                Err(_) => WICConvertBitmapSource(bgr, &frame)?, // 沒有色彩描述，當作本來就是 sRGB
+                Err(_) => WICConvertBitmapSource(bgr, &frame)?,
             };
             let row = w as usize * 3;
             let stride = row.next_multiple_of(4);
@@ -285,7 +272,6 @@ mod tests {
     use super::*;
     use image::{ExtendedColorType, ImageEncoder, codecs::jpeg::JpegEncoder};
 
-    /// 左半紅、右半藍，寬 200 高 100，存成 JPEG。`turn` 是 EXIF 方向。
     fn jpeg(turn: Option<u8>) -> Vec<u8> {
         let img = RgbImage::from_fn(200, 100, |x, _| image::Rgb(if x < 100 { [250, 10, 10] } else { [10, 10, 250] }));
         let mut out = vec![];
@@ -307,12 +293,10 @@ mod tests {
         assert_eq!((p.size, p.rgb.dimensions()), ((200, 100), (200, 100)));
         assert!(red(p.rgb.get_pixel(20, 50).0) && !red(p.rgb.get_pixel(180, 50).0));
 
-        // 方向 6：要順時針轉 90 度，左半的紅色會跑到上面
         let p = decode(&jpeg(Some(6)), None).unwrap();
         assert_eq!((p.size, p.rgb.dimensions()), ((100, 200), (100, 200)));
         assert!(red(p.rgb.get_pixel(50, 20).0) && !red(p.rgb.get_pixel(50, 180).0));
 
-        // 只要小圖時，尺寸仍回報原圖；不夠大也不放大
         let p = decode(&jpeg(Some(6)), Some(50)).unwrap();
         assert_eq!((p.size, p.rgb.dimensions()), ((100, 200), (25, 50)));
         assert_eq!(decode(&jpeg(None), Some(640)).unwrap().rgb.dimensions(), (200, 100));
@@ -332,7 +316,6 @@ mod tests {
             for part in [10, 50, 90, 99] {
                 assert!(matches!(decode(&b[..b.len() * part / 100], None), Err(Error::Broken)), "{f:?} 只有 {part}%");
             }
-            // 有些相機會在結尾後面多塞資料，那還是好圖
             assert!(decode(&[&b[..], &[0; 64]].concat(), None).is_ok(), "{f:?} 結尾有多餘資料");
         }
         let heic = [&[0, 0, 0, 16][..], b"ftypheic", &[0; 4], &[0, 0, 0, 12], b"mdat", &[1; 4]].concat();

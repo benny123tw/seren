@@ -1,4 +1,3 @@
-//! 用真的檔案走一遍匯入、掃描、重複比對、搜尋。
 use image::{ImageFormat, Rgb, RgbImage, imageops};
 use jiff::{Timestamp, ToSpan};
 use seren_core::{
@@ -27,7 +26,6 @@ fn lab() -> Lab {
     Lab { pics, store, _tmp: tmp }
 }
 
-/// 有色塊和漸層的假照片，`seed` 不同就長得不同。
 fn photo(seed: u32, w: u32, h: u32) -> RgbImage {
     let mut r = fastrand::Rng::with_seed(seed as u64);
     let blobs: Vec<_> = (0..8).map(|_| (r.f32(), r.f32(), 0.1 + r.f32() * 0.25, [r.u8(..), r.u8(..), r.u8(..)])).collect();
@@ -83,10 +81,8 @@ fn a_folder_is_read_once_and_only_changes_are_read_again() {
         assert_eq!(image::image_dimensions(l.store.thumb(&i.hash, tier)).unwrap().1, h, "縮圖不放大");
     }
 
-    // 沒變就不重讀，壞的那張也不會每次重試
     assert_eq!(l.scan(), Summary::default());
 
-    // 內容改了：編號不變
     l.save("a.png", &photo(9, 640, 480));
     let s = l.scan();
     assert_eq!((s.added, s.updated), (0, 1), "{s:?}");
@@ -111,7 +107,6 @@ fn moved_files_keep_their_history() {
     assert_eq!((i.path, i.used, i.missing), (b.clone(), 1, false));
     assert_eq!(l.store.album_images(album).unwrap(), [id]);
 
-    // 複製一份不是搬家
     fs::copy(&b, l.pics.join("複本.png")).unwrap();
     assert_eq!(l.scan().added, 1);
 }
@@ -131,7 +126,6 @@ fn a_deleted_album_comes_back_whole() {
     let gone = l.store.delete_album(a).unwrap();
     assert!(l.store.albums().unwrap().is_empty());
     assert_eq!(l.store.delete_album(a).unwrap_err().code(), "not-found");
-    // 這段期間有一張離開了圖庫，其他的照樣回來
     l.store.remove_images(&[x]).unwrap();
     l.store.put_album(&gone).unwrap();
     assert_eq!((l.store.album(a).unwrap(), l.store.album_images(a).unwrap()), (was, vec![z, y]));
@@ -164,14 +158,12 @@ fn an_unplugged_drive_is_not_a_missing_file() {
     l.scan();
     let (ia, ib) = (l.id(&a), l.id(&b));
 
-    // 整顆硬碟都不在了，連上一層都看不到
     let away = l.pics.with_extension("拔掉");
     fs::rename(&l.pics, &away).unwrap();
     let s = l.scan();
     assert_eq!((s.missing, s.offline.len()), (0, 1), "{s:?}");
     assert!(!l.store.folders().unwrap()[0].online);
 
-    // 接回來，其中一張真的不見了
     fs::rename(&away, &l.pics).unwrap();
     fs::remove_file(&a).unwrap();
     let s = l.scan();
@@ -179,7 +171,6 @@ fn an_unplugged_drive_is_not_a_missing_file() {
     assert!(l.store.folders().unwrap()[0].online);
     assert!(l.store.image(ia).unwrap().missing && !l.store.image(ib).unwrap().missing);
 
-    // 檔案回來就恢復
     l.save("桌布/a.png", &photo(1, 400, 300));
     l.scan();
     assert!(!l.store.image(ia).unwrap().missing);
@@ -234,7 +225,6 @@ fn removed_pictures_stay_out_until_asked_for() {
     assert!(a.exists());
     assert_eq!(l.scan(), Summary::default());
 
-    // 復原，然後又移除
     l.store.put_back(&taken).unwrap();
     assert_eq!((l.store.images().unwrap(), l.scan()), (was.clone(), Summary::default()));
     l.store.remove_images(&[was[0].id]).unwrap();
@@ -242,13 +232,11 @@ fn removed_pictures_stay_out_until_asked_for() {
     assert_eq!(l.add(std::slice::from_ref(&a)).added, 1, "親手加就要收");
     let new = l.id(&a);
     assert_ne!(new, was[0].id, "用過的編號不能給別張圖");
-    // 又被加進來之後才復原：變回原來那筆，新加進的合輯也留著
     let album = l.store.create_album("合輯", &[new]).unwrap();
     l.store.put_back(&taken).unwrap();
     assert_eq!((l.store.images().unwrap(), l.store.album_images(album).unwrap()), (was.clone(), vec![was[0].id]));
 }
 
-/// 真的丟進垃圾桶再拿回來：`cargo test --test library -- --ignored`
 #[cfg(any(target_os = "macos", windows))]
 #[test]
 #[ignore = "會用到真的垃圾桶"]
@@ -324,7 +312,6 @@ fn duplicates_are_versions_of_one_picture_and_nothing_else() {
     let best = l.save("原圖.png", &big);
     l.save("縮小.png", &imageops::resize(&big, 640, 400, imageops::FilterType::Lanczos3));
     big.save_with_format(l.pics.join("壓過.jpg"), ImageFormat::Jpeg).unwrap();
-    // 只有一角不同的，是另一張圖
     let mut edited = big.clone();
     for (x, y, p) in edited.enumerate_pixels_mut() {
         if x < 250 && y < 200 {
@@ -333,7 +320,6 @@ fn duplicates_are_versions_of_one_picture_and_nothing_else() {
     }
     l.save("改過.png", &edited);
     l.save("左右相反.png", &imageops::flip_horizontal(&big));
-    // 素色和漸層最容易被誤認
     l.save("深藍.png", &flat([20, 30, 60]));
     l.save("深綠.png", &flat([20, 50, 40]));
     for n in 10..40 {
@@ -398,7 +384,6 @@ fn looking_at_a_picture_does_not_add_it() {
     let (hash, a) = import::look(&l.store, &p).unwrap();
     assert!(l.store.thumb(&hash, 320).exists() && !a.palette.is_empty());
     assert!(l.store.images().unwrap().is_empty());
-    // 之後真的加進來，用的是同一份縮圖
     l.add(&[p.clone()]);
     assert_eq!(l.store.images().unwrap()[0].hash, hash);
     assert!(import::look(&l.store, &l.pics.join("沒有.png")).is_err());

@@ -1,4 +1,3 @@
-//! Windows 各處共用的小東西。
 use std::{cell::Cell, path::Path};
 use windows::{
     Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx, CoTaskMemFree},
@@ -13,7 +12,6 @@ pub fn com() {
     }
 }
 
-/// 接手系統給的字串，讀完就還給它。
 pub fn taken(s: PWSTR) -> String {
     unsafe {
         let out = s.to_string().unwrap_or_default();

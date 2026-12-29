@@ -1,4 +1,3 @@
-//! 圖庫的資料。只記得檔案在哪裡，不搬動、不改名、不刪除使用者的檔案。
 use crate::{
     Error, Result,
     analyze::{Analysis, Print, TIERS},
@@ -20,7 +19,6 @@ use std::{
 pub struct Image {
     pub id: i64,
     pub path: PathBuf,
-    /// 從哪個資料夾來的。單獨加進來的圖沒有。
     pub folder: Option<i64>,
     pub hash: String,
     pub bytes: u64,
@@ -31,12 +29,10 @@ pub struct Image {
     pub palette: Vec<Swatch>,
     pub print: Print,
     pub added: Timestamp,
-    /// 檔案不在原來的位置了。
     pub missing: bool,
     pub used: u32,
     pub used_at: Option<Timestamp>,
     pub focus: Focus,
-    /// 「這張以後別再出現」：輪播時跳過。
     pub hidden: bool,
 }
 
@@ -50,9 +46,7 @@ impl Image {
 pub struct Folder {
     pub id: i64,
     pub path: PathBuf,
-    /// 只收寬度超過這個像素的圖，0 是全收。
     pub min_width: u32,
-    /// 資料夾本身讀得到。外接硬碟沒接上時是 false。
     pub online: bool,
 }
 
@@ -61,11 +55,9 @@ pub struct Album {
     pub id: i64,
     pub name: String,
     pub schedule: Schedule,
-    /// 上次輪播換圖的時間。
     pub turned: Option<Timestamp>,
 }
 
-/// 刪掉的合輯，和復原它需要的東西。
 #[derive(Clone, Debug, PartialEq)]
 pub struct Gone {
     pub album: Album,
@@ -78,38 +70,30 @@ pub struct Gone {
 pub enum Target {
     Image(i64),
     Album(i64),
-    /// 這張圖橫跨所有螢幕，這裡是其中一塊。
     Span(i64),
 }
 
-/// 離開圖庫的一張圖，和復原它需要的東西。
 #[derive(Clone, Debug, PartialEq)]
 pub struct Taken {
     pub image: Image,
-    /// (合輯, 在裡面的位置)
     pub albums: Vec<(i64, i64)>,
 }
 
-/// 某個螢幕現在該掛什麼。
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Wall {
     pub display: String,
     pub target: Target,
     pub image: i64,
-    /// 真正交給系統的檔案，可能是原圖，也可能是裁好的。
     pub file: PathBuf,
     pub changed: Timestamp,
 }
 
-/// 掃描時不收的檔案，記下來下次就不用再讀一遍。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Skip {
-    /// 使用者從圖庫移除的。
     Removed,
     Narrow,
     Broken,
-    /// 少了解碼的元件。每次啟動會再試一次。
     Codec,
 }
 
@@ -124,26 +108,19 @@ impl Skip {
     }
 }
 
-/// 掃描時認檔案用的：同樣的路徑、大小、修改時間就不用重讀。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Stamp {
     pub bytes: u64,
     pub modified: i64,
 }
 
-/// 會影響桌布怎麼換的設定。介面自己的（例如縮圖大小）不放這裡。
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
-    /// 「暫停所有輪播」。
     pub paused: bool,
-    /// 用電池時暫停輪播，插上電源後接著換。
     pub battery_pause: bool,
-    /// 切換空間時補上同一張。只有 mac 有。
     pub follow_spaces: bool,
-    /// 鎖定畫面跟著主螢幕換。只有 Windows 有，mac 本來就會跟著。
     pub lock_screen: bool,
-    /// 相鄰兩個螢幕，畫面和畫面之間隔幾公釐（兩邊的邊框加起來）。系統不提供，要由使用者調。
     pub gap: f64,
 }
 
@@ -158,7 +135,6 @@ pub struct Store {
     dir: PathBuf,
 }
 
-/// 編號用過就不再用（AUTOINCREMENT）：刪掉的圖可能會復原，螢幕和輪播紀錄也還記得舊編號。
 const SCHEMA: &str = "
 CREATE TABLE folder(
   id INTEGER PRIMARY KEY AUTOINCREMENT, path TEXT NOT NULL UNIQUE,
@@ -218,11 +194,9 @@ fn image(r: &Row) -> rusqlite::Result<Image> {
 fn time(ms: i64) -> Timestamp {
     Timestamp::from_millisecond(ms).unwrap_or(Timestamp::UNIX_EPOCH)
 }
-/// 欄位都是這個程式自己寫的；萬一壞了，用預設值好過打不開圖庫。
 fn json<T: serde::de::DeserializeOwned + Default>(s: &str) -> T {
     serde_json::from_str(s).unwrap_or_default()
 }
-/// 這張圖在哪些合輯的哪個位置。
 fn places(db: &Connection, image: i64) -> rusqlite::Result<Vec<(i64, i64)>> {
     db.prepare("SELECT album,pos FROM album_image WHERE image=?1")?.query_map([image], |r| Ok((r.get(0)?, r.get(1)?)))?.collect()
 }
@@ -231,7 +205,6 @@ fn text(p: &Path) -> Result<&str> {
 }
 
 impl Store {
-    /// 打開 `dir` 裡的圖庫，沒有就建立。縮圖和裁好的桌布也放在這裡。
     pub fn open(dir: &Path) -> Result<Self> {
         fs::create_dir_all(dir).at(dir)?;
         let mut db = Connection::open(dir.join("library.sqlite"))?;
@@ -255,7 +228,6 @@ impl Store {
         Ok(store)
     }
 
-    /// 剛裝好解碼的元件：之前讀不了的，下次掃描會再試。
     pub fn retry_codec(&self) -> Result<()> {
         self.db().execute("DELETE FROM skipped WHERE why='codec'", [])?;
         Ok(())
@@ -269,7 +241,6 @@ impl Store {
         self.db.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    /// 縮圖以內容命名，檔案搬家或重複都不用重做。
     pub fn thumb(&self, hash: &str, tier: u32) -> PathBuf {
         self.dir.join("thumbs").join(&hash[..2]).join(format!("{hash}-{tier}.jpg"))
     }
@@ -291,8 +262,6 @@ impl Store {
         Ok(())
     }
 
-    // ── 資料夾 ──
-
     pub fn add_folder(&self, path: &Path, min_width: u32) -> Result<i64> {
         let db = self.db();
         db.execute("INSERT INTO folder(path,min_width) VALUES(?1,?2) ON CONFLICT(path) DO NOTHING", params![text(path)?, min_width])?;
@@ -311,7 +280,6 @@ impl Store {
         Ok(())
     }
 
-    /// 改了門檻，之前嫌太窄的要重新考慮。已經在圖庫裡的不動。
     pub fn set_min_width(&self, folder: i64, min_width: u32) -> Result<()> {
         let db = self.db();
         db.execute("UPDATE folder SET min_width=?2 WHERE id=?1", params![folder, min_width])?;
@@ -319,7 +287,6 @@ impl Store {
         Ok(())
     }
 
-    /// 不再收這個資料夾，它的圖也離開圖庫。檔案不動。回傳離開了幾張。
     pub fn remove_folder(&self, folder: i64) -> Result<usize> {
         let mut db = self.db();
         let tx = db.transaction()?;
@@ -328,8 +295,6 @@ impl Store {
         tx.commit()?;
         Ok(n as usize)
     }
-
-    // ── 圖片 ──
 
     pub fn images(&self) -> Result<Vec<Image>> {
         let db = self.db();
@@ -352,7 +317,6 @@ impl Store {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
-    /// 新增；路徑已經在圖庫裡就更新內容，編號、合輯和使用次數都保留。回傳 (編號, 是不是新的)。
     pub fn put_image(&self, path: &Path, folder: Option<i64>, hash: &str, s: Stamp, a: &Analysis, now: Timestamp) -> Result<(i64, bool)> {
         let palette = serde_json::to_string(&a.palette).expect("主色一定能轉成 JSON");
         let db = self.db();
@@ -372,8 +336,6 @@ impl Store {
         Ok((id, old.is_none()))
     }
 
-    /// 檔案搬到 `to` 了，合輯和使用紀錄跟著走。
-    /// `to` 已經是圖庫裡的另一張，或這張剛被別人移走時，什麼都不做並回傳 false。
     pub fn move_image(&self, i: &Image, to: &Path, folder: Option<i64>, s: Stamp) -> Result<bool> {
         let n = self.db().execute(
             "UPDATE image SET path=?3,folder=?4,bytes=?5,modified=?6,missing=0
@@ -402,18 +364,15 @@ impl Store {
         Ok(())
     }
 
-    /// 真的掛上去之後才算用過。
     pub fn mark_used(&self, id: i64, now: Timestamp) -> Result<()> {
         self.db().execute("UPDATE image SET used=used+1,used_at=?2 WHERE id=?1", params![id, now.as_millisecond()])?;
         Ok(())
     }
 
-    /// 離開圖庫，檔案不動。會記住，下次掃描不會又跑回來。回傳的東西給 `put_back` 復原用。
     pub fn remove_images(&self, ids: &[i64]) -> Result<Vec<Taken>> {
         self.take(ids, true)
     }
 
-    /// `remember` 是掃描時要不要記得別再收。已經不在圖庫裡的略過。
     pub(crate) fn take(&self, ids: &[i64], remember: bool) -> Result<Vec<Taken>> {
         let mut db = self.db();
         let tx = db.transaction()?;
@@ -434,14 +393,12 @@ impl Store {
         Ok(out)
     }
 
-    /// 復原 `remove_images`：編號、使用紀錄、在合輯裡的位置都和之前一樣。
     pub fn put_back(&self, taken: &[Taken]) -> Result<()> {
         let mut db = self.db();
         let tx = db.transaction()?;
         for Taken { image: i, albums } in taken {
             let path = text(&i.path)?;
             tx.execute("DELETE FROM skipped WHERE path=?1", [path])?;
-            // 這段期間又被掃進來過的話，用原來的那筆取代，它才有紀錄
             let mut albums = albums.clone();
             if let Some(twin) = tx.query_row("SELECT id FROM image WHERE path=?1 AND id<>?2", params![path, i.id], |r| r.get(0)).optional()? {
                 albums.extend(places(&tx, twin)?);
@@ -470,13 +427,11 @@ impl Store {
         Ok(())
     }
 
-    /// 取消「移除」，下次掃描或加入時就會再收。
     pub fn unskip(&self, path: &Path) -> Result<()> {
         self.db().execute("DELETE FROM skipped WHERE path=?1", [text(path)?])?;
         Ok(())
     }
 
-    /// (路徑, 戳記, 是不是使用者移除的)
     pub fn skipped(&self) -> Result<Vec<(PathBuf, Stamp, bool)>> {
         let db = self.db();
         let mut q = db.prepare("SELECT path,bytes,modified,why FROM skipped")?;
@@ -487,7 +442,6 @@ impl Store {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
-    /// 「兩張都留」：這組以後不再提醒。
     pub fn keep_both(&self, ids: &[i64]) -> Result<()> {
         let db = self.db();
         for (n, a) in ids.iter().enumerate() {
@@ -504,8 +458,6 @@ impl Store {
         let rows = q.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
-
-    // ── 合輯 ──
 
     pub fn create_album(&self, name: &str, images: &[i64]) -> Result<i64> {
         let id = {
@@ -541,15 +493,12 @@ impl Store {
         Ok(())
     }
 
-    /// 圖還在圖庫裡，只是合輯沒了。掛著它的螢幕要先用 `Engine::release` 放開。
-    /// 回傳的東西給 `put_album` 復原用。
     pub fn delete_album(&self, id: i64) -> Result<Gone> {
         let gone = Gone { album: self.album(id)?, images: self.album_images(id)?, round: self.round(id)? };
         self.db().execute("DELETE FROM album WHERE id=?1", [id])?;
         Ok(gone)
     }
 
-    /// 復原 `delete_album`，編號和之前一樣。
     pub fn put_album(&self, g: &Gone) -> Result<()> {
         let (plan, round) = (serde_json::to_string(&g.album.schedule).expect("排程一定能轉成 JSON"), serde_json::to_string(&g.round).expect("輪播紀錄一定能轉成 JSON"));
         self.db().execute(
@@ -559,7 +508,6 @@ impl Store {
         self.set_album_images(g.album.id, &g.images)
     }
 
-    /// 接在後面。本來就在的不會重複，回傳真的加進幾張。
     pub fn add_to_album(&self, album: i64, images: &[i64]) -> Result<usize> {
         let mut db = self.db();
         let tx = db.transaction()?;
@@ -582,7 +530,6 @@ impl Store {
         Ok(())
     }
 
-    /// 照使用者排的順序。
     pub fn album_images(&self, album: i64) -> Result<Vec<i64>> {
         let db = self.db();
         let mut q = db.prepare("SELECT image FROM album_image WHERE album=?1 ORDER BY pos,image")?;
@@ -590,7 +537,6 @@ impl Store {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
-    /// 合輯裡就是這些圖、這個順序。已經不在圖庫裡的略過。
     pub fn set_album_images(&self, album: i64, images: &[i64]) -> Result<()> {
         let mut db = self.db();
         let tx = db.transaction()?;
@@ -620,8 +566,6 @@ impl Store {
         Ok(())
     }
 
-    // ── 螢幕上掛的 ──
-
     pub fn walls(&self) -> Result<Vec<Wall>> {
         let db = self.db();
         let mut q = db.prepare("SELECT display,target,image,file,changed FROM wall ORDER BY display")?;
@@ -631,7 +575,6 @@ impl Store {
         let mut out = vec![];
         for row in rows {
             let (display, target, image, file, changed) = row?;
-            // 看不懂的就當作沒掛，不影響其他螢幕
             if let Ok(target) = serde_json::from_str(&target) {
                 out.push(Wall { display, target, image, file: file.into(), changed: time(changed) });
             }
@@ -657,7 +600,6 @@ impl Store {
     }
 }
 
-/// 先寫暫存檔再改名，中途當掉不會留下半截的檔案。
 pub(crate) fn write(path: &Path, data: &[u8]) -> Result<()> {
     static N: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let dir = path.parent().unwrap_or(Path::new("."));

@@ -17,24 +17,18 @@ import Into from './Into.vue'
 import { add, album, albums, arriving, big, broken, choose, chosen, clearFilter, drag, empty, filtering, found, go, hang, list, loaded, many, notice, opened, page, picked, say, screen, screens, SIZES, size, start, step, tiles, toggle, trying, tryOn, undo } from './shelf'
 import { Wall } from './wall'
 
-// ── 顏色 ──
-
 const night = matchMedia('(prefers-color-scheme: dark)')
 const dark = ref(night.matches)
 night.addEventListener('change', (e) => (dark.value = e.matches))
 watchEffect(() => dress(screens.value.find((s) => s.main)?.palette ?? [], dark.value))
-
-// ── 圖牆 ──
 
 const box = useTemplateRef('box')
 const sheet = useTemplateRef('sheet')
 const desk = useTemplateRef('desk')
 const finder = useTemplateRef('finder')
 let wall: Wall | undefined
-/** 上下被玻璃蓋住的高度。Windows 的圖牆上下沒有東西蓋著。 */
 const edge = mac ? { top: 60, bottom: 146 } : { top: 0, bottom: 8 }
 
-/** 找到的不多時自動放大，讓它們填滿畫面。 */
 function height() {
   const want = SIZES[size.value]
   if (!(filtering.value || opened.value) || !list.value.length || list.value.length >= 60) return want
@@ -45,7 +39,6 @@ function show(keep: boolean) {
   over.value = head.value ? Math.max(0, head.value.offsetHeight - edge.top) : 0
   wall?.set(list.value, { target: height(), flip: arriving.value && !opened.value, head: over.value, ...edge, keep })
 }
-/** 換了條件、排序或合輯就從頭看；圖自己變多變少時留在原地。從合輯回圖庫，回到剛才看的地方。 */
 let from = ''
 let home = { key: '', top: 0 }
 function relist() {
@@ -56,10 +49,8 @@ function relist() {
   from = now
 }
 
-/** 合輯頁的標題多高。它跟著圖牆一起捲，底部留的空和圖牆上緣的玻璃重疊。 */
 const over = ref(0)
 const head = useTemplateRef('head')
-/** 句子變成兩行的時候。 */
 const tall = new ResizeObserver(() => head.value && head.value.offsetHeight - edge.top !== over.value && show(true))
 watch(head, (h, old) => {
   if (old) tall.unobserve(old)
@@ -79,7 +70,6 @@ onMounted(async () => {
     picked,
     (id) => {
       wall!.pick(id)
-      // 看大圖和試看時換了張，回來時圖牆要停在那裡
       if (id !== null && (big.value || trying.value)) wall!.reveal(id)
     },
     { flush: 'sync' },
@@ -96,10 +86,7 @@ onMounted(async () => {
 })
 onBeforeUnmount(() => wall?.destroy())
 
-// ── 滑鼠：點一下選，拖到螢幕上就掛 ──
-
 let grab: { tile: Tile; x: number; y: number; more: boolean } | null = null
-/** 在合輯裡拖的話，放開會排在第幾張前面。 */
 let slot: number | null = null
 function down(e: PointerEvent) {
   if (e.button || (e.target as Element).closest('.head :is(button, input)')) return
@@ -121,7 +108,6 @@ function move(e: PointerEvent) {
   if (opened.value && !drag.value) requestAnimationFrame(creep)
   drag.value = { tile: grab.tile, x: e.clientX, y: e.clientY, over: on?.dataset.screen ?? null }
 }
-/** 排順序時拖到圖牆的上下緣，圖牆自己捲。 */
 function creep() {
   const d = drag.value
   if (!d) return
@@ -132,7 +118,6 @@ function creep() {
   if (slot !== null && (up > 0 || low > 0)) slot = wall!.gap(d.x, d.y)
   requestAnimationFrame(creep)
 }
-/** 把拖著的那張，或選取中的那幾張，排到這個位置。 */
 function settle(at: number, tile: Tile) {
   const ids = list.value.map((t) => t.id)
   const moved = many.value.includes(tile.id) ? ids.filter((id) => many.value.includes(id)) : [tile.id]
@@ -147,7 +132,6 @@ function up() {
   else if (grab && !drag.value) picked.value = picked.value === grab.tile.id ? null : grab.tile.id
   drop()
 }
-/** 點兩下看大圖。第二下會先取消選取，所以要再選一次。 */
 function twice(e: MouseEvent) {
   const tile = wall!.at(e.clientX, e.clientY)
   if (!tile || e.shiftKey || e.metaKey || e.ctrlKey) return
@@ -166,7 +150,6 @@ const ghost = computed(() => {
   const w = (112 * d.tile.w) / d.tile.h
   return { left: `${d.x - w * 0.35}px`, top: `${d.y - 112 * (d.over ? 1.02 : 0.6)}px`, width: `${w}px`, background: d.tile.color }
 })
-/** 玻璃蓋住的地方也能捲。 */
 const wheel = (e: WheelEvent) => !big.value && box.value!.scrollBy({ top: e.deltaY, behavior: 'instant' })
 
 // 觸控板兩指縮放：mac 是 gesture 事件，Windows 是按著 Ctrl 的滾輪
@@ -190,8 +173,6 @@ function roll(e: WheelEvent) {
   rolled = 0
 }
 
-// ── 鍵盤和選單 ──
-
 async function browse() {
   const dir = await open({ directory: true, multiple: true, title: '選擇放桌布的資料夾' })
   if (dir) await add([dir].flat())
@@ -199,7 +180,6 @@ async function browse() {
 const typing = () => document.activeElement instanceof HTMLInputElement && document.activeElement.type === 'text'
 const peek = () => (picked.value === null ? say('先選一張圖') : (big.value = !big.value))
 const put = () => (many.value.length ? (opened.value ? say('一次只能掛一張') : spinChosen()) : picked.value === null ? say('先選一張圖') : screen.value && hang(screen.value.id, picked.value))
-/** 第一次用時還沒有圖，換頁沒有意義。 */
 const turn = (to: 'library' | 'albums') => (empty.value ? say('先加入放桌布的資料夾') : go(to))
 const acts: Record<string, () => void> = {
   add: browse,
@@ -226,12 +206,10 @@ const acts: Record<string, () => void> = {
 }
 const KEYS: Record<string, string> = { n: 'new', l: 'into', a: 'all', 1: 'library', 2: 'albums', o: 'add', f: 'find', '=': 'bigger', '+': 'bigger', '-': 'smaller', t: 'try', z: 'undo' }
 
-/** 用鍵盤移到按鈕上時，空白鍵和 Enter 是按那顆按鈕。只是剛用滑鼠點過的不算。 */
 const onButton = (e: Event) => e.target instanceof Element && e.target.matches('button:focus-visible')
 
 function key(e: KeyboardEvent) {
   if (trying.value) return
-  // mac 的組合鍵由選單列處理
   if (e.metaKey || e.ctrlKey || e.altKey) {
     const act = !mac && e.ctrlKey && !e.altKey && KEYS[e.key.toLowerCase()]
     if (!act || ((act === 'undo' || act === 'all') && typing())) return
@@ -246,7 +224,7 @@ function key(e: KeyboardEvent) {
     else if (chosen.value.length) choose([])
     else if (opened.value) go('albums')
   } else if (page.value === 'albums' && !opened.value) {
-    return // 合輯清單都是按鈕，用 Tab 走
+    return
   } else if ((e.key === 'Backspace' || e.key === 'Delete') && opened.value && !big.value) {
     takeOut()
   } else if (e.key === ' ' && picked.value !== null && !onButton(e)) {
@@ -256,7 +234,7 @@ function key(e: KeyboardEvent) {
     e.preventDefault()
     if (!e.repeat) put()
   } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'ArrowUp' || e.key === 'ArrowDown') {
-    if (document.activeElement instanceof HTMLInputElement) return // 調縮圖大小的滑桿
+    if (document.activeElement instanceof HTMLInputElement) return
     e.preventDefault()
     if (big.value) return e.key === 'ArrowLeft' ? step(-1) : e.key === 'ArrowRight' ? step(1) : undefined
     const to = picked.value === null ? wall.first : wall.step(picked.value, e.key)
@@ -266,7 +244,6 @@ function key(e: KeyboardEvent) {
   }
 }
 
-/** 從外面拖檔案進來：放開會做什麼。 */
 const dropping = shallowRef<{ text: string; goal: Goal | null } | null>(null)
 function landing(at: { x: number; y: number }) {
   if (page.value === 'library' || empty.value) return { text: '放開就加進圖庫', goal: null }
@@ -294,14 +271,11 @@ onMounted(async () => {
 onBeforeUnmount(() => offs.forEach((off) => off()))
 
 const win = getCurrentWindow()
-/** 正在看的大圖。 */
 const large = computed(() => (big.value && picked.value !== null ? tiles.value.get(picked.value) : undefined))
 const stage = useTemplateRef('stage')
-// 看大圖時圖牆不收鍵盤焦點，回來再還給它
 watch(large, (on) => on || box.value?.focus({ preventScroll: true }), { flush: 'post' })
 watch(chosen, (ids) => ids.length || (filing.value = false))
 
-/** 圖牆現在看得到：圖庫，或打開的合輯。 */
 const walled = computed(() => page.value === 'library' || !!opened.value)
 async function jump(id: number) {
   if (!walled.value) go('library')

@@ -37,10 +37,8 @@ for run in "${@:-tour}"; do
     cat probe/check.js
   } > "$SEREN_SCRIPT"
   echo "── $run"
-  # 裝成兩小時沒開
   [ "$run" != turn ] || sqlite3 "$SEREN_LIBRARY/library.sqlite" 'UPDATE album SET turned = turned - 7200000'
   src-tauri/target/debug/seren-next
-  # 換回原本的桌布之後才會拿掉這個檔
   if [ "$run" = try ]; then
     [ ! -e "$out/圖庫/trying.json" ] && echo "好　 結束時換回原本的桌布" || { echo "壞了 結束時沒有換回原本的桌布"; exit 1; }
   fi

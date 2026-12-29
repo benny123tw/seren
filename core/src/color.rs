@@ -1,4 +1,3 @@
-//! 顏色一律用 OKLab 算：平均、排序、分色相和比相似都比 RGB 接近眼睛的感覺。
 use image::RgbImage;
 use serde::{Deserialize, Serialize};
 use std::{f32::consts::TAU, sync::LazyLock};
@@ -17,7 +16,6 @@ pub struct Lab {
     pub b: f32,
 }
 
-/// 暗、中間、亮。門檻照設計稿。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Tone {
@@ -64,12 +62,10 @@ impl Lab {
         self.a.hypot(self.b)
     }
 
-    /// 色相，0 到 1 繞一圈。
     pub fn hue(self) -> f32 {
         (self.b.atan2(self.a) / TAU).rem_euclid(1.0)
     }
 
-    /// 12 段色相（粉紅、紅、橘…紫紅）；幾乎沒有顏色的算灰階，回傳 None。
     pub fn hue_bucket(self) -> Option<u8> {
         (self.chroma() >= 0.03).then(|| (((self.hue() + 0.02) % 1.0) * 12.0) as u8)
     }
@@ -100,18 +96,15 @@ pub fn pixels(img: &RgbImage) -> Vec<Lab> {
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Swatch {
     pub color: Lab,
-    /// 佔整張圖的比例，0 到 1。
     pub share: f32,
 }
 
-/// 最多五個主色，佔比大的在前。起點固定，所以同一張圖每次結果都一樣。
 pub fn palette(colors: &[Lab]) -> Vec<Swatch> {
     if colors.is_empty() {
         return vec![];
     }
     let step = (colors.len() / 4096).max(1);
     let px: Vec<Lab> = colors.iter().step_by(step).copied().collect();
-    // 每次挑離現有中心最遠的當下一個起點，小塊但很醒目的顏色才不會被平均掉
     let mut centers = vec![average(&px)];
     let mut far: Vec<f32> = px.iter().map(|p| p.distance(centers[0])).collect();
     while centers.len() < 5 {
@@ -174,7 +167,6 @@ mod tests {
         assert_eq!(Lab::from_rgb([120, 120, 120]).tone(), Tone::Mid);
         assert_eq!(Lab::from_rgb([240, 240, 230]).tone(), Tone::Light);
         let of = |c| Lab::from_rgb(c).hue_bucket().unwrap();
-        // 設計稿的順序：粉紅 紅 橘 黃 黃綠 綠 青綠 青 藍 靛 紫 紫紅
         assert_eq!(of([255, 30, 20]), 1);
         assert_eq!(of([30, 90, 255]), 9);
         assert_eq!(of([40, 200, 60]), 5);

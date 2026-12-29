@@ -1,18 +1,12 @@
-// 等高列排版：每一列的圖一樣高，剛好填滿寬度。算法照設計稿。
-
-/** [左, 上, 寬, 高] */
 export type Box = [number, number, number, number]
-/** a 到 b 是這一列的第一張和最後一張。 */
 export type Row = { y: number; h: number; a: number; b: number }
 export type Layout = { rows: Row[]; pos: Box[]; height: number }
 
 export type Options = {
   width: number
-  /** 一列最高多高。 */
   target: number
   top: number
   bottom: number
-  /** 倒過來，最後一張在最上面。讀圖時新的一直加進來，舊的列就不用重排。 */
   flip?: boolean
 }
 
@@ -28,7 +22,6 @@ export function layout(ratios: ArrayLike<number>, { width, target, top, bottom, 
   const put = (end: number, h: number, full: boolean) => {
     let x = 0
     for (let k = first; k <= end; k++) {
-      // 小數誤差都收在最後一張，右邊才會齊
       const w = k === end && full ? width - x : ratios[k] * h
       pos[k] = [x, y, w, h]
       x += w + gap
@@ -55,7 +48,6 @@ export function layout(ratios: ArrayLike<number>, { width, target, top, bottom, 
   return { rows, pos, height: top + all + bottom }
 }
 
-/** 這個高度落在第幾列。落在縫裡算上面那列。 */
 export function rowAt(rows: Row[], y: number): number {
   let a = 0
   let b = rows.length - 1
@@ -67,7 +59,6 @@ export function rowAt(rows: Row[], y: number): number {
   return a
 }
 
-/** 這個點上是第幾張，沒有就是 -1。 */
 export function hit(l: Layout, x: number, y: number): number {
   const r = l.rows[rowAt(l.rows, y)]
   if (!r || y < r.y || y >= r.y + r.h) return -1
@@ -75,7 +66,6 @@ export function hit(l: Layout, x: number, y: number): number {
   return -1
 }
 
-/** 往上或往下一列，挑水平位置最接近的那張。沒有那一列就留在原地。 */
 export function vertical(l: Layout, k: number, step: 1 | -1): number {
   const [x, y, w] = l.pos[k]
   const r = l.rows[rowAt(l.rows, y) + step]

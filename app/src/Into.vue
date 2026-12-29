@@ -1,5 +1,4 @@
 <script setup lang="ts">
-// 選好的圖要加進哪個合輯。
 import { onMounted, useTemplateRef } from 'vue'
 import { create, file, filing } from './albums'
 import { mac, thumb } from './api'

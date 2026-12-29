@@ -1,4 +1,3 @@
-//! 圖庫的篩選和排序。全部在記憶體裡做，一萬張也是一瞬間。
 use crate::{
     color::Tone,
     display::{Focus, cover},
@@ -11,13 +10,10 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Sort {
-    /// 從暗到亮。
     #[default]
     Light,
     Hue,
-    /// 最近加入。
     Added,
-    /// 最常用。
     Used,
 }
 
@@ -25,7 +21,6 @@ pub enum Sort {
 #[serde(rename_all = "kebab-case")]
 pub enum Hue {
     Gray,
-    /// 0 到 11：粉紅、紅、橘、黃、黃綠、綠、青綠、青、藍、靛、紫、紫紅。
     Step(u8),
 }
 
@@ -34,10 +29,8 @@ pub enum Hue {
 pub struct Filter {
     pub hue: Option<Hue>,
     pub tone: Option<Tone>,
-    /// 不裁切、不放大就能用在這個大小的螢幕。
     pub suits: Option<(u32, u32)>,
     pub unused: bool,
-    /// 最近兩個月加入的。
     pub fresh: bool,
     pub text: String,
 }
@@ -59,7 +52,6 @@ pub fn search<'a>(images: &'a [Image], filter: &Filter, sort: Sort, now: Timesta
     out.sort_by(|a, b| {
         let by = match sort {
             Sort::Light => a.average.l.total_cmp(&b.average.l),
-            // 灰階沒有色相可言，全部排到最後，由暗到亮
             Sort::Hue => {
                 let (x, y) = (a.average.hue_bucket().is_none(), b.average.hue_bucket().is_none());
                 let hue = |i: &Image| if x { i.average.l } else { (i.average.hue() + 0.05) % 1.0 };
@@ -73,7 +65,6 @@ pub fn search<'a>(images: &'a [Image], filter: &Filter, sort: Sort, now: Timesta
     out
 }
 
-/// 顏色最接近的幾張。色相差一點比亮度差一點明顯，所以加倍計。同一張圖的別的版本不算。
 pub fn near(images: &[Image], id: i64, most: usize) -> Vec<i64> {
     let Some(me) = images.iter().find(|i| i.id == id) else { return vec![] };
     let far = |i: &Image| {

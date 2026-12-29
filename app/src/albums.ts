@@ -1,13 +1,9 @@
-// 合輯能做的事。每一件都可以復原，做完重拿一次合輯和螢幕。
 import { ref } from 'vue'
 import { api, type Plan, type Screen } from './api'
 import { album, albums, choose, chosen, go, many, opened, refresh, say, screen, screens, sorry } from './shelf'
 
-/** 滑鼠停在哪個合輯上，色帶會標出它的圖在哪裡。 */
 export const lit = ref<number | null>(null)
-/** 正在挑要加進哪個合輯。 */
 export const filing = ref(false)
-/** 剛開的合輯，名字等著改。 */
 export const naming = ref(false)
 
 const n = (v: number) => v.toLocaleString()
@@ -18,11 +14,9 @@ export const EVERY: [Plan['every'], string][] = [
   ['hour', '每小時'],
   ['wake', '每次喚醒電腦'],
 ]
-/** 掛著這個合輯的螢幕。 */
 export const on = (id: number): Screen[] => screens.value.filter((s) => s.album === id)
 export const names = (list: Screen[]) => (list.length > 1 && list.length === screens.value.length ? '每一個螢幕' : list.map((s) => s.name).join('和'))
 
-/** 做一件事，成功就說一聲。 */
 async function act<T>(work: () => Promise<T>, done?: (r: T) => string) {
   try {
     const r = await work()
@@ -35,7 +29,6 @@ async function act<T>(work: () => Promise<T>, done?: (r: T) => string) {
   }
 }
 
-/** 開一個新合輯，裝選好的圖，沒選就是空的。然後等著取名字。 */
 export async function create() {
   const ids = chosen.value
   filing.value = false
@@ -52,7 +45,6 @@ export async function file(id: number) {
   if (count !== undefined) say(added(id, count), count > 0)
 }
 
-/** 選好的這幾張直接在選定的螢幕上輪播。 */
 export async function spinChosen() {
   const [ids, s] = [many.value, screen.value]
   if (!s || !ids.length) return
@@ -78,7 +70,6 @@ export async function drop() {
   if ((await act(() => api.albumDelete(a.id), () => `「${a.name}」刪掉了，圖還在圖庫裡`)) !== undefined) album.value = null
 }
 
-/** 掛上去或拿下來。拿下來的螢幕留著現在那張。 */
 export function spin(id: number, display: string) {
   const s = screens.value.find((s) => s.id === display)!
   const now = on(id).map((s) => s.id)

@@ -1,5 +1,4 @@
 <script setup lang="ts">
-// 找圖：顏色、明暗、適合哪個螢幕、檔名。
 import { computed, ref, useTemplateRef } from 'vue'
 import { mac, type Tone } from './api'
 import { HUES, hueColor } from './color'
@@ -12,7 +11,6 @@ defineExpose({ focus: () => input.value?.focus() })
 const TONES: [Tone | null, string][] = [[null, '不限'], ['dark', '暗'], ['mid', '中間'], ['light', '亮']]
 const hue = computed(() => (filter.hue === null ? null : filter.hue === 'gray' ? 12 : filter.hue.step))
 const setHue = (h: number) => (filter.hue = hue.value === h ? null : h === 12 ? 'gray' : { step: h })
-/** 圖庫裡每種顏色有多少，多的那格就寬一點。 */
 const share = computed(() => {
   const n = new Array<number>(13).fill(0)
   if (open.value) for (const t of tiles.value.values()) n[t.hue ?? 12]++
@@ -31,7 +29,6 @@ const tokens = computed(() =>
     filter.fresh && { text: '最近兩個月', off: () => (filter.fresh = false) },
   ].filter((t) => !!t) as { text: string; color?: string; off: () => void }[],
 )
-/** Windows 的找圖框靠左，面板對齊它。 */
 const search = useTemplateRef('search')
 const left = computed(() => (mac || !open.value ? undefined : { left: `${search.value!.getBoundingClientRect().left}px` }))
 function esc() {

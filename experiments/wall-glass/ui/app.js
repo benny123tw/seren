@@ -9,13 +9,12 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms))
 const raf = () => new Promise((r) => requestAnimationFrame(r))
 
 let items = [], order = [], L = null, th = TH[0], from = 0, to = -1
-const live = new Map() // 第幾張 → 磚
-const rows = new Map() // row 排法：第幾列 → 容器
+const live = new Map()
+const rows = new Map()
 let lastTop = 0, lastAt = 0, UNDER = true, underStale = true
 let MODE = 'flat', LAYER = false, OVER = 0.4, zoomAt = -1e9, budget = 0, pending = false
-const M = { on: false, tier2x: true } // 量測狀態；tier2x＝照 Retina 的尺寸抓圖，解碼量比較重
+const M = { on: false, tier2x: true }
 
-// ── 等高列排版，演算法照設計稿 ──
 function layout(W, th) {
   const gap = th <= 50 ? 2 : 3, R = [], pos = new Array(order.length)
   let r = [], sum = 0, y = PAD_T
@@ -40,7 +39,6 @@ function layout(W, th) {
 }
 const tierFor = (h) => TIERS.find((t) => t >= h * (M.tier2x ? 2 : devicePixelRatio) * 0.9) || 640
 
-// row：一列一個容器，圖直接放進去，捲動時一次只插入或移除整列。naive：每張圖自己一個定位過的框。
 function rowBox(r) {
   let b = rows.get(r)
   if (!b) { b = document.createElement('div'); b.className = 'row'; b.style.top = L.R[r].y + 'px'; b.style.height = L.R[r].h + 'px'; rows.set(r, b) }
@@ -50,13 +48,11 @@ function tile(k) {
   if (MODE !== 'naive') return { el: null, k, tier: 0, ready: false, seen: 0 }
   const el = document.createElement('div')
   el.className = 't'
-  el.style.background = items[order[k]].c // 還沒好之前先露出平均色
+  el.style.background = items[order[k]].c
   const t = { el, k, tier: 0, ready: false, seen: 0 }
   inner.append(el)
   return t
 }
-// flat：每張圖自己一個合成圖層，基準高 100px，位置和大小全靠 transform。
-// 縮放時不重排、不重畫，GPU 直接拿同一張圖來放大縮小。
 const BASE = 100
 function fit(t) {
   const [x, y, w, h] = L.pos[t.k]
@@ -70,7 +66,7 @@ function flatImg(t, tier) {
   if (first) {
     t.el = img; fit(t); inner.append(img)
     img.onload = () => { if (!t.ready && t.seen && M.on) M.waits.push(performance.now() - t.seen); t.ready = true }
-  } else img.decode().then(() => { // 換解析度：新的解好才換上，舊的先頂著
+  } else img.decode().then(() => {
     if (t.tier !== tier || !live.has(t.k)) return
     const old = t.el; t.el = img; fit(t); old.replaceWith(img); t.ready = true
   }, () => {})
@@ -108,15 +104,13 @@ const rowAt = (y) => {
 }
 function sync(now, relayout) {
   const top = wall.scrollTop, vh = wall.clientHeight
-  const busy = MODE === 'flat' && now - zoomAt < 150 // 縮放中：少預載，先不換解析度
-  // 捲得越快，往前進方向多預載：大約 0.15 秒會捲到的距離，最多兩個畫面
+  const busy = MODE === 'flat' && now - zoomAt < 150
   const v = now > lastAt ? (top - lastTop) / (now - lastAt) : 0
   if (!relayout) { lastTop = top; lastAt = now }
   const over = vh * (busy ? 0.1 : OVER), ahead = busy ? 0 : Math.min(vh * 2, Math.abs(v) * 150)
   if (UNDER && underStale && !busy) paintUnder()
   const ra = rowAt(top - over - (v < 0 ? ahead : 0)), rb = rowAt(top + vh + over + (v > 0 ? ahead : 0))
   const a = L.R[ra].a, b = L.R[rb].b, tier = tierFor(L.R[ra].h)
-  // 更新前，已經畫好的範圍有沒有蓋住畫面？沒有就代表捲動跑贏了我們，那一刻會露出空白
   if (M.on && !relayout && to >= from && L.pos[from]) {
     const y0 = L.pos[from][1], p = L.pos[to], y1 = p[1] + p[3]
     if (top + 2 < Math.min(y0, top + vh) && y0 > PAD_T + 1 || top + vh > y1 + 4 && to < order.length - 1) M.exposed++
@@ -174,14 +168,13 @@ function sync(now, relayout) {
   const span = L.H - vh
   vp.style.transform = `translateX(${(top / span) * ($('#sw').clientWidth - 20)}px)`
 }
-/** 牆底的平均色地圖：每張圖一個色塊，縮成 1/8 再放大，跟著捲。圖還沒補上時看到的是它。
- *  圖層超過約 2,000px 高時，WebKit 會切成 512px 的圖磚隨捲隨畫，甩快了一樣會露白。
+/** 圖層超過約 2,000px 高時，WebKit 會切成 512px 的圖磚隨捲隨畫，甩快了一樣會露白。
  *  所以切成幾張小畫布，每張自己的尺寸都很小，靠 transform 放大，就不會被切 */
 const under = document.createElement('div'), K = 0.125, CHUNK = 1000
 under.id = 'under'
 function paintUnder() {
   underStale = false
-  const w = Math.ceil(wall.clientWidth * K), all = Math.floor(L.H * K), n = Math.ceil(all / CHUNK), pens = [] // 高度無條件捨去，才不會把內容撐高
+  const w = Math.ceil(wall.clientWidth * K), all = Math.floor(L.H * K), n = Math.ceil(all / CHUNK), pens = []
   while (under.children.length > n) under.lastChild.remove()
   for (let i = 0; i < n; i++) {
     const c = under.children[i] || under.appendChild(document.createElement('canvas'))
@@ -194,7 +187,6 @@ function paintUnder() {
     for (let i = Math.floor(top / CHUNK); i <= Math.min(n - 1, Math.floor(bot / CHUNK)); i++) { pens[i].fillStyle = items[order[j]].c; pens[i].fillRect(x * K, top - i * CHUNK, tw * K + 0.5, bot - top) }
   })
 }
-/** 換大小時讓畫面中間那張留在中間 */
 function setHeight(h) {
   const vh = wall.clientHeight, mid = L ? wall.scrollTop + vh / 2 : 0
   const k = L ? L.R[rowAt(mid)].a : 0
@@ -209,7 +201,6 @@ function drawStrip() {
   order.forEach((i, j) => { x.fillStyle = items[i].c; x.fillRect(Math.floor((j * W) / order.length), 0, Math.ceil(W / order.length) + 1, H) })
 }
 
-// ── 每一格都記時間 ──
 let prev = 0, acc = []
 function loop(t) {
   if (prev) { const d = t - prev; if (M.on) M.dt.push(d); acc.push(d); if (acc.length > 90) acc.shift() }
@@ -220,14 +211,13 @@ function loop(t) {
   requestAnimationFrame(loop)
 }
 const q = (a, p) => a[Math.min(a.length - 1, Math.floor(a.length * p))] ?? 0
-/** 螢幕每更新一次，畫面有沒有跟著動。前後都在動、只有這一格沒動，才算卡 */
 function screen(p) {
   if (!p.length || p.every((s) => s[1] == null)) throw new Error('螢幕探針沒量到東西')
   const lost = p.filter((s) => s[1] == null).length; p = p.filter((s) => s[1] != null)
-  let moving = 0, stuck = 0, run = 0, worst = 0, n = 0, long = 0 // long：連續兩格以上沒動，肉眼看得出來
+  let moving = 0, stuck = 0, run = 0, worst = 0, n = 0, long = 0
   for (let i = 3; i < p.length - 3; i++) {
     const before = Math.abs(p[i - 1][1] - p[i - 3][1]), after = Math.abs(p[i + 3][1] - p[i][1])
-    if (before + after < 12) { run = n = 0; continue } // 太慢或停著，不算
+    if (before + after < 12) { run = n = 0; continue }
     moving++
     const gap = p[i][0] - p[i - 1][0]
     if (Math.abs(p[i][1] - p[i - 1][1]) < 0.5) { stuck++; if (++n === 2) long++; run += gap; worst = Math.max(worst, run) } else { run = n = 0; worst = Math.max(worst, gap) }
@@ -271,7 +261,7 @@ async function steps() { for (const d of [1, 2, 3, 4, 3, 2, 1, 0]) { $('#z').val
 async function smooth() {
   const t0 = performance.now(), T = 3000
   await new Promise((done) => { M.each = (t) => {
-    const u = Math.min(1, (t - t0) / T), e = 0.5 - 0.5 * Math.cos(u * 2 * Math.PI) // 小 → 大 → 小
+    const u = Math.min(1, (t - t0) / T), e = 0.5 - 0.5 * Math.cos(u * 2 * Math.PI)
     setHeight(50 * Math.pow(320 / 50, e))
     if (u >= 1) { M.each = null; done() }
   } })
@@ -279,7 +269,7 @@ async function smooth() {
 const glass = (on) => { document.body.classList.toggle('off', !on); $('#g').checked = on }
 const mid = async (d) => { $('#z').value = d; setHeight(TH[d]); wall.scrollTop = L.H * 0.3; await wait(700) }
 
-async function period() { // 閒置時的格距，當作這個環境的一格
+async function period() {
   const a = []; let p = await raf()
   for (let i = 0; i < 90; i++) { const t = await raf(); a.push(t - p); p = t }
   return a.reduce((x, y) => x + y) / a.length
@@ -297,7 +287,6 @@ async function suite(cfg) {
   }
   return out
 }
-/** 捲動途中連續截圖，看有沒有露出底色。跟計時分開跑，因為截圖本身會拖慢 */
 async function blank(cfg) {
   const out = []
   for (const [d, v] of cfg.only === 'raw' ? [[0, 12000]] : [[0, 5000], [0, 12000], [2, 7000], [2, 16000], [4, 9000], [4, 20000]]) {
@@ -306,10 +295,9 @@ async function blank(cfg) {
     await wait(200)
     const [r0] = await invoke('watch', { ms: 120, name: `${cfg.label}-rest` })
     if (r0[2] == null) throw new Error('截圖時沒讀到捲動位置')
-    const zero = r0[2] + wall.scrollTop // 沒捲動時內容頂端的位置（標題列高度）
+    const zero = r0[2] + wall.scrollTop
     const [seen] = await Promise.all([invoke('watch', { ms: 3300, name: `${cfg.label}-blank-${d + 1}-${v}` }), native(1, v).then(() => native(-1, v))])
     const trace = await invoke('probe', { height: null })
-    // 捲過頭：螢幕上的位置超出頭或尾，那裡本來就沒有內容，另外算
     const far = (p) => { const s = zero - p[2]; return s < -1 ? -s : Math.max(0, s - (L.H - wall.clientHeight)) }
     const more = (n, a) => a.map((p) => Math.max(0, p[n] - r0[n])), top = (a) => +Math.max(0, ...a).toFixed(1), many = (a) => a.filter((p) => p > 3).length
     const inside = seen.filter((p) => far(p) <= 1), beyond = seen.filter((p) => far(p) > 1)

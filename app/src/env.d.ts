@@ -4,6 +4,5 @@ declare module '*.vue' {
   export default c
 }
 interface Window {
-  /** 只有自動檢查會設，用來在 mac 上看 Windows 的樣子。 */
   SEREN_OS?: 'mac' | 'win'
 }

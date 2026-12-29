@@ -1,4 +1,3 @@
-//! 用真的檔案系統試監看。每個測試都要等系統通知，會花幾秒。
 use image::{Rgb, RgbImage};
 use seren_core::{import::{self, Control, Options, Summary}, store::Store, watch::Watch};
 use std::{fs, path::{Path, PathBuf}, sync::{Arc, Mutex}, time::{Duration, Instant}};
@@ -7,7 +6,6 @@ struct Yard {
     _tmp: tempfile::TempDir,
     pics: PathBuf,
     store: Arc<Store>,
-    /// 每次通知後掃描的結果。
     runs: Arc<Mutex<Vec<Summary>>>,
 }
 
@@ -34,7 +32,6 @@ impl Yard {
         std::thread::sleep(Duration::from_millis(700)); // 等監看接好，剛建好的資料夾會有舊的動靜
         w
     }
-    /// 等到掃過 `n` 次，回傳花了多久。
     fn wait(&self, n: usize) -> Duration {
         let start = Instant::now();
         while self.runs.lock().unwrap().len() < n {
@@ -57,7 +54,6 @@ fn new_changed_and_deleted_pictures_are_noticed() {
     let _w = y.watch();
     let before = y.count();
 
-    // 一口氣來很多張，只掃一次
     for n in 0..30 {
         png(&y.pics.join(format!("{n}.png")), n);
         std::thread::sleep(Duration::from_millis(15));
@@ -71,7 +67,6 @@ fn new_changed_and_deleted_pictures_are_noticed() {
     y.wait(before + 2);
     assert_eq!((y.total(|s| s.moved), y.total(|s| s.missing)), (1, 1));
 
-    // 和圖無關的動靜不理
     let n = y.count();
     fs::write(y.pics.join(".DS_Store"), "x").unwrap();
     fs::write(y.pics.join("筆記.txt"), "x").unwrap();
@@ -87,7 +82,6 @@ fn a_slow_copy_ends_up_as_one_good_picture() {
     let (full, to) = (y._tmp.path().join("full.png"), y.pics.join("慢慢來.png"));
     png(&full, 7);
     let b = fs::read(&full).unwrap();
-    // 停得夠久，中途一定會被掃到一次半截的
     fs::write(&to, &b[..b.len() / 2]).unwrap();
     std::thread::sleep(Duration::from_secs(4));
     assert_eq!((y.total(|s| s.failed), y.total(|s| s.added)), (1, 0));
@@ -147,7 +141,6 @@ fn folders_can_be_added_and_dropped_while_running() {
     assert_eq!(y.count(), n, "停掉之後不再通知");
 }
 
-/// 掛上真的磁碟映像再退出，當作插拔外接硬碟：`cargo test --test watch -- --ignored`
 #[cfg(target_os = "macos")]
 #[test]
 #[ignore = "會掛載一個暫時的磁碟映像"]
@@ -159,7 +152,7 @@ fn a_drive_can_be_ejected_and_plugged_back_in() {
     let (dmg, vol) = (y._tmp.path().join("d.dmg").to_str().unwrap().to_string(), format!("/Volumes/{name}"));
     run(&["create", "-size", "20m", "-fs", "APFS", "-volname", &name, &dmg]);
     let plug = || run(&["attach", "-nobrowse", &dmg]);
-    let eject = || run(&["detach", &vol]); // 被監看卡住的話，這裡會失敗
+    let eject = || run(&["detach", &vol]);
     plug();
     let pics = PathBuf::from(&vol).join("桌布");
     fs::create_dir(&pics).unwrap();

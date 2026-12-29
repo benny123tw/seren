@@ -1,4 +1,3 @@
-//! mac 的選單列。自己的項目只負責通知介面，做什麼由介面決定；Windows 由介面自己聽按鍵。
 use tauri::{
     AppHandle, Emitter, Wry,
     menu::{Menu, MenuItem, PredefinedMenuItem as Std, Submenu},

@@ -1,5 +1,4 @@
 <script setup lang="ts">
-// 下面的主控台：螢幕、選取中的圖、排序、大小和色帶。
 import { computed, ref, useTemplateRef } from 'vue'
 import { filing, lit, spinChosen, takeOut } from './albums'
 import { fitOf, mac } from './api'
@@ -15,7 +14,6 @@ const sorting = ref(false)
 const sorted = computed(() => SORTS.find((s) => s[0] === sort.value)![1])
 const n = (v: number) => v.toLocaleString()
 const total = computed(() => (found.value.hit ? `${n(found.value.hit.length)} 張符合，共 ${n(found.value.all.length)} 張` : `${n(found.value.all.length)} 張`))
-/** 自己加的馬上說；資料夾裡自己多出來的，很多張才說。 */
 const reading = computed(() => (scan.value && (scan.value.asked || scan.value.found > 20) && scan.value.found > 0 ? scan.value : null))
 
 const tile = computed(() => (picked.value === null ? undefined : tiles.value.get(picked.value)))
@@ -23,7 +21,6 @@ const fit = computed(() => {
   const f = fits.value.find((f) => f.display === screen.value?.id)
   return f ? fitOf(f) : ''
 })
-/** 合輯頁沒選圖的時候，說明色帶現在是什麼意思。 */
 const about = computed(() => {
   if (opened.value) return opened.value.images.length ? `色帶只剩這個合輯的 ${n(opened.value.images.length)} 張` : '這個合輯還沒有圖'
   const a = albums.value.find((a) => a.id === lit.value)

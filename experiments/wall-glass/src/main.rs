@@ -1,4 +1,3 @@
-//! 圖牆加玻璃的流暢度實驗。用法見 README.md。
 use std::{fs, path::PathBuf, sync::OnceLock, time::Instant};
 use tauri::{http, Manager, WebviewUrl, WebviewWindowBuilder};
 
@@ -19,12 +18,12 @@ fn env(k: &str) -> String {
 #[tauri::command]
 fn config() -> serde_json::Value {
     serde_json::json!({
-        "run": env("WALL_RUN"), // 空字串＝手動玩；suite＝自動測；soak＝記憶體
+        "run": env("WALL_RUN"),
         "label": env("WALL_LABEL"),
-        "mode": env("WALL_MODE"),   // flat（預設）、layer、row、naive：圖牆的四種排法
-        "over": env("WALL_OVER"),   // 上下各預載幾個畫面高，預設 0.4
-        "nounder": env("WALL_NO_UNDER") == "1", // 關掉牆底的平均色地圖
-        "only": env("WALL_ONLY"),   // 只跑名字含這段字的測試
+        "mode": env("WALL_MODE"),
+        "over": env("WALL_OVER"),
+        "nounder": env("WALL_NO_UNDER") == "1",
+        "only": env("WALL_ONLY"),
         "seconds": env("WALL_SECONDS").parse::<u32>().unwrap_or(180),
         "native": cfg!(target_os = "macos"),
         "os": std::env::consts::OS,
@@ -37,7 +36,6 @@ fn manifest() -> Result<serde_json::Value, String> {
     serde_json::from_str(&s).map_err(|e| e.to_string())
 }
 
-/// 用真的捲動事件（含慣性）捲，走 WebKit 平常的捲動路徑。回傳前會跑完整段。
 #[tauri::command]
 async fn fling(window: tauri::WebviewWindow, x: f64, y: f64, peak: f64, ms: u64) -> Result<(), String> {
     #[cfg(target_os = "macos")]
@@ -60,7 +58,6 @@ async fn memory(window: tauri::WebviewWindow) -> Result<serde_json::Value, Strin
     }
 }
 
-/// 只截這個 app 自己的視窗，用來確認畫面真的有畫出玻璃。
 #[tauri::command]
 async fn snapshot(window: tauri::WebviewWindow, name: String) -> Result<String, String> {
     #[cfg(target_os = "macos")]
@@ -76,7 +73,6 @@ async fn snapshot(window: tauri::WebviewWindow, name: String) -> Result<String, 
     }
 }
 
-/// 開始／結束記錄「螢幕上」的捲動位置。
 #[tauri::command]
 async fn probe(window: tauri::WebviewWindow, height: Option<f64>) -> Result<Vec<(f64, f64)>, String> {
     #[cfg(target_os = "macos")]
@@ -91,7 +87,6 @@ async fn probe(window: tauri::WebviewWindow, height: Option<f64>) -> Result<Vec<
     }
 }
 
-/// 連續截圖，回傳每張的 (空白 %, 空白或純色塊 %, 截圖前、後內容頂端的位置, 兩次讀取的時間)。
 #[tauri::command]
 async fn watch(window: tauri::WebviewWindow, ms: u64, name: String) -> Result<Vec<(f64, f64, f64, f64, f64, f64)>, String> {
     #[cfg(target_os = "macos")]
@@ -167,7 +162,7 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![config, manifest, fling, memory, snapshot, layers, probe, watch, progress, report])
         .setup(|app| {
-            let (mut w, mut h) = (1296.0, 776.0); // 設計稿的視窗大小
+            let (mut w, mut h) = (1296.0, 776.0);
             if let Some((a, b)) = env("WALL_SIZE").split_once('x') {
                 w = a.parse()?;
                 h = b.parse()?;

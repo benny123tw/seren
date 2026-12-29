@@ -1,15 +1,12 @@
-//! 丟到系統的垃圾桶，也能拿回來。永遠不會直接刪除：丟不進去就回報錯誤，檔案留在原處。
 use crate::{Error, Result, error::At};
 use std::{fs, path::{Path, PathBuf}};
 
 pub trait Bin {
-    /// 丟進去，回傳檔案在垃圾桶裡的位置。
     fn put(&self, file: &Path) -> Result<PathBuf>;
 
-    /// 從垃圾桶拿回原處。原處已經有別的檔案時不覆蓋。
     fn back(&self, inside: &Path, to: &Path) -> Result<()> {
         if !inside.exists() {
-            return Err(Error::Missing(inside.into())); // 垃圾桶清空了
+            return Err(Error::Missing(inside.into()));
         }
         if to.symlink_metadata().is_ok() {
             return Err(Error::Taken(to.into()));
@@ -18,7 +15,6 @@ pub trait Bin {
     }
 }
 
-/// 系統真正的垃圾桶。
 pub struct System;
 
 #[cfg(target_os = "macos")]
@@ -40,7 +36,6 @@ impl Bin for System {
     }
 }
 
-/// 只在 mac 上確認過能編譯，還沒在 Windows 上跑過。
 #[cfg(windows)]
 impl Bin for System {
     fn put(&self, file: &Path) -> Result<PathBuf> {
@@ -81,7 +76,6 @@ mod win {
         core::{HRESULT, HSTRING, PCWSTR, Ref, Result, implement},
     };
 
-    /// 回傳檔案在資源回收筒裡的位置。
     pub fn recycle(path: &HSTRING) -> Result<Option<PathBuf>> {
         unsafe {
             CoInitializeEx(None, COINIT_APARTMENTTHREADED).ok()?;
@@ -112,7 +106,7 @@ mod win {
 
     impl IFileOperationProgressSink_Impl for Sink_Impl {
         fn PreDeleteItem(&self, flags: u32, _: Ref<IShellItem>) -> Result<()> {
-            // 沒有這個記號，表示這次會直接刪掉（檔案太大、網路磁碟）。寧可不刪
+            // 沒有這個記號，表示這次會直接刪掉（檔案太大、網路磁碟）
             if flags & TSF_DELETE_RECYCLE_IF_POSSIBLE.0 as u32 == 0 { Err(E_ABORT.into()) } else { Ok(()) }
         }
         fn PostDeleteItem(&self, _: u32, _: Ref<IShellItem>, done: HRESULT, new: Ref<IShellItem>) -> Result<()> {
@@ -122,7 +116,6 @@ mod win {
             }
             Ok(())
         }
-        // 其他的用不到
         fn StartOperations(&self) -> Result<()> { Ok(()) }
         fn FinishOperations(&self, _: HRESULT) -> Result<()> { Ok(()) }
         fn PreRenameItem(&self, _: u32, _: Ref<IShellItem>, _: &PCWSTR) -> Result<()> { Ok(()) }

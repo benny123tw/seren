@@ -1,14 +1,8 @@
-//! 聽系統的動靜：醒來、螢幕插拔、切換空間、拔電源。只負責轉達，要做什麼由 `resident` 決定。
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Event {
-    /// 電腦從睡眠醒來。只有螢幕變暗再亮起來不算。
     Woke,
-    /// 螢幕插拔、改解析度或重新排列。一次動作可能連續來好幾個。
     Displays,
-    /// mac 切換到別的空間。
     Space,
-    /// 電源變了，`true` 是正在用電池。
     Battery(bool),
 }
 
@@ -35,7 +29,6 @@ mod mac {
         fn IOPSNotificationCreateRunLoopSource(call: extern "C-unwind" fn(*mut c_void), context: *mut c_void) -> Option<NonNull<CFRunLoopSource>>;
     }
 
-    /// 現在是不是用電池。桌機和問不到的都當作插著電。不斷電系統供電也算用電池。
     pub fn on_battery() -> bool {
         unsafe {
             let Some(info) = IOPSCopyPowerSourcesInfo() else { return false };
@@ -44,7 +37,7 @@ mod mac {
         }
     }
 
-    /// 丟掉它就不再聽。要在主執行緒建立，而且主執行緒要有在跑事件迴圈（Tauri 本來就有）。
+    /// 要在主執行緒建立，而且主執行緒要有在跑事件迴圈（Tauri 本來就有）。
     pub struct Events {
         seen: Vec<(Retained<NSNotificationCenter>, Token)>,
         power: Option<CFRetained<CFRunLoopSource>>,
@@ -69,7 +62,6 @@ mod mac {
     }
 
     impl Events {
-        /// `on` 會在主執行緒上叫，要馬上回來，丟進 channel 就好。
         pub fn listen(_main: MainThreadMarker, on: impl Fn(Event) + Send + Sync + 'static) -> Self {
             let on: Arc<dyn Fn(Event) + Send + Sync> = Arc::new(on);
             let work = NSWorkspace::sharedWorkspace().notificationCenter();
@@ -130,7 +122,6 @@ mod win {
         core::w,
     };
 
-    /// 現在是不是用電池。桌機和問不到的都當作插著電。
     pub fn on_battery() -> bool {
         let mut s = SYSTEM_POWER_STATUS::default();
         unsafe { GetSystemPowerStatus(&mut s) }.is_ok() && s.ACLineStatus == 0
@@ -141,12 +132,9 @@ mod win {
         was: Cell<bool>,
     }
 
-    /// 丟掉它就不再聽。自己開一條執行緒和一個看不見的視窗，系統的廣播只送給視窗。
-    /// 只在 mac 上確認過能編譯，還沒在 Windows 上跑過。
     pub struct Events(isize, Option<JoinHandle<()>>);
 
     impl Events {
-        /// `on` 會在專用的執行緒上叫，要馬上回來，丟進 channel 就好。視窗開不起來時回傳 None。
         pub fn listen(on: impl Fn(Event) + Send + 'static) -> Option<Self> {
             let (tx, rx) = channel();
             let thread = std::thread::spawn(move || unsafe {

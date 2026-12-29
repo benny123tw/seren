@@ -1,4 +1,3 @@
-/* 數值照設計稿。顏色全部來自主螢幕現在的桌布，由 color.ts 算好放進變數。 */
 * { box-sizing: border-box; }
 html, body, #app { height: 100%; margin: 0; overflow: hidden; }
 body { background: var(--bg); color: var(--ink); font-size: 13px; line-height: 1.38; cursor: default; user-select: none; -webkit-user-select: none; -webkit-font-smoothing: antialiased; transition: background-color .5s; }
@@ -25,7 +24,6 @@ p, h1 { margin: 0; }
 .dark .pop { box-shadow: inset 0 0 0 .5px rgba(255,255,255,.18), 0 0 0 .5px rgba(0,0,0,.6), 0 16px 46px rgba(0,0,0,.5); }
 .win .pop { background: var(--bg2); -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: 0 0 0 1px var(--line), 0 14px 34px rgba(0,0,0,.3); border-radius: 8px; }
 
-/* 按鈕 */
 .soft, .main { display: inline-flex; align-items: center; justify-content: center; gap: 7px; white-space: nowrap; flex: none; height: 32px; }
 .mac .soft, .mac .main { border-radius: 16px; padding: 0 15px; font-weight: 500; }
 .win .soft, .win .main { border-radius: 4px; padding: 0 13px; }
@@ -53,7 +51,6 @@ p, h1 { margin: 0; }
 .token.on { background: var(--acc); color: var(--ai); }
 .token i { width: 12px; height: 12px; border-radius: 6px; }
 
-/* 換頁 */
 .nav { display: flex; height: 36px; padding: 3px; gap: 1px; border-radius: 18px; }
 .nav button { height: 30px; padding: 0 15px; border-radius: 15px; font-weight: 500; white-space: nowrap; }
 .nav button:hover { background: var(--soft); }
@@ -63,7 +60,6 @@ p, h1 { margin: 0; }
 .win .nav button.on { background: none; font-weight: 600; }
 .win .nav button.on::after { content: ""; position: absolute; left: 50%; bottom: 5px; width: 20px; height: 3px; margin-left: -10px; border-radius: 2px; background: var(--acc); }
 
-/* 圖牆 */
 /* isolation：讓每張圖的圖層掛在捲動內容底下。少了它，WebKit 會替每張圖各包一層裁切，捲動時逐一搬動。 */
 .wall { isolation: isolate; position: absolute; inset: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: none; outline: none; }
 .wall::-webkit-scrollbar { display: none; }
@@ -84,7 +80,6 @@ p, h1 { margin: 0; }
 .slot { z-index: 4; width: 4px; border-radius: 2px; background: var(--acc); box-shadow: 0 0 0 2px #fff; }
 .none { position: absolute; left: 0; right: 0; top: 220px; text-align: center; }
 
-/* 上面那排 */
 .veil { position: absolute; left: 0; right: 0; top: 0; height: 72px; background: linear-gradient(var(--veil), var(--veil0)); pointer-events: none; }
 .win .veil { display: none; }
 .bar { position: absolute; left: 0; right: 0; top: 0; padding: 12px 12px 0; height: 48px; gap: 16px; }
@@ -120,7 +115,6 @@ p, h1 { margin: 0; }
 .suits i::before { content: ""; height: var(--h); aspect-ratio: var(--ar); border: 2px solid currentColor; border-radius: 3px; }
 .suits span { display: block; margin-top: 7px; }
 
-/* 合輯 */
 .belts { position: absolute; left: 0; right: 0; top: 62px; bottom: 0; padding-bottom: 146px; overflow-y: auto; scrollbar-width: none; }
 .belts::-webkit-scrollbar { display: none; }
 .win .belts { top: 48px; bottom: 120px; padding-bottom: 8px; }
@@ -156,7 +150,6 @@ p, h1 { margin: 0; }
 .win .into i { border-radius: 2px; }
 .into hr { height: 1px; margin: 6px 10px; border: 0; background: var(--line); }
 
-/* 主控台 */
 .console { position: absolute; left: 12px; right: 12px; bottom: 12px; height: 120px; border-radius: 18px; }
 .win .console { left: 0; right: 0; bottom: 0; border-radius: 0; background: var(--bg); border-top: 1px solid var(--line); }
 .minis { position: absolute; left: 20px; top: 24px; width: 220px; height: 72px; }
@@ -179,7 +172,6 @@ input[type="range"] { -webkit-appearance: none; appearance: none; width: 104px; 
 input[type="range"]::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: var(--soft2); }
 input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; margin-top: -6px; border-radius: 8px; background: var(--acc); }
 
-/* 色帶 */
 .strip { position: absolute; left: 266px; right: 20px; top: 52px; height: 38px; touch-action: none; }
 .strip canvas { display: block; width: 100%; height: 100%; }
 .view { position: absolute; left: 0; top: -4px; bottom: -4px; border: 2px solid var(--ink); border-radius: 4px; box-shadow: 0 0 0 1.5px var(--bg2); pointer-events: none; }
@@ -187,7 +179,6 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 16p
 .mark::before { content: ""; display: block; width: 0; margin: 0 auto 1px; border: 4px solid transparent; border-top: 0; border-bottom: 5px solid var(--ink); }
 .peek { position: absolute; bottom: 52px; height: 104px; border-radius: 6px; box-shadow: 0 0 0 3px var(--bg2), 0 8px 26px rgba(0,0,0,.4); pointer-events: none; transform: translateX(-50%); }
 
-/* 看大圖 */
 .detail { position: absolute; inset: 0; background: var(--bg); }
 .photo { position: absolute; overflow: hidden; border-radius: 8px; }
 .win .photo { border-radius: 4px; }
@@ -230,11 +221,9 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 16p
 .big-enter-active, .big-leave-active { transition: opacity .16s; }
 .big-enter-from, .big-leave-to { opacity: 0; }
 
-/* 試看的面板 */
 .mac.panel, .mac.panel body { background: transparent; }
 .win.panel body { background: var(--bg2); }
 .trial { inset: 0; padding: 14px; overflow: hidden; outline: none; }
-/* 外面那圈陰影由系統畫 */
 .mac .trial { background: var(--glass); -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; border-radius: 18px; }
 .win .trial { background: none; box-shadow: none; border-radius: 0; }
 .film { justify-content: center; gap: 6px; height: 74px; }
@@ -242,7 +231,6 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 16p
 .win .film button { border-radius: 4px; }
 .film button.on { width: 116px; height: 72px; margin: 0 7px; box-shadow: 0 0 0 2px var(--bg2), 0 0 0 4.5px var(--acc); }
 
-/* 第一次開 */
 .start { position: absolute; inset: 0; overflow-y: auto; padding: 92px 24px 160px; text-align: center; }
 .start h1 { font-size: 38px; line-height: 1.25; margin-bottom: 8px; }
 .start > p { font-size: 15px; }

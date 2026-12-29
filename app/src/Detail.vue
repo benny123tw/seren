@@ -1,5 +1,4 @@
 <script setup lang="ts">
-// 看大圖：整張圖、每個螢幕會裁到哪裡、檔案的資訊和顏色相近的圖。
 import { computed, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from 'vue'
 import { filing } from './albums'
 import { api, cropOf, fitOf, largeFor, mac, thumb, tierFor, type Detail, type Focus, type Tile } from './api'
@@ -8,14 +7,11 @@ import { fits, hang, only, picked, screen, screens, sorry, target, tiles, tryOn 
 
 const props = defineProps<{ tile: Tile }>()
 
-// ── 大小 ──
-
 const view = reactive({ w: innerWidth, h: innerHeight })
 const resized = () => Object.assign(view, { w: innerWidth, h: innerHeight })
 onMounted(() => window.addEventListener('resize', resized))
 onBeforeUnmount(() => window.removeEventListener('resize', resized))
 
-/** 圖能用的範圍，右邊留給資訊，下面留給主控台。 */
 const box = computed(() => {
   const [x, y] = [24, mac ? 64 : 62]
   const [w, h] = [view.w - 320, view.h - y - (mac ? 160 : 150)]
@@ -25,7 +21,6 @@ const box = computed(() => {
 })
 const px = (b: { x: number; y: number; w: number; h: number }) => ({ left: `${b.x}px`, top: `${b.y}px`, width: `${b.w}px`, height: `${b.h}px` })
 
-/** 先用縮圖頂著，清楚的做好再蓋上去。連按換圖時中間那些不做，解一張大圖不便宜。 */
 const want = computed(() => {
   const h = largeFor(box.value.h)
   return h && props.tile.h > 640 ? thumb(props.tile.hash, h) : null
@@ -43,13 +38,9 @@ watch(
 const ready = ref('')
 const lost = ref('')
 
-// ── 資訊 ──
-
 const info = shallowRef<Detail | null>(null)
 const focus = ref<Focus>({ x: 0.5, y: 0.5 })
-/** 正在拖裁切框，和拖之前的位置。 */
 let grab: { x: number; y: number; from: { x: number; y: number } } | null = null
-// 掛上去之後次數會變，所以螢幕換了也要重問
 watch(
   [() => props.tile, screens] as const,
   async ([{ id }], [old]) => {
@@ -79,8 +70,6 @@ const facts = computed(() => {
 })
 const title = computed(() => props.tile.name.replace(/\.\w+$/, ''))
 const near = computed(() => info.value?.near.flatMap((id) => tiles.value.get(id) ?? []) ?? [])
-
-// ── 裁切 ──
 
 const shape = computed(() => props.tile.w / props.tile.h)
 const goal = computed(() => (screen.value ? screen.value.px[0] / screen.value.px[1] : shape.value))

@@ -1,4 +1,3 @@
-// 在真的視窗裡走一遍圖牆，每一步都檢查並截圖。由 check.sh 放進去跑，不屬於正式版。
 window.addEventListener('DOMContentLoaded', async () => {
   const cfg = window.SEREN_CHECK
   const call = (c, a) => window.__TAURI_INTERNALS__.invoke(c, a)
@@ -39,12 +38,10 @@ window.addEventListener('DOMContentLoaded', async () => {
     i.dispatchEvent(new Event('input', { bubbles: true }))
     await wait(500)
   }
-  /** 畫面上看得到的圖。 */
   const seen = () => $$('.tile').filter((t) => ((r) => r.bottom > 70 && r.top < innerHeight - 150)(t.getBoundingClientRect()))
   const errors = []
   window.addEventListener('error', (e) => errors.push(e.message))
   window.addEventListener('unhandledrejection', (e) => errors.push(String(e.reason?.message ?? e.reason)))
-  // Vue 的警告只有開發模式才有
   const warn = console.warn
   console.warn = (...a) => (errors.push(a.map(String).join(' ').slice(0, 300)), warn(...a))
   // pointer capture 只認真的滑鼠
@@ -84,7 +81,6 @@ window.addEventListener('DOMContentLoaded', async () => {
       ok('搜尋沒有壓到紅綠燈', $('.search').getBoundingClientRect().left > innerWidth / 2)
       await shot('3-圖庫')
 
-      // 上面都是程式改 scrollTop，手勢走的是另一條路，要分開查
       const y0 = wall().scrollTop
       await call('fling', { x: innerWidth / 2, y: innerHeight / 2 - 40, peak: -3000, ms: 600 })
       await wait(200)
@@ -104,7 +100,6 @@ window.addEventListener('DOMContentLoaded', async () => {
       await shot('5-放到最大')
       await zoom(2)
 
-      // 選一張、換螢幕、掛上去、復原
       const tile = seen()[8]
       const [x, y] = middle(tile)
       point('pointermove', wall(), x, y)
@@ -125,7 +120,6 @@ window.addEventListener('DOMContentLoaded', async () => {
       await until('復原', () => $$('.minis .mini')[1].style.backgroundImage === was)
       ok('掛上去和復原', true)
 
-      // 方向鍵
       const p0 = $('.sheet').getAttribute('aria-activedescendant')
       key('ArrowDown')
       key('ArrowUp')
@@ -140,7 +134,6 @@ window.addEventListener('DOMContentLoaded', async () => {
       await wait(50)
       ok('Esc 取消選取', $('.ring').hidden)
 
-      // 拖到螢幕上
       wall().scrollTop += 200
       await wait(300)
       const from = middle(seen()[5])
@@ -156,7 +149,6 @@ window.addEventListener('DOMContentLoaded', async () => {
       await until('放開就掛', () => $('.toast')?.textContent.includes('直立'))
       ok('放開後影子不見', (await wait(100), !$('.ghost')))
 
-      // 色帶
       const s = $('.strip').getBoundingClientRect()
       point('pointermove', $('.strip'), s.x + s.width * 0.8, s.y + 10)
       await wait(100)
@@ -169,7 +161,6 @@ window.addEventListener('DOMContentLoaded', async () => {
       await wait(400)
       ok('點色帶就捲過去', wall().scrollTop > top + 500)
 
-      // 找圖
       $('.search input').focus()
       await until('找圖的面板', () => $('.finder'))
       $$('.hues button')[8].click()
@@ -197,7 +188,6 @@ window.addEventListener('DOMContentLoaded', async () => {
       await shot('12-依色相')
     },
 
-    /** 每次螢幕更新時內容有沒有跟著動。只算連續停兩格以上的。 */
     async speed() {
       await until('圖牆', () => $$('.tile').length > 20)
       const flat = async (name, size, peak) => {
@@ -242,7 +232,6 @@ window.addEventListener('DOMContentLoaded', async () => {
         await wait(300)
       }
       ok('換大小', Math.max(...t) < 100, `最慢 ${Math.max(...t).toFixed(0)} ms`)
-      // 停著的時候不該一直在算
       await wait(1000)
       let frames = 0
       const raf = window.requestAnimationFrame
@@ -287,7 +276,6 @@ window.addEventListener('DOMContentLoaded', async () => {
         await shot(`${cfg.name}-加入`)
         key('Escape')
         await wait(50)
-        // 視窗最窄的時候
         await call('size', { w: 780, h: 560 })
         await wait(500)
         await shot(`${cfg.name}-窄-選四張`)
@@ -312,7 +300,6 @@ window.addEventListener('DOMContentLoaded', async () => {
         key('Escape')
       }
       if (cfg.big) {
-        // 一倍的螢幕用縮圖就夠清楚，裝成 Retina 才看得到大張的要等多久
         Object.defineProperty(window, 'devicePixelRatio', { value: 2 })
         click(...middle(seen()[2]))
         key(' ')
@@ -327,13 +314,11 @@ window.addEventListener('DOMContentLoaded', async () => {
       }
     },
 
-    /** 看大圖。要先用同一個 OUT 跑過 tour。 */
     async detail() {
       await until('圖牆', () => $$('.tile').length > 20)
       await zoom(2)
       wall().scrollTop = wall().scrollHeight * 0.45
       await wait(400)
-      // 寬的圖掛到直的螢幕上才有得裁
       const tile = seen().find((t) => t.naturalWidth > t.naturalHeight * 1.5)
       click(...middle(tile))
       await until('主控台', () => $('.console .main'))
@@ -358,7 +343,7 @@ window.addEventListener('DOMContentLoaded', async () => {
       await shot('20-大圖')
 
       const f = $('.frame')
-      f.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })) // 上次跑到一半停下來的話，位置會留著
+      f.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
       await wait(60)
       const x0 = left()
       const [x, y] = middle(f)
@@ -412,7 +397,6 @@ window.addEventListener('DOMContentLoaded', async () => {
       await until('按鈕也能回去', () => !$('.detail'))
     },
 
-    /** 試看。主視窗和面板都會跑這支，靠視窗名字分工。最後會自己結束 app。 */
     async try() {
       const hung = async (n) => (await call('screens'))[n].hash
       const visible = (label) => call('plugin:window|is_visible', { label })
@@ -441,7 +425,6 @@ window.addEventListener('DOMContentLoaded', async () => {
           if (!bad) await say('　　 試到一半直接結束 app')
           return bad ? undefined : call('terminate')
         }
-        // 剛按下一張就馬上結束：還原不能又被換成下一張，留下的要是眼前這張
         return key(n === 1 ? 'Escape' : 'Enter')
       }
       await until('圖牆', () => $$('.tile').length > 20)
@@ -471,10 +454,8 @@ window.addEventListener('DOMContentLoaded', async () => {
       await go(0)
     },
 
-    /** 合輯：選好幾張、開新的、改排程、排順序、復原。要先跑過 tour。 */
     async albums() {
       await until('圖牆', () => $$('.tile').length > 20)
-      // 上次跑剩的合輯和圖都可能還在
       for (const a of await call('album_all')) await call('album_delete', { album: a.id })
       call('plugin:event|emit', { event: 'desk', payload: null })
       await wait(700)
@@ -499,7 +480,6 @@ window.addEventListener('DOMContentLoaded', async () => {
       await shot('40-還沒有合輯')
       await press('圖庫', '.nav button')
 
-      // 選好幾張
       wall().scrollTop = wall().scrollHeight * 0.4
       await wait(500)
       const home = wall().scrollTop
@@ -523,7 +503,6 @@ window.addEventListener('DOMContentLoaded', async () => {
       await wait(50)
       ok('Esc 全部取消', !$$('.check').length && $('.sorter'))
 
-      // 直接輪播
       $$('.minis .mini')[1].click()
       const was = (await call('screens'))[1]
       for (const n of [2, 4, 5, 7, 9]) cmd(seen()[n])
@@ -541,7 +520,6 @@ window.addEventListener('DOMContentLoaded', async () => {
       const first = (await all())[0]
       ok('照選的順序放', String(first.images) === String(ids), first.name)
 
-      // 加入合輯的小視窗
       const more = seen()[12]
       click(...middle(more))
       menu('into')
@@ -561,7 +539,6 @@ window.addEventListener('DOMContentLoaded', async () => {
       key('Escape')
       await until('Esc 關掉小視窗', () => !$('.into'))
       ok('Esc 只關小視窗，選取還在', !$('.ring').hidden)
-      // 用選好的開新的
       for (const n of [14, 15, 16, 17, 18, 19, 20, 21]) cmd(seen()[n])
       menu('new')
       await until('合輯頁', () => $('.title'))
@@ -585,7 +562,6 @@ window.addEventListener('DOMContentLoaded', async () => {
       await wait(200)
       await shot('43-合輯頁')
 
-      // 句子
       const plan = async () => (await all())[1].plan
       ok('新合輯的預設', $('.plan').textContent.trim() === '每天早上 換一張，不照順序，晚上只挑暗的，還沒掛到螢幕上。', $('.plan').textContent.trim())
       await press('不照順序', '.plan button')
@@ -621,7 +597,6 @@ window.addEventListener('DOMContentLoaded', async () => {
       await press('開始輪播', '.head button')
       await until('繼續', async () => !(await plan()).paused && button('暫停輪播', '.head button'))
 
-      // 排順序
       const o0 = (await all())[1].images
       ok('畫面上照合輯的順序', String(order()) === String(o0))
       const [a, z] = [$(`#t${o0[6]}`), $(`#t${o0[1]}`)].map((e) => e.getBoundingClientRect())
@@ -639,7 +614,6 @@ window.addEventListener('DOMContentLoaded', async () => {
       await undo()
       await until('順序回來', () => String(order()) === String(o0), 3000)
 
-      // 拿掉、復原
       cmd(seen()[0])
       cmd(seen()[1])
       await wait(50)
@@ -650,7 +624,6 @@ window.addEventListener('DOMContentLoaded', async () => {
       await undo()
       ok('復原後位置也一樣', String((await all())[1].images) === String(o0))
 
-      // 看大圖只在合輯裡翻
       click(...middle(seen()[0]))
       key(' ')
       await until('大圖', () => $('.side h1'))
@@ -670,7 +643,6 @@ window.addEventListener('DOMContentLoaded', async () => {
       key('Escape')
       await until('回到合輯', () => !$('.detail') && $('.title'))
 
-      // 清單
       key('Escape')
       await wait(50)
       key('Escape')
@@ -684,7 +656,6 @@ window.addEventListener('DOMContentLoaded', async () => {
       await until('滑過去只標這個', () => line() === '「未命名 1」在圖庫裡的位置')
       $$('.belt')[0].dispatchEvent(new PointerEvent('pointerleave'))
 
-      // 從外面拖檔案進來
       const drop = (type, at) => call('plugin:event|emit', { event: `tauri://drag-${type}`, payload: { paths: [`${cfg.out}/桌布`], position: { x: at[0] * devicePixelRatio, y: at[1] * devicePixelRatio } } })
       await drop('enter', middle($$('.belt')[0]))
       await until('說會放進哪裡', () => $('.drop')?.textContent === '放開就放進「未命名 1」')
@@ -699,7 +670,6 @@ window.addEventListener('DOMContentLoaded', async () => {
       ok('開了一個新合輯裝它們', (await all())[2].images.length >= 3)
       await until('讀完', () => !line().includes('正在讀取'))
 
-      // 刪掉、復原
       await press('刪除合輯', '.head button')
       await toast('「未命名 2」刪掉了')
       ok('回到清單', $$('.belt').length === 2)
@@ -716,7 +686,6 @@ window.addEventListener('DOMContentLoaded', async () => {
       after = await call('screens')
       ok('復原後接著輪播', after[0].album === id && after[1].album === id && String(after.map((s) => s.hash)) === String(before))
 
-      // 空的
       await press('新增空合輯')
       await until('空的合輯頁', () => $('.none') && document.activeElement === $('.title'))
       ok('空的不能掛', button('在', '.head button.main').disabled)
@@ -726,7 +695,6 @@ window.addEventListener('DOMContentLoaded', async () => {
       await wait(300)
       ok('圖庫停在剛才看的地方', Math.abs(wall().scrollTop - home) < 2 && !$('.view').hidden, `${Math.round(wall().scrollTop)}`)
 
-      // 關視窗只是收起來
       const visible = () => call('plugin:window|is_visible', { label: 'main' })
       call('plugin:window|close', { label: 'main' })
       await until('視窗收起來', async () => !(await visible()))
@@ -736,9 +704,7 @@ window.addEventListener('DOMContentLoaded', async () => {
       ok('關視窗只是收起來，還能再打開', true)
     },
 
-    /** 沒開著的時候錯過了，打開就補換一張，只換掛著合輯的。check.sh 會先把上次換的時間改早。 */
     async turn() {
-      // 每次打開，假的桌面都從桌布資料夾的這三張開始
       const { tiles } = await call('open')
       const was = ['1.', '2.', '3.'].map((n) => tiles.find((t) => t.name.startsWith(n)).hash)
       await until('補換一張', async () => (await call('screens'))[0].hash !== was[0], 8000)
@@ -750,7 +716,6 @@ window.addEventListener('DOMContentLoaded', async () => {
       ok('介面也跟著換', true)
     },
 
-    /** 主視窗全螢幕時試看，再用關視窗的方式結束。會切換空間，所以不和 try 一起跑。 */
     async full() {
       const is = (what, label) => call(`plugin:window|is_${what}`, { label })
       if (me === 'try') {
@@ -764,7 +729,7 @@ window.addEventListener('DOMContentLoaded', async () => {
       await until('圖牆', () => $$('.tile').length > 20)
       await call('full', { on: true })
       await until('全螢幕', () => is('fullscreen', 'main'))
-      await wait(1500) // 切到新的空間，常駐會補上掛著的合輯
+      await wait(1500)
       const was = (await call('screens')).map((s) => s.hash).join()
       click(...middle(seen()[6]))
       call('plugin:event|emit', { event: 'menu', payload: 'try' })
@@ -791,7 +756,7 @@ window.addEventListener('DOMContentLoaded', async () => {
     await shot(`${cfg.run}-出錯-${me}`).catch(() => {})
   }
   ok('網頁沒有錯誤', !errors.length, errors.join('；'))
-  if (me === 'try' && !bad) return // 換主視窗繼續
+  if (me === 'try' && !bad) return
   await wait(50)
   await call('quit', { code: bad ? 1 : 0 })
 })

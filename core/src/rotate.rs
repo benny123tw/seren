@@ -1,4 +1,3 @@
-//! 輪播：什麼時候該換、下一張是哪張。時間和亂數都由外面給，所以測得到。
 use jiff::{Span, Timestamp, ToSpan, ZonedDateTime};
 use serde::{Deserialize, Serialize};
 
@@ -14,9 +13,7 @@ pub enum Every {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Schedule {
     pub every: Every,
-    /// 不照順序。
     pub shuffle: bool,
-    /// 晚上只挑暗的。
     pub night_dark: bool,
     pub paused: bool,
 }
@@ -27,7 +24,6 @@ impl Default for Schedule {
     }
 }
 
-/// 「早上」是幾點換、「晚上」是幾點到幾點。設計稿沒有寫，先用這組。
 pub const MORNING: i8 = 7;
 const NIGHT: (i8, i8) = (19, 6);
 
@@ -36,8 +32,6 @@ pub fn is_night(now: &ZonedDateTime) -> bool {
 }
 
 impl Schedule {
-    /// 現在該不該換。睡過好幾次也只補換一次。`woke` 是最近一次喚醒的時間，
-    /// 同一次喚醒問幾遍都只會換一次。
     pub fn due(&self, last: Option<Timestamp>, now: &ZonedDateTime, woke: Option<Timestamp>) -> bool {
         if self.paused {
             return false;
@@ -45,13 +39,11 @@ impl Schedule {
         let Some(last) = last else { return true };
         match self.every {
             Every::Wake => woke.is_some_and(|w| last < w || last > now.timestamp()),
-            // 時鐘被往回調時，上次時間會在未來；當作該換，不然可能卡很久
             Every::Hour => last > now.timestamp() || now.timestamp() >= last + 1.hour(),
             Every::Morning => last > now.timestamp() || latest_morning(now).is_some_and(|m| last < m),
         }
     }
 
-    /// 下次換圖的時間，給計時器用。喚醒才換的沒有固定時間。
     pub fn next(&self, last: Option<Timestamp>, now: &ZonedDateTime) -> Option<Timestamp> {
         if self.paused {
             return None;
@@ -67,7 +59,6 @@ impl Schedule {
     }
 }
 
-/// 用當地日期算，換日光節約時間那天也還是早上那個鐘點。
 fn morning(now: &ZonedDateTime, days: Span) -> Option<Timestamp> {
     let day = now.date().checked_add(days).ok()?;
     Some(day.at(MORNING, 0, 0, 0).to_zoned_datetime(now.time_zone().clone()).ok()?.timestamp())
@@ -77,15 +68,12 @@ fn latest_morning(now: &ZonedDateTime) -> Option<Timestamp> {
     [0, -1].into_iter().filter_map(|d| morning(now, d.days())).find(|m| *m <= now.timestamp())
 }
 
-/// 這一輪已經出現過的圖。整個合輯輪完才會重複。
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Round {
     pub seen: Vec<i64>,
 }
 
 impl Round {
-    /// 從 `album` 抽 `n` 張，盡量都不一樣。`showing` 是現在掛著的，換一輪時避開它，不然會像沒換。
-    /// `album` 可以只是合輯的一部分（例如晚上只有暗的），其他圖的紀錄會留著。
     pub fn draw(&mut self, n: usize, album: &[i64], showing: &[i64], shuffle: bool, rng: &mut fastrand::Rng) -> Vec<i64> {
         let mut out: Vec<i64> = vec![];
         while out.len() < n && !album.is_empty() {
@@ -94,7 +82,6 @@ impl Round {
             };
             let mut pool = fresh(&self.seen, true);
             if pool.is_empty() {
-                // 只清掉這次可以挑的：晚上只看得到暗的，不該讓亮的也重新來過
                 self.seen.retain(|id| !album.contains(id));
                 pool = fresh(&[], true);
             }
@@ -102,7 +89,7 @@ impl Round {
                 pool = fresh(&[], false);
             }
             if pool.is_empty() {
-                pool = album.to_vec(); // 圖比螢幕少，只好重複
+                pool = album.to_vec();
             }
             let id = pool[if shuffle { rng.usize(..pool.len()) } else { 0 }];
             out.push(id);
@@ -132,12 +119,10 @@ mod tests {
         assert!(!p.due(last("2026-12-28T07:00:05[Asia/Taipei]"), &at("2026-12-28T23:00[Asia/Taipei]"), last("2026-12-28T07:00:00[Asia/Taipei]")));
         assert!(!p.due(last("2026-12-28T07:00:05[Asia/Taipei]"), &at("2026-12-29T06:59[Asia/Taipei]"), None));
         assert!(p.due(last("2026-12-28T07:00:05[Asia/Taipei]"), &at("2026-12-29T07:00[Asia/Taipei]"), None));
-        // 睡了三天，中午打開：換一次就好
         let noon = at("2026-12-31T12:00[Asia/Taipei]");
         assert!(p.due(last("2026-12-28T07:00:05[Asia/Taipei]"), &noon, last("2026-12-28T07:00:00[Asia/Taipei]")));
         assert!(!p.due(Some(noon.timestamp()), &at("2026-12-31T12:01[Asia/Taipei]"), last("2026-12-28T07:00:00[Asia/Taipei]")));
         assert_eq!(p.next(Some(noon.timestamp()), &noon), last("2027-01-01T07:00[Asia/Taipei]"));
-        // 凌晨換過，當天早上還是要換
         assert!(p.due(last("2026-12-29T01:00[Asia/Taipei]"), &at("2026-12-29T07:30[Asia/Taipei]"), None));
     }
 

@@ -1,5 +1,4 @@
 <script setup lang="ts">
-// 合輯頁最上面：名字，還有一句話講完它怎麼輪播。句子裡有底線的都可以改。
 import { computed, nextTick, onMounted, ref, useTemplateRef, watch } from 'vue'
 import { drop, EVERY, names, naming, on, plan, rename, spin } from './albums'
 import type { Album } from './api'
@@ -10,10 +9,7 @@ const emit = defineEmits<{ done: [] }>()
 const hung = computed(() => on(props.album.id))
 const every = computed(() => EVERY.find((e) => e[0] === props.album.plan.every)![1])
 
-// ── 名字 ──
-
 const title = useTemplateRef('title')
-/** 正在打的字。名字真的變了才跟著換，打到一半時輪播換了圖，字不會被蓋掉。 */
 const text = ref(props.album.name)
 watch(
   () => props.album.name,
@@ -37,8 +33,6 @@ async function ask() {
 }
 watch(naming, ask)
 onMounted(ask)
-
-// ── 句子 ──
 
 const menu = ref<{ of: 'every' | 'screens'; left: string; top: string } | null>(null)
 function open(of: 'every' | 'screens', e: MouseEvent) {

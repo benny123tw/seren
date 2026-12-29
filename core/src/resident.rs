@@ -1,4 +1,3 @@
-//! 常駐：關掉視窗後還在跑的那個迴圈。到時間換下一張、系統有動靜就補上。
 use crate::{
     Result,
     desktop::Desktop,
@@ -14,7 +13,6 @@ use std::{
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Note {
     System(Event),
-    /// 介面掛了別的、改了排程或設定、結束試看，要重新算下次什麼時候換。
     Changed,
     Stop,
 }
@@ -27,7 +25,6 @@ pub struct Pace {
     pub woke: Duration,
     /// 醒來後，外接螢幕可能慢慢才出現；這段時間內出現的也算在這次喚醒裡。
     pub late: Duration,
-    /// 沒換成的話，隔多久再試。
     pub retry: Duration,
 }
 
@@ -38,17 +35,11 @@ impl Default for Pace {
     }
 }
 
-/// 時區或時鐘可能被改，最久隔這麼久重算一次。
 const CHECK: Duration = Duration::from_secs(600);
 
-/// 一直跑到收到 `Note::Stop` 或另一頭關掉。會擋住執行緒，請放在背景。
-///
-/// `on` 收到換了什麼、或為什麼換不了；沒換就不叫。叫的時候沒有鎖著 `engine`。
-/// 介面不要在主執行緒上鎖 `engine`：這裡鎖著它的時候，可能正在等主執行緒換桌布。
 pub fn run(engine: &Mutex<Engine>, desk: &dyn Desktop, battery: bool, notes: Receiver<Note>, pace: &Pace, on: &dyn Fn(Result<Vec<Change>>)) {
     let mut battery = battery;
     let start = Instant::now();
-    // 剛啟動時不補桌布：沒在跑的這段時間，使用者可能自己在系統設定換過。錯過的輪播會補換
     let _ = engine.lock().unwrap_or_else(|e| e.into_inner()).yield_changed(desk);
     let (mut displays, mut space, mut wake) = (None::<Instant>, None::<Instant>, None::<Instant>);
     let mut woke: Option<(Timestamp, Instant)> = None;
@@ -59,7 +50,6 @@ pub fn run(engine: &Mutex<Engine>, desk: &dyn Desktop, battery: bool, notes: Rec
             let mut e = engine.lock().unwrap_or_else(|e| e.into_inner());
             let hold = e.settings.paused || battery && e.settings.battery_pause;
             if std::mem::replace(&mut held, hold) && !hold {
-                // 暫停的時候錯過的，現在補換
                 tick = Instant::now();
                 wake = woke.map(|_| tick);
             }
@@ -84,7 +74,7 @@ pub fn run(engine: &Mutex<Engine>, desk: &dyn Desktop, battery: bool, notes: Rec
             said.extend(todo.into_iter().map(|s| e.signal(desk, s, hold, &ZonedDateTime::now())));
             let (now, next) = (Instant::now(), next(&e));
             if !said.is_empty() && next.is_some_and(|t| t <= Timestamp::now()) {
-                tick = now + pace.retry; // 剛試過還是沒換成，例如合輯空了，不要一直試
+                tick = now + pace.retry;
             }
             let turn = next.map(|t| (now + Duration::try_from(t.duration_since(Timestamp::now())).unwrap_or_default()).max(tick));
             [displays, space, wake, turn].into_iter().flatten().min().map_or(CHECK, |t| t.saturating_duration_since(now).min(CHECK))

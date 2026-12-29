@@ -1,10 +1,8 @@
-// 和後端說話的地方。型別要和 src-tauri/src/shelf.rs 對得上。
 import { convertFileSrc, invoke } from '@tauri-apps/api/core'
 
 export type Tile = { id: number; name: string; hash: string; w: number; h: number; color: string; hue: number | null }
 export type Lab = { l: number; a: number; b: number }
 export type Swatch = { color: Lab; share: number }
-/** 裁切時留住的點，0 到 1。 */
 export type Focus = { x: number; y: number }
 export type Screen = {
   id: string
@@ -13,7 +11,6 @@ export type Screen = {
   px: [number, number]
   place: { x: number; y: number; w: number; h: number }
   image: number | null
-  /** 正在輪播哪個合輯。 */
   album: number | null
   focus: Focus
   hash: string | null
@@ -21,7 +18,6 @@ export type Screen = {
 }
 export type Plan = { every: 'morning' | 'hour' | 'wake'; shuffle: boolean; night_dark: boolean; paused: boolean }
 export type Album = { id: number; name: string; plan: Plan; images: number[] }
-/** 拖進來的檔案要放進哪個合輯。 */
 export type Goal = 'new' | { old: number }
 export type Folder = { id: number; path: string; min_width: number; online: boolean }
 export type Sort = 'light' | 'hue' | 'added' | 'used'
@@ -92,17 +88,13 @@ export const api = {
 }
 
 const TIERS = [128, 320, 640] as const
-/** 畫在 h 這麼高的地方時，該用哪一種縮圖。小一點點看不出來，所以放寬一成。 */
 export const tierFor = (h: number) => TIERS.find((t) => t >= h * devicePixelRatio * 0.9) ?? 640
-/** 比縮圖高的從原圖現做，要等一下。 */
 const LARGE = [1080, 1600, 2400] as const
-/** 縮圖夠清楚就回傳 null。 */
 export const largeFor = (h: number) => (h * devicePixelRatio <= 640 * 1.1 ? null : (LARGE.find((t) => t >= h * devicePixelRatio * 0.9) ?? 2400))
 const base = convertFileSrc('', 'thumb')
 export const thumb = (hash: string, tier: number) => `${base}${hash}/${tier}`
 
 export const mac = (window.SEREN_OS ?? (navigator.userAgent.includes('Windows') ? 'win' : 'mac')) === 'mac'
 
-/** 掛在這個螢幕上會裁掉多少。 */
 export const cropOf = (f: Fit) => (f.cut < 0.02 ? '剛好，不裁切' : `${f.sides ? '左右' : '上下'}裁掉 ${Math.round(f.cut * 100)}%`)
 export const fitOf = (f: Fit) => (f.soft ? `放大 ${f.scale.toFixed(1)} 倍，會糊` : cropOf(f))

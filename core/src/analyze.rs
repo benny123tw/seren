@@ -1,4 +1,3 @@
-//! 一張圖要算的全部東西：三種縮圖、平均色、主色、比對用的指紋。只解碼一次。
 use crate::{
     Result,
     color::{self, Lab, Swatch},
@@ -6,7 +5,6 @@ use crate::{
 };
 use image::{RgbImage, codecs::jpeg::JpegEncoder, imageops};
 
-/// 縮圖高度。圖牆的五段大小和 2 倍螢幕都從這三種裡挑。
 pub const TIERS: [u32; 3] = [128, 320, 640];
 
 pub struct Analysis {
@@ -14,7 +12,6 @@ pub struct Analysis {
     pub average: Lab,
     pub palette: Vec<Swatch>,
     pub print: Print,
-    /// 和 `TIERS` 同順序的 JPEG。
     pub thumbs: [Vec<u8>; 3],
 }
 
@@ -48,8 +45,6 @@ fn jpeg(img: &RgbImage) -> Vec<u8> {
 
 const SIDE: usize = 16;
 
-/// 把圖縮成 16×16 格的顏色，用來找「同一張圖的不同版本」。
-/// 比常見的雜湊大，但漸層和純色桌布不會被誤認成同一張。
 #[derive(Clone, Debug, PartialEq)]
 pub struct Print(Vec<Lab>);
 
@@ -59,7 +54,6 @@ impl Print {
         Print(color::pixels(&imageops::resize(img, n, n, imageops::FilterType::Triangle)))
     }
 
-    /// (平均差, 最不像那一格的差)。後者用來抓局部改過的圖。
     pub fn compare(&self, o: &Print) -> (f32, f32) {
         let d = self.0.iter().zip(&o.0).map(|(a, b)| a.distance(*b));
         let (sum, max) = d.fold((0.0, 0f32), |(s, m), d| (s + d, m.max(d)));

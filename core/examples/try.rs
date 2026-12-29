@@ -83,7 +83,6 @@ fn real(store: &Store, cmd: &str, rest: &[String]) -> Result<()> {
         println!("換回後是 {:?}", desk.current(&d.id));
         return Ok(());
     }
-    // 只有一個螢幕時，假裝右邊還有一台直放的 27 吋
     let mut all = all;
     if let [d] = &all[..] {
         let mut b = d.clone();
@@ -146,7 +145,6 @@ fn listen(secs: f64) {
     std::thread::sleep(std::time::Duration::from_secs_f64(secs));
 }
 
-/// 換完之後，同一個程式要多久才讀得到新的桌布。
 #[cfg(target_os = "macos")]
 fn lag(file: &str) -> Result<()> {
     use objc2_core_foundation::{CFRunLoop, kCFRunLoopDefaultMode};
@@ -182,7 +180,6 @@ fn lag(file: &str) -> Result<()> {
     set
 }
 
-/// 主執行緒跑事件迴圈，常駐放在背景，和真的 app 一樣的擺法。
 #[cfg(target_os = "macos")]
 fn resident(store: &Store, secs: f64) {
     use objc2_core_foundation::{CFRunLoop, kCFRunLoopDefaultMode};

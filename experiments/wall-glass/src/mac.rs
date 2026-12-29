@@ -1,5 +1,3 @@
-//! macOS 專用：在自己的程序裡送捲動事件、讀記憶體、截自己的視窗。都不需要額外權限。
-//! 用到幾個私有介面，只適合實驗，不能搬進正式版。
 use objc2::{class, msg_send, runtime::AnyObject, sel};
 use objc2_foundation::{NSPoint, NSRect, NSString};
 use std::{ffi::c_void, path::PathBuf, sync::{mpsc, Mutex}, time::{Duration, Instant}};
@@ -62,7 +60,6 @@ fn wheel(w: &WebviewWindow, x: f64, y: f64, dy: i32, phase: i64, momentum: i64) 
     .map_err(|e| e.to_string())
 }
 
-/// 模擬一次觸控板快甩：手指加速 120ms，放開後慣性減速。peak 是每秒像素，負的往下捲。
 pub async fn fling(w: WebviewWindow, x: f64, y: f64, peak: f64, ms: u64) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
         let tick = Duration::from_micros(8333);
@@ -139,7 +136,6 @@ pub async fn snapshot(w: WebviewWindow, out: PathBuf) -> Result<String, String> 
     })?
 }
 
-// ── 量「螢幕上」的捲動：每次螢幕更新時，讀內容圖層實際的位置 ──
 // 網頁裡的 requestAnimationFrame 只反映主執行緒，WebKit 的捲動另外跑，兩者要分開看。
 struct Probe { root: usize, link: usize, height: f64, t0: Instant, out: Vec<(f64, f64)> }
 static PROBE: Mutex<Option<Probe>> = Mutex::new(None);
@@ -170,9 +166,7 @@ unsafe fn find(layer: *mut AnyObject, h: f64, depth: u8) -> Option<*mut AnyObjec
     })
 }
 
-/// 在顯示連結自己的執行緒上跑，主執行緒忙的時候也照樣記錄。
 extern "C" fn tick(_l: *mut c_void, _now: *const c_void, _out: *const c_void, _f: u64, _fo: *mut u64, _u: *mut c_void) -> i32 {
-    // 把取樣時間往後挪，用來分辨單格停頓是真的卡，還是取樣剛好撞上位置更新的那一刻
     static LATE: std::sync::LazyLock<f64> = std::sync::LazyLock::new(|| std::env::var("WALL_PHASE").ok().and_then(|v| v.parse().ok()).unwrap_or(0.0));
     if *LATE > 0.0 {
         std::thread::sleep(Duration::from_secs_f64(*LATE / 1000.0));
@@ -217,7 +211,6 @@ pub fn probe_stop() -> Vec<(f64, f64)> {
     p.out
 }
 
-/// 捲動途中連續截自己的視窗，算出圖牆區域裡有多少是底色（空白）、有多少是純色塊（圖還沒補上）。
 pub async fn watch(w: WebviewWindow, ms: u64, keep: PathBuf) -> Result<Vec<(f64, f64, f64, f64, f64, f64)>, String> {
     let id = on_webview(&w, |view| unsafe {
         let win: *mut AnyObject = msg_send![view, window];
@@ -238,12 +231,10 @@ pub async fn watch(w: WebviewWindow, ms: u64, keep: PathBuf) -> Result<Vec<(f64,
                     let d = CGDataProviderCopyData(CGImageGetDataProvider(cg));
                     let px = std::slice::from_raw_parts(CFDataGetBytePtr(d), CFDataGetLength(d) as usize);
                     let (mut blank, mut plain, mut all) = (0u32, 0u32, 0u32);
-                    // 避開上面的標題列和按鈕、下面的控制列
                     for y in (ih * 14 / 100..ih * 80 / 100).step_by(3) {
                         for x in (4..iw - 12).step_by(5) {
                             let p = &px[y * stride + x * 4..][..3];
                             let is_bg = p[0].abs_diff(0xec) < 7 && p[1].abs_diff(0xe9) < 7 && p[2].abs_diff(0xe6) < 7;
-                            // 照片有細節，左右 4、8px 顏色都一樣就是純色塊
                             let same = |dx: usize| (0..3).all(|c| px[y * stride + (x + dx) * 4 + c] == p[c]);
                             blank += is_bg as u32;
                             plain += (is_bg || (same(4) && same(8))) as u32;
@@ -284,7 +275,6 @@ unsafe fn save_png(cg: *mut c_void, out: &PathBuf) -> bool {
     })
 }
 
-/// 除錯用：印出圖層樹。
 pub fn dump(w: &WebviewWindow) -> Result<String, String> {
     unsafe fn go(l: *mut AnyObject, d: usize, out: &mut String) {
         let (b, p): (NSRect, NSPoint) = (msg_send![l, bounds], msg_send![l, position]);

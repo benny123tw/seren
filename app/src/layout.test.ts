@@ -31,13 +31,12 @@ test('倒過來排時，加新的圖不會動到已經排好的列', () => {
   const b = layout(many.slice(0, 640), flip)
   const down = b.height - a.height
   expect(down).toBeGreaterThan(0)
-  // 除了還沒排滿的那一列，其他的只是一起往下移
   for (let k = 0; k < a.rows[0].a; k++) {
     expect(b.pos[k][0]).toBe(a.pos[k][0])
     expect(b.pos[k][1]).toBeCloseTo(a.pos[k][1] + down, 6)
     expect(b.pos[k].slice(2)).toEqual(a.pos[k].slice(2))
   }
-  expect(b.pos[639][1]).toBe(60) // 最新的在最上面
+  expect(b.pos[639][1]).toBe(60)
   for (let n = 1; n < b.rows.length; n++) expect(b.rows[n].y).toBeGreaterThan(b.rows[n - 1].y)
 })
 

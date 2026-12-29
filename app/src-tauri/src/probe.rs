@@ -1,5 +1,3 @@
-//! 自動檢查用，只有開了 `probe` 才編進來（見 `check.sh`）。
-//! 假的桌面讓檢查不會動到真的桌布；模擬捲動、截視窗用到幾個私有介面，不能進正式版。
 use crate::shelf::Desk;
 use objc2::{class, msg_send, runtime::AnyObject};
 use objc2_foundation::{NSPoint, NSRect, NSString};
@@ -15,10 +13,8 @@ use tauri::{AppHandle, WebviewWindow, WebviewWindowBuilder, Wry};
 
 type Reply<T> = Result<T, String>;
 
-/// 三個螢幕，和設計稿一樣。
 struct Fake(Mutex<HashMap<String, PathBuf>>);
 
-/// 有設 `SEREN_FAKE` 才用假的桌面，值是一開始掛著的圖，用冒號分開。
 pub fn desk() -> Option<Desk> {
     let on = std::env::var("SEREN_FAKE").ok()?;
     let walls = on.split(':').filter(|s| !s.is_empty()).zip(["1", "2", "3"]).map(|(f, d)| (d.into(), f.into())).collect();
@@ -53,11 +49,10 @@ impl Desktop for Fake {
     }
 }
 
-/// 把 `SEREN_SCRIPT` 這支腳本放進網頁裡跑。視窗擺在最上面，被蓋住時 WebKit 會降速，數字就不準。
+/// 視窗擺在最上面，被蓋住時 WebKit 會降速，數字就不準。
 pub fn script(window: WebviewWindowBuilder<'_, Wry, AppHandle>) -> WebviewWindowBuilder<'_, Wry, AppHandle> {
     let Some(f) = std::env::var_os("SEREN_SCRIPT") else { return window };
     let js = std::fs::read_to_string(f).expect("讀不到腳本");
-    // 用無痕視窗，檢查時調的大小和排序才不會變成使用者的設定
     window.initialization_script(js).incognito(true).always_on_top(true).focused(false)
 }
 
@@ -81,7 +76,6 @@ pub fn size(window: WebviewWindow, w: f64, h: f64) -> Reply<()> {
     window.set_size(tauri::LogicalSize::new(w, h)).map_err(|e| e.to_string())
 }
 
-/// 和按 ⌘Q 走同一條路。
 #[tauri::command]
 pub fn terminate() {
     unsafe {
@@ -91,7 +85,6 @@ pub fn terminate() {
     }
 }
 
-/// 和點 Dock 圖示走同一條路。
 #[tauri::command]
 pub fn reopen() {
     unsafe {
@@ -151,7 +144,6 @@ fn wheel(w: &WebviewWindow, x: f64, y: f64, dy: i32, phase: i64, momentum: i64) 
     .map_err(|e| e.to_string())
 }
 
-/// 模擬一次觸控板快甩：手指加速 120ms，放開後慣性減速。peak 是每秒像素，負的往下捲。
 #[tauri::command]
 pub async fn fling(window: WebviewWindow, x: f64, y: f64, peak: f64, ms: u64) -> Result<(), String> {
     let w = window;
@@ -189,7 +181,6 @@ pub async fn fling(window: WebviewWindow, x: f64, y: f64, peak: f64, ms: u64) ->
     .map_err(|e| e.to_string())?
 }
 
-/// 只截這個 app 自己的視窗，不用任何權限。
 #[tauri::command]
 pub async fn snapshot(window: WebviewWindow, out: PathBuf) -> Reply<()> {
     on_webview(&window, move |view| unsafe {
@@ -205,7 +196,6 @@ pub async fn snapshot(window: WebviewWindow, out: PathBuf) -> Reply<()> {
     })?
 }
 
-// ── 量「螢幕上」的捲動：每次螢幕更新時，讀內容圖層實際的位置 ──
 // 網頁裡的 requestAnimationFrame 只反映主執行緒，WebKit 的捲動另外跑，兩者要分開看。
 struct Probe { root: usize, link: usize, height: f64, t0: Instant, out: Vec<(f64, f64)> }
 static PROBE: Mutex<Option<Probe>> = Mutex::new(None);
@@ -236,7 +226,6 @@ unsafe fn find(layer: *mut AnyObject, h: f64, depth: u8) -> Option<*mut AnyObjec
     })
 }
 
-/// 在顯示連結自己的執行緒上跑，主執行緒忙的時候也照樣記錄。
 extern "C" fn tick(_l: *mut c_void, _now: *const c_void, _out: *const c_void, _f: u64, _fo: *mut u64, _u: *mut c_void) -> i32 {
     let mut g = PROBE.lock().unwrap();
     let Some(p) = g.as_mut() else { return 0 };
@@ -278,7 +267,6 @@ fn probe_stop() -> Vec<(f64, f64)> {
     p.out
 }
 
-/// 給高度就開始記，不給就停下來，回傳每次螢幕更新時內容的位置。
 #[tauri::command]
 pub async fn track(window: WebviewWindow, height: Option<f64>) -> Reply<Vec<(f64, f64)>> {
     match height {

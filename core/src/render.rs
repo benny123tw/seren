@@ -1,4 +1,3 @@
-//! 裁好要掛的桌布。只有系統自己裁不出來的才走這裡：移過焦點的，和橫跨多個螢幕的。
 use crate::{Error, Result, decode, display::Rect, error::At, store::write};
 use image::{RgbImage, codecs::jpeg::JpegEncoder, imageops};
 use std::{
@@ -6,10 +5,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-/// 一張圖裁成好幾塊，只解碼一次。回傳的檔案和 `pieces` 同順序。
-///
-/// 檔名由內容決定：同一塊不會重做，不同塊一定不同名。系統會快取桌布，同名換內容不會更新。
-/// 裁出來的是 sRGB，廣色域的圖會變成一般色域。
+/// 系統會快取桌布，同名換內容不會更新。
 pub fn pieces(src: &Path, hash: &str, pieces: &[(Rect, (u32, u32))], dir: &Path) -> Result<Vec<PathBuf>> {
     let names: Vec<PathBuf> = pieces
         .iter()
@@ -35,7 +31,6 @@ pub fn pieces(src: &Path, hash: &str, pieces: &[(Rect, (u32, u32))], dir: &Path)
     Ok(names)
 }
 
-/// 看大圖用的 JPEG，縮到大約這麼高。原圖比較小就照原尺寸。
 pub fn large(src: &Path, height: u32) -> Result<Vec<u8>> {
     let img = decode::decode(&fs::read(src).at(src)?, Some(height))?.rgb;
     let mut out = vec![];

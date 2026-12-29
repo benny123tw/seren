@@ -1,5 +1,4 @@
 <script setup lang="ts">
-// 照真實大小和位置畫出每個螢幕，裡面是現在的桌布。
 import { computed } from 'vue'
 import { mac, thumb, tierFor } from './api'
 import { position } from './crop'
