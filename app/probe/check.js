@@ -4,6 +4,11 @@ if (me === 'try' && window.SEREN_CHECK.run === 'stuck') {
   const headers = { 'Tauri-Response': 'error', 'Content-Type': 'application/json' }
   window.fetch = (url, ...a) => (String(url).includes('try_info') ? Promise.resolve(new Response(JSON.stringify({ code: 'not-found', message: '讀不到試看的資料' }), { headers })) : real(url, ...a))
 }
+if (window.SEREN_CHECK.run === 'tidy') {
+  const real = window.fetch
+  const headers = { 'Tauri-Response': 'ok', 'Content-Type': 'application/json' }
+  window.fetch = (url, ...a) => (decodeURIComponent(String(url)).includes('plugin:dialog|open') ? Promise.resolve(new Response(JSON.stringify(window.answer), { headers })) : real(url, ...a))
+}
 window.addEventListener('DOMContentLoaded', async () => {
   const cfg = window.SEREN_CHECK
   const call = (c, a) => window.__TAURI_INTERNALS__.invoke(c, a)
@@ -254,6 +259,175 @@ window.addEventListener('DOMContentLoaded', async () => {
       await wait(1000)
       window.requestAnimationFrame = raf
       ok('停著就不耗電', frames === 0, `${frames} 格`)
+
+      let from = performance.now()
+      const { small } = await call('tidy')
+      const asked = performance.now() - from
+      $$('.nav button')[3].click()
+      await until('整理頁', () => $('.desktop .seg'))
+      from = performance.now()
+      $$('.desktop .seg button')[1].click()
+      await until('太小的圖', () => $('.smalls img'))
+      await new Promise((r) => requestAnimationFrame(() => setTimeout(r)))
+      const drawn = performance.now() - from
+      const gaps = []
+      let last = 0
+      let going = true
+      const tick = (t) => {
+        if (last) gaps.push(t - last)
+        last = t
+        if (going) requestAnimationFrame(tick)
+      }
+      requestAnimationFrame(tick)
+      await call('fling', { x: innerWidth / 2, y: innerHeight / 2, ms: 1500, peak: -7000 })
+      going = false
+      const slow = gaps.filter((g) => g > 50).length
+      ok('整理頁有很多張太小的圖', asked < 300 && drawn < 400 && slow <= 3 && $('.scroll').scrollTop > 1000, `${small.length} 張，比對 ${asked.toFixed(0)} ms，畫出來 ${drawn.toFixed(0)} ms，捲了 ${Math.round($('.scroll').scrollTop)}，超過 50 ms 的格 ${slow}，最慢 ${Math.max(...gaps).toFixed(0)} ms`)
+    },
+
+    async stock() {
+      await until('第一次的畫面', () => $('.start h1'))
+      await call('add', { paths: ['圖', '下載', '外接/桌布'].map((d) => `${cfg.out}/整理/${d}`) })
+      await until('讀完', async () => $('.sorter') && (await call('open')).folders.length === 3 && (await call('open')).tiles.length === cfg.total, 60000)
+    },
+
+    async tidy() {
+      await until('圖牆', () => $$('.tile').length > 5)
+      const button = (text, where = '.desktop button') => $$(where).find((b) => b.offsetWidth && b.textContent.trim().startsWith(text))
+      const press = async (text, where) => (await until(`按鈕「${text}」`, () => button(text, where)), button(text, where).click())
+      const toast = (text) => until(`說「${text}」`, () => $('.toast')?.textContent.includes(text), 8000)
+      const undo = async () => ($('.toast button').click(), await until('復原完', () => !$('.toast'), 8000), await wait(150))
+      const menu = (id) => call('plugin:event|emit', { event: 'menu', payload: id })
+      const box = (el) => el.getBoundingClientRect()
+      const tabs = () => $$('.desktop .seg button').map((b) => Number(b.textContent.match(/\d+/)[0]))
+      const names = () => $$('.pairs .called').map((e) => e.textContent)
+      const sum = () => Number($('.short b')?.textContent.match(/\d+/)[0])
+      const count = async () => (await call('open')).tiles.length
+      const all = await count()
+      await until('知道有多少要整理', () => $('.nav small'))
+
+      menu('tidy')
+      await until('整理頁', () => names().length === 2)
+      const start = tabs()
+      ok('分頁和導覽列的數字對得上', String(start) === String([3, 12, 5]) && Number($('.nav small').textContent) === 20, start.join('、'))
+      ok('圖庫的主控台收起來了', $$('.console').filter((c) => c.offsetWidth).length === 1 && button('整理', '.nav button').classList.contains('on'))
+      const shots = () => $$('.shot button')
+      const whole = () => shots().every((b) => box(b).top > box($('.tools')).bottom && box(b).bottom < box($('.called')).top && box(b).left >= 20 && box(b).right <= innerWidth - 20) && box($$('.pairs .main')[0]).bottom < box($('.short')).top
+      const ratio = () => Math.abs(box(shots()[0]).width / box(shots()[0]).height - box(shots()[1]).width / box(shots()[1]).height) < 0.02
+      ok('兩張都看得到全部，沒有被蓋住', whole() && ratio())
+      ok('大的在左邊，建議留它', shots()[0].classList.contains('on') && shots()[0].textContent === '建議留這張' && !shots()[1].textContent && $$('.pairs b').length === 2, $$('.pairs .num').map((e) => e.textContent).join('｜'))
+      await wait(900)
+      await shot('70-重複')
+
+      while (!$('.tools').textContent.includes('3 個版本')) key('ArrowLeft'), await wait(60)
+      const before = sum()
+      const [one, two] = names()
+      key('ArrowRight')
+      await until('換第三個版本', () => names()[1] !== two)
+      ok('留右邊那張，換它跟第三個比', names()[0] === two && sum() === before + 1, `${one}、${two} → ${names().join('、')}`)
+      menu('undo')
+      await until('退一步', () => String(names()) === String([one, two]))
+      ok('⌘Z 只退剛才那一步', sum() === before)
+      key('ArrowLeft')
+      await wait(60)
+      key('ArrowLeft')
+      await wait(60)
+      ok('三個版本比完，挑出兩張', sum() === before + 2)
+
+      while (names().length) key('ArrowLeft'), await wait(60)
+      ok('全部挑完就說挑完了', $('.none').textContent.includes('都挑完了') && sum() === 4 && $$('.queue .done').length === 3)
+      await shot('71-挑完了')
+      $$('.queue button')[1].click()
+      await until('重挑', () => names().length === 2)
+      const again = sum()
+      key('ArrowDown')
+      await toast('都留著')
+      ok('都留著，這組就不再問', tabs()[0] === 2)
+      await undo()
+      ok('復原後又回來了', tabs()[0] === 3 && names().length === 2 && sum() === again)
+      while (names().length) key('ArrowLeft'), await wait(60)
+      ok('挑的時候檔案都沒動', (await count()) === all)
+
+      await press(`把 ${sum()} 張移到垃圾桶…`)
+      await until('先問一次', () => $$('.going img').length === 4)
+      await wait(400)
+      await shot('72-丟之前')
+      key('Escape')
+      await until('關起來', () => !$('.sure'))
+      ok('按 esc 就不丟', (await count()) === all)
+      await press('把 4 張移到垃圾桶…')
+      await press('移到垃圾桶', '.sure button')
+      await toast('4 張移到垃圾桶了')
+      ok('丟掉後只剩留下的', (await count()) === all - 4 && tabs()[0] === 0 && $('.none').textContent.includes('沒有重複的圖') && tabs()[1] < start[1])
+      await shot('73-丟完了')
+      await undo()
+      ok('復原後一張不少', (await count()) === all && String(tabs()) === String(start) && names().length === 2)
+
+      await press('太小')
+      await until('太小的圖', () => $$('.smalls img').length === start[1])
+      const small = (await call('tidy')).small
+      const px = (await call('screens')).find((s) => s.name === $('.tools .dim').textContent.match(/外框是(.+?)，/)[1]).px
+      const first = $('.smalls button')
+      const tile = (await call('open')).tiles.find((t) => t.id === small[0].id)
+      const [f, i] = [box(first.querySelector('.screen')), box(first.querySelector('img'))]
+      ok('外框和圖照同一個比例', Math.abs(f.width / f.height - px[0] / px[1]) < 0.02 && Math.abs(i.width / f.width - tile.w / px[0]) < 0.01 && Math.abs(i.height / f.height - tile.h / px[1]) < 0.01, first.innerText.replace(/\n/g, '｜'))
+      ok('一張都還沒選，不能丟', sum() === 0 && button('把 0 張').disabled)
+      for (const n of [0, 2, 3]) $$('.smalls button')[n].click()
+      await wait(100)
+      $$('.smalls button')[2].click()
+      await wait(100)
+      ok('點一下不要，再點一下留著', sum() === 2 && $$('.smalls .no').length === 2 && $$('.smalls .no .said').every((e) => e.textContent === '不要'))
+      await wait(500)
+      await shot('74-太小')
+      await press('把 2 張移到垃圾桶…')
+      await press('移到垃圾桶', '.sure button')
+      await toast('2 張移到垃圾桶了')
+      ok('太小的少兩張', tabs()[1] <= start[1] - 2 && (await count()) === all - 2)
+      await undo()
+      ok('復原後都回來，沒有還選著的', String(tabs()) === String(start) && sum() === 0)
+
+      await press('找不到檔案')
+      const rows = () => $$('.astray').map((r) => r.querySelector('.called').textContent)
+      const of = (name) => $$('.astray').find((r) => r.textContent.includes(name))
+      await until('不見的檔案', () => rows().length === 3)
+      ok('拔掉的硬碟只佔一行', of('桌布').textContent.includes('硬碟沒接上，3 張') && of('不見1').textContent.includes('檔案已經不在這裡'), rows().join('、'))
+      await wait(400)
+      await shot('75-找不到')
+      const buttonIn = (row, text) => [...row.querySelectorAll('button')].find((b) => b.textContent.startsWith(text))
+      window.answer = `${cfg.out}/整理/搬走/不見2.jpg`
+      buttonIn(of('不見1'), '重新').click()
+      await toast('這不是原本那張圖')
+      ok('指錯檔案不會認', rows().length === 3)
+      window.answer = `${cfg.out}/整理/搬走/不見1.jpg`
+      buttonIn(of('不見1'), '重新').click()
+      await toast('找回 2 張')
+      ok('同一批搬走的一起找回來', rows().length === 1 && (await count()) === all + 2)
+      await undo()
+      ok('復原後又找不到', rows().length === 3 && (await count()) === all)
+      window.answer = null
+      buttonIn(of('不見1'), '重新').click()
+      await wait(300)
+      ok('取消就什麼都不做', rows().length === 3 && !$('.toast'))
+      buttonIn(of('桌布'), '從圖庫移除').click()
+      await toast('3 張從圖庫移除了')
+      ok('整個資料夾一起移除', rows().length === 2 && (await call('open')).folders.length === 2 && (await count()) === all - 3)
+      await undo()
+      await until('資料夾回來', () => rows().length === 3)
+      ok('復原後資料夾和圖都在', (await call('open')).folders.length === 3 && (await count()) === all && of('桌布').textContent.includes('硬碟沒接上，3 張'))
+
+      await call('size', { w: 780, h: 520 })
+      await wait(600)
+      for (const [text, q] of [['重複', '.shot'], ['太小', '.smalls'], ['找不到', '.astray']]) {
+        await press(text)
+        await until(text, () => $(q))
+        await wait(500)
+        ok(`最小的視窗也放得下：${text}`, ['.tools', '.short', '.bar'].every((q) => $(q).scrollWidth <= $(q).clientWidth) && (text !== '重複' || whole()))
+        await shot(`76-最小-${text}`)
+      }
+      await press('圖庫', '.nav button')
+      key('ArrowLeft')
+      await wait(200)
+      ok('離開後方向鍵還給圖牆', $('.ring') && !$('.pairs'))
     },
 
     async look() {
@@ -318,6 +492,15 @@ window.addEventListener('DOMContentLoaded', async () => {
         await wait(500)
         ok('最小的視窗也放得下', ['.tools', '.deck .line'].every((q) => $(q).scrollWidth <= $(q).clientWidth))
         await shot(`${cfg.name}-最小`)
+      }
+      if (cfg.tidy) {
+        $$('.nav button')[3].click()
+        await until('整理頁', () => $('.desktop .seg'))
+        for (const text of ['重複', '太小', '找不到']) {
+          $$('.desktop .seg button').find((b) => b.textContent.startsWith(text)).click()
+          await wait(1200)
+          await shot(`${cfg.name}-${text}`)
+        }
       }
       if (cfg.finder) {
         $('.search input').focus()
