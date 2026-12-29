@@ -35,16 +35,17 @@ const now = computed(() => {
   return spin.value ? `合輯「${spin.value.name}」${stopped.value ? '，已暫停' : ''}，${name}` : name
 })
 
-let busy = false
+let [busy, times] = [false, 0]
 async function act(work: () => Promise<unknown>, gone: typeof banned.value = null) {
   if (busy) return
+  const mine = times
   busy = true
   trouble.value = ''
   try {
     await work()
-    banned.value = gone
+    if (mine === times) banned.value = gone
   } catch (e) {
-    why(e)
+    if (mine === times) why(e)
   }
   await look().catch(why)
   busy = false
@@ -62,6 +63,7 @@ const root = useTemplateRef('root')
 const stage = useTemplateRef('stage')
 const win = getCurrentWindow()
 function fresh() {
+  times++
   trouble.value = ''
   banned.value = null
   root.value?.focus()

@@ -95,18 +95,20 @@ fn fits(h: State<House>, image: i64) -> Reply<Vec<Fit>> {
 }
 
 #[tauri::command(async)]
-fn hang(h: State<House>, display: String, image: i64) -> Reply<()> {
+fn hang(w: WebviewWindow, h: State<House>, display: String, image: i64) -> Reply<()> {
     let h = at(&h)?;
     h.shelf.hang(&display, image)?;
     h.changed();
+    tell(&w);
     Ok(())
 }
 
 #[tauri::command(async)]
-fn hang_all(h: State<House>, image: i64, span: Option<Focus>) -> Reply<()> {
+fn hang_all(w: WebviewWindow, h: State<House>, image: i64, span: Option<Focus>) -> Reply<()> {
     let h = at(&h)?;
     let done = h.shelf.hang_all(image, span);
     h.changed();
+    tell(&w);
     Ok(done?)
 }
 
@@ -189,57 +191,68 @@ fn album_all(h: State<House>) -> Reply<Vec<Album>> {
 }
 
 #[tauri::command(async)]
-fn album_new(h: State<House>, images: Vec<i64>, display: Option<String>) -> Reply<i64> {
+fn album_new(w: WebviewWindow, h: State<House>, images: Vec<i64>, display: Option<String>) -> Reply<i64> {
     let h = at(&h)?;
     let id = h.shelf.new_album(&images, display.as_deref())?;
     h.changed();
+    tell(&w);
     Ok(id)
 }
 
 #[tauri::command(async)]
-fn album_name(h: State<House>, album: i64, name: String) -> Reply<()> {
-    Ok(at(&h)?.shelf.name_album(album, &name)?)
-}
-
-#[tauri::command(async)]
-fn album_plan(h: State<House>, album: i64, plan: Plan) -> Reply<()> {
-    let h = at(&h)?;
-    h.shelf.plan_album(album, plan)?;
-    h.changed();
+fn album_name(w: WebviewWindow, h: State<House>, album: i64, name: String) -> Reply<()> {
+    at(&h)?.shelf.name_album(album, &name)?;
+    tell(&w);
     Ok(())
 }
 
 #[tauri::command(async)]
-fn album_add(h: State<House>, album: i64, images: Vec<i64>) -> Reply<usize> {
+fn album_plan(w: WebviewWindow, h: State<House>, album: i64, plan: Plan) -> Reply<()> {
+    let h = at(&h)?;
+    h.shelf.plan_album(album, plan)?;
+    h.changed();
+    tell(&w);
+    Ok(())
+}
+
+#[tauri::command(async)]
+fn album_add(w: WebviewWindow, h: State<House>, album: i64, images: Vec<i64>) -> Reply<usize> {
     let h = at(&h)?;
     let n = h.shelf.fill_album(album, &images)?;
     h.changed();
+    tell(&w);
     Ok(n)
 }
 
 #[tauri::command(async)]
-fn album_remove(h: State<House>, album: i64, images: Vec<i64>) -> Reply<()> {
-    Ok(at(&h)?.shelf.thin_album(album, &images)?)
+fn album_remove(w: WebviewWindow, h: State<House>, album: i64, images: Vec<i64>) -> Reply<()> {
+    at(&h)?.shelf.thin_album(album, &images)?;
+    tell(&w);
+    Ok(())
 }
 
 #[tauri::command(async)]
-fn album_order(h: State<House>, album: i64, order: Vec<i64>) -> Reply<()> {
-    Ok(at(&h)?.shelf.order_album(album, &order)?)
+fn album_order(w: WebviewWindow, h: State<House>, album: i64, order: Vec<i64>) -> Reply<()> {
+    at(&h)?.shelf.order_album(album, &order)?;
+    tell(&w);
+    Ok(())
 }
 
 #[tauri::command(async)]
-fn album_delete(h: State<House>, album: i64) -> Reply<()> {
+fn album_delete(w: WebviewWindow, h: State<House>, album: i64) -> Reply<()> {
     let h = at(&h)?;
     let done = h.shelf.drop_album(album);
     h.changed();
+    tell(&w);
     Ok(done?)
 }
 
 #[tauri::command(async)]
-fn album_spin(h: State<House>, album: i64, displays: Vec<String>) -> Reply<()> {
+fn album_spin(w: WebviewWindow, h: State<House>, album: i64, displays: Vec<String>) -> Reply<()> {
     let h = at(&h)?;
     let done = h.shelf.spin_album(album, &displays);
     h.changed();
+    tell(&w);
     Ok(done?)
 }
 
