@@ -4,7 +4,7 @@ if (me === 'try' && window.SEREN_CHECK.run === 'stuck') {
   const headers = { 'Tauri-Response': 'error', 'Content-Type': 'application/json' }
   window.fetch = (url, ...a) => (String(url).includes('try_info') ? Promise.resolve(new Response(JSON.stringify({ code: 'not-found', message: '讀不到試看的資料' }), { headers })) : real(url, ...a))
 }
-if (window.SEREN_CHECK.run === 'tidy') {
+if (['tidy', 'prefs', 'page'].includes(window.SEREN_CHECK.run)) {
   const real = window.fetch
   const headers = { 'Tauri-Response': 'ok', 'Content-Type': 'application/json' }
   window.fetch = (url, ...a) => (decodeURIComponent(String(url)).includes('plugin:dialog|open') ? Promise.resolve(new Response(JSON.stringify(window.answer), { headers })) : real(url, ...a))
@@ -819,6 +819,142 @@ window.addEventListener('DOMContentLoaded', async () => {
       ok('圖庫停在剛才看的地方', Math.abs(wall().scrollTop - home) < 2)
     },
 
+    async prefs() {
+      const rows = () => $$('.groups section:first-of-type > .row').map((r) => r.textContent.trim())
+      const row = (name) => $$('.groups section > .row').find((r) => r.querySelector('.cut').textContent.trim().endsWith(name))
+      const windows = async () => Object.fromEntries(await call('windows'))
+      const said = (text) => until(text, () => $('.toast')?.textContent.includes(text))
+      if (me === 'settings') {
+        await until('兩個資料夾', () => rows().length === 3 && row('下載').textContent.includes('5 張'))
+        await until('視窗打開', async () => (await windows()).settings)
+        ok('資料夾、張數、三組設定', row('桌布').textContent.includes('6 張') && $$('.groups h2').length === 3 && $$('.switch').length === 3, rows().join('｜'))
+        ok('不用捲就看得完', $('.prefs').scrollHeight <= $('.prefs').clientHeight + 1, `${$('.prefs').scrollHeight} / ${$('.prefs').clientHeight}`)
+        await wait(300)
+        ok('打開時沒有按鈕被框住', !$('button:focus'))
+        await shot('80-設定')
+
+        row('下載').querySelector('.pick').click()
+        await until('寬度的選單', () => $$('.menu button').length === 4)
+        await shot('81-寬度')
+        $$('.menu button')[2].click()
+        await said('3 張圖從圖庫拿掉了')
+        ok('只收夠寬的', row('下載').textContent.includes('2 張，只收寬度 2,560 以上的圖'), row('下載').textContent.trim())
+        await wait(1200)
+        ok('⌘Z 按得到', await call('press', { top: '編輯', item: '復原' }))
+        await until('在這個視窗復原', () => !$('.toast') && row('下載').textContent.includes('5 張，有新圖就加進來'), 3000)
+        ok('在設定視窗按 ⌘Z，復原的是設定', true)
+        await wait(1200)
+
+        row('下載').querySelector('.soft').click()
+        await said('移除了「下載」，5 張圖')
+        ok('移除資料夾', rows().length === 2)
+        await shot('82-移除了')
+        await wait(1200)
+        $('.toast button').click()
+        await until('放回來', () => rows().length === 3 && row('下載').textContent.includes('5 張'))
+        ok('移除可以復原', true)
+        await wait(1200)
+
+        window.answer = [`${cfg.out}/設定/新的`]
+        row('加入其他資料夾').querySelector('.soft').click()
+        await said('加了 2 張')
+        ok('從這裡加資料夾', rows().length === 4 && row('新的').textContent.includes('2 張'), rows().join('｜'))
+        await wait(1200)
+
+        const flip = async (name, look) => {
+          const s = row(name).querySelector('.switch')
+          const was = s.getAttribute('aria-checked')
+          s.click()
+          await until(`${name}換過去`, async () => s.getAttribute('aria-checked') !== was && String(await look()) !== was)
+        }
+        const set = (k) => async () => (await call('settings'))[k]
+        for (const n of [1, 2]) {
+          await flip('用電池時暫停輪播', set('battery_pause'))
+          await flip('切換空間時補上同一張', set('follow_spaces'))
+          await wait(1500)
+          if (n === 1) await shot('83-關掉了')
+        }
+        ok('兩個開關來回都存得住', true)
+        ok('登入時啟動一開始是關的', (await call('login_on')) === false)
+        await flip('登入時啟動', () => call('login_on'))
+        ok('登入時啟動打得開', (await call('login_on')) === true)
+        await shot('84-登入時啟動')
+        return void call('plugin:window|close', { label: 'settings' })
+      }
+      await until('第一次的畫面', () => $('.start h1'))
+      await call('add', { paths: ['桌布', '下載'].map((d) => `${cfg.out}/設定/${d}`), goal: null })
+      const n = (more) => until(`${cfg.total + more} 張`, () => $('.console .line .num')?.textContent === `${cfg.total + more} 張`)
+      await until('圖牆', () => $('.sorter'))
+      await n(0)
+      ok('選單裡有設定', await call('press', { top: 'Seren', item: '設定…' }))
+      call('prefs')
+      await call('prefs')
+      await until('設定視窗', async () => (await windows()).settings)
+      ok('連開三次也只有一個', Object.keys(await windows()).length === 2)
+      await n(-3)
+      ok('主視窗跟著少了三張', true)
+      await n(0)
+      await n(-5)
+      await n(0)
+      ok('主視窗跟著移除和復原', true)
+      await n(2)
+      $$('.nav button')[2].click()
+      await until('桌面頁', () => $('.tools .soft')?.textContent.includes('所有空間'))
+      await until('桌面頁的選項跟著變', () => $('.tools .soft').textContent.includes('目前的空間'))
+      ok('桌面頁的選項跟著變', true)
+      await until('設定視窗關掉', async () => !('settings' in (await windows())))
+      ok('關掉設定，主視窗還在', (await windows()).main)
+    },
+
+    async quiet() {
+      const windows = async () => Object.fromEntries(await call('windows'))
+      if (me === 'settings') {
+        await until('找不到的資料夾', () => $('.groups .bad'))
+        const row = $('.groups .bad').closest('.row').textContent.trim()
+        ok('不見的資料夾看得出來', row.includes('下載') && row.includes('5 張，現在找不到'), row)
+        ok('登入時啟動還開著', $('.switch').getAttribute('aria-checked') === 'true')
+        await shot('85-找不到資料夾')
+        return void call('plugin:window|close', { label: 'settings' })
+      }
+      await until('圖牆', () => $('.sorter'))
+      await wait(1500)
+      ok('登入時打開，不跳出視窗', !(await windows()).main)
+      call('reopen')
+      await until('點 Dock 圖示就出來', async () => (await windows()).main)
+      ok('點 Dock 圖示就出來', true)
+      await wait(500)
+      await call('press', { top: 'Seren', item: '設定…' })
+      await until('設定視窗', async () => (await windows()).settings)
+      await until('設定視窗關掉', async () => !('settings' in (await windows())))
+    },
+
+    async page() {
+      const drop = () => $$('.groups section:first-of-type .soft').find((b) => b.textContent === '移除')
+      await until('圖牆', () => $('.sorter'))
+      $('[aria-label="更多"]').click()
+      await until('更多', () => $$('.more button').length === 6)
+      await shot('86-更多')
+      $$('.more button')[5].click()
+      await until('設定頁', () => $$('.switch').length === 3 && $('.prefs h1'))
+      ok('從「更多」進設定頁，鎖定畫面在這裡', !$('.more') && $('.groups').textContent.includes('鎖定畫面跟著螢幕 1 換') && !$('.groups').textContent.includes('空間'))
+      await shot('87-設定頁')
+      const n = $$('.groups section:first-of-type > .row').length
+      for (let i = 1; i < n; i++) {
+        drop().click()
+        await until('少一個資料夾', () => $$('.groups section:first-of-type > .row').length === n - i)
+      }
+      await wait(600)
+      ok('全部移除後還留在設定頁，也走得出去', $('.prefs') && !$('.start') && $$('.nav button').length === 4)
+      await shot('88-沒有資料夾')
+      key('z', { ctrlKey: true })
+      await until('最後一個回來', () => $$('.groups section:first-of-type > .row').length === 2)
+      key('Escape')
+      await until('回到圖庫', () => $$('.tile').length > 0 && !$('.prefs'))
+      key(',', { ctrlKey: true })
+      await until('Ctrl+,', () => $('.prefs'))
+      ok('Esc 回圖庫，Ctrl+, 再進來', true)
+    },
+
     async try() {
       const hung = async (n) => (await call('screens'))[n].hash
       const visible = (label) => call('plugin:window|is_visible', { label })
@@ -828,7 +964,8 @@ window.addEventListener('DOMContentLoaded', async () => {
         const screen = $('.trial b').textContent.slice(1, -2)
         const n = ['內建顯示器', '34 吋超寬螢幕', '24 吋直立螢幕'].indexOf(screen)
         await until('主視窗收起來', async () => !(await visible('main')) && (await visible('try')))
-        ok(`在${screen}試看，主視窗收起來了`, n >= 0)
+        await until('設定視窗也關掉', async () => !(await call('windows')).some((w) => w[0] === 'settings'))
+        ok(`在${screen}試看，主視窗和設定都收起來了`, n >= 0)
         const acc = () => getComputedStyle(document.documentElement).getPropertyValue('--acc')
         const [first, color] = [await hung(n), acc()]
         await shot(`30-試看-${n + 1}`)
@@ -863,6 +1000,8 @@ window.addEventListener('DOMContentLoaded', async () => {
       await wait(400)
       click(...middle(seen()[6]))
       const from = $('.sheet').getAttribute('aria-activedescendant')
+      await call('prefs')
+      await until('設定視窗', async () => (await call('windows')).some((w) => w[0] === 'settings' && w[1]))
       const was = await go(1)
       ok('按 Esc 就換回原本的', (await hung(1)) === was && !$('.toast'))
       ok('回來時選的是最後看的那張', $('.sheet').getAttribute('aria-activedescendant') !== from && !$('.ring').hidden)
@@ -1188,6 +1327,7 @@ window.addEventListener('DOMContentLoaded', async () => {
     },
   }
   if (me === 'try' && cfg.run !== 'try' && cfg.run !== 'full') return
+  if (me === 'settings' && !['prefs', 'quiet'].includes(cfg.run)) return
   try {
     await run[cfg.run]()
   } catch (e) {
@@ -1196,7 +1336,7 @@ window.addEventListener('DOMContentLoaded', async () => {
     await shot(`${cfg.run}-出錯-${me}`).catch(() => {})
   }
   ok('網頁沒有錯誤', !errors.length, errors.join('；'))
-  if (me === 'try' && !bad) return
+  if (me !== 'main' && !bad) return
   await wait(50)
   await call('quit', { code: bad ? 1 : 0 })
 })

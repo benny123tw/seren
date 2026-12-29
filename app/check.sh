@@ -9,6 +9,7 @@
 #   ./check.sh 圖片資料夾 turn     沒開著時錯過的輪播，打開就補換。要接在 albums 後面
 #   ./check.sh 圖片資料夾 desk     桌面頁的每個操作。也要先跑過 tour
 #   ./check.sh 圖片資料夾 tidy     整理頁的每個操作。自己準備圖和另一個圖庫，用假的垃圾桶，圖片資料夾裡的檔案不會動到
+#   ./check.sh 圖片資料夾 prefs    設定的每個操作，再試登入時打開、Windows 的設定頁。自己準備圖和另一個圖庫，不會真的改登入時啟動
 #   ./check.sh 圖片資料夾 full     主視窗全螢幕時試看，會切換空間
 #   ./check.sh 圖片資料夾 speed   量捲動和換大小順不順。也要先跑過 tour，而且同時不要編譯別的東西
 #   ./check.sh 圖片資料夾 look     只截圖。NAME 是檔名，WIN=1 看 Windows 的樣子，THEME=dark 或 light，FINDER=true 打開找圖，BIG=true 打開大圖，ALBUMS=true 看合輯，DESK=true 看桌面，TIDY=true 看整理（要先用同一個 OUT 跑過 tidy）
@@ -33,8 +34,9 @@ export SEREN_SCRIPT="$out/script.js"
 SEREN_FAKE=$(find "$out/桌布" -type f | sort | head -3 | paste -sd: -)
 export SEREN_FAKE
 draw() {
-  mkdir -p "$(dirname "$out/整理/$3")"
-  sips -s format jpeg --resampleWidth "$2" "$1" --out "$out/整理/$3" > /dev/null
+  local to="$out/${4:-整理}/$3"
+  mkdir -p "$(dirname "$to")"
+  sips -s format jpeg --resampleWidth "$2" "$1" --out "$to" > /dev/null
 }
 # 兩組兩個版本、一組三個版本、五張太小的、兩張會搬走的，還有一顆會拔掉的硬碟
 stock() {
@@ -51,6 +53,14 @@ stock() {
   for n in 1 2; do draw "${pic[$((n + 7))]}" 3840 "圖/不見$n.jpg"; done
   for n in 1 2 3; do draw "${pic[$((n + 9))]}" 3840 "外接/桌布/旅行$n.jpg"; done
 }
+furnish() {
+  local pic=()
+  while read -r f; do pic+=("$f"); done < <(images | awk 'NR % 37 == 5' | head -13)
+  for n in 1 2 3 4 5 6; do draw "${pic[$n]}" 3000 "桌布/$n.jpg" 設定; done
+  for n in 1 2; do draw "${pic[$((n + 6))]}" 2800 "下載/寬$n.jpg" 設定; done
+  for n in 1 2 3; do draw "${pic[$((n + 8))]}" 900 "下載/窄$n.jpg" 設定; done
+  for n in 0 12; do draw "${pic[$n]}" 2000 "新的/$n.jpg" 設定; done
+}
 once() {
   local run=$1
   {
@@ -60,7 +70,7 @@ once() {
     cat probe/check.js
   } > "$SEREN_SCRIPT"
   echo "── $run"
-  src-tauri/target/debug/seren-next
+  if [ "$run" = quiet ]; then src-tauri/target/debug/seren-next --quiet; else src-tauri/target/debug/seren-next; fi
 }
 for run in "${@:-tour}"; do
   export SEREN_LIBRARY="$out/圖庫"
@@ -71,6 +81,18 @@ for run in "${@:-tour}"; do
     mkdir "$out/整理/搬走"
     mv "$out/整理/圖/不見1.jpg" "$out/整理/圖/不見2.jpg" "$out/整理/搬走"
     mv "$out/整理/外接" "$out/整理/拔掉的硬碟"
+  fi
+  if [ "$run" = prefs ]; then
+    export SEREN_LIBRARY="$out/設定庫"
+    [ ! -d "$SEREN_LIBRARY" ] || { echo "prefs 要用新的 OUT"; exit 1; }
+    furnish
+    total=14 once prefs
+    plutil -lint -s "$out/設定庫.登入/"*.plist && echo "好　 登入時啟動寫的檔案，系統看得懂" || { echo "壞了 登入時啟動寫的檔案不對"; exit 1; }
+    mv "$out/設定/下載" "$out/設定/搬走了"
+    once quiet
+    mv "$out/設定/搬走了" "$out/設定/下載"
+    WIN=1 once page
+    continue
   fi
   [ "$run" != turn ] || sqlite3 "$SEREN_LIBRARY/library.sqlite" 'UPDATE album SET turned = turned - 7200000'
   once "$run"
