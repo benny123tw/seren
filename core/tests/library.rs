@@ -1,0 +1,445 @@
+//! 用真的檔案走一遍匯入、掃描、重複比對、搜尋。
+use image::{ImageFormat, Rgb, RgbImage, imageops};
+use jiff::{Timestamp, ToSpan};
+use seren_core::{
+    color::Tone,
+    duplicates,
+    import::{self, Control, Event, Options, Summary},
+    render,
+    rotate::{Every, Round, Schedule},
+    search::{Filter, Hue, Sort, near as near_to, search},
+    store::{Skip, Store},
+};
+use std::{fs, path::{Path, PathBuf}, sync::Mutex};
+
+struct Lab {
+    _tmp: tempfile::TempDir,
+    pics: PathBuf,
+    store: Store,
+}
+
+fn lab() -> Lab {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().canonicalize().unwrap();
+    let pics = root.join("圖 片");
+    fs::create_dir_all(&pics).unwrap();
+    let store = Store::open(&root.join("lib")).unwrap();
+    Lab { pics, store, _tmp: tmp }
+}
+
+/// 有色塊和漸層的假照片，`seed` 不同就長得不同。
+fn photo(seed: u32, w: u32, h: u32) -> RgbImage {
+    let mut r = fastrand::Rng::with_seed(seed as u64);
+    let blobs: Vec<_> = (0..8).map(|_| (r.f32(), r.f32(), 0.1 + r.f32() * 0.25, [r.u8(..), r.u8(..), r.u8(..)])).collect();
+    let base = [r.u8(..), r.u8(..), r.u8(..)];
+    RgbImage::from_fn(w, h, |x, y| {
+        let (u, v) = (x as f32 / w as f32, y as f32 / h as f32);
+        let mut c = base.map(|c| c as f32 * (0.6 + 0.4 * v));
+        for (bx, by, br, bc) in &blobs {
+            let k = (1.0 - ((u - bx).powi(2) + (v - by).powi(2)).sqrt() / br).clamp(0.0, 1.0);
+            c = std::array::from_fn(|i| c[i] * (1.0 - k) + bc[i] as f32 * k);
+        }
+        Rgb(c.map(|c| c as u8))
+    })
+}
+fn flat(c: [u8; 3]) -> RgbImage {
+    RgbImage::from_pixel(400, 250, Rgb(c))
+}
+
+impl Lab {
+    fn save(&self, name: &str, img: &RgbImage) -> PathBuf {
+        let p = self.pics.join(name);
+        fs::create_dir_all(p.parent().unwrap()).unwrap();
+        img.save(&p).unwrap();
+        p
+    }
+    fn scan(&self) -> Summary {
+        self.add(&[])
+    }
+    fn add(&self, files: &[PathBuf]) -> Summary {
+        import::run(&self.store, files, &Options { threads: 4 }, &Control::default(), &|_| {}).unwrap()
+    }
+    fn id(&self, p: &Path) -> i64 {
+        self.store.images().unwrap().into_iter().find(|i| i.path == p).unwrap_or_else(|| panic!("{p:?} 不在圖庫")).id
+    }
+}
+
+#[test]
+fn a_folder_is_read_once_and_only_changes_are_read_again() {
+    let l = lab();
+    let a = l.save("a.png", &photo(1, 800, 500));
+    l.save("深/一點/b.jpg", &photo(2, 500, 800));
+    l.save(".藏起來/c.png", &photo(3, 400, 300));
+    l.save("相簿.photoslibrary/d.png", &photo(4, 400, 300));
+    fs::write(l.pics.join("筆記.txt"), "不是圖").unwrap();
+    fs::write(l.pics.join("壞的.jpg"), b"\xff\xd8\xff\xe0 broken").unwrap();
+    l.store.add_folder(&l.pics, 0).unwrap();
+
+    let s = l.scan();
+    assert_eq!((s.added, s.failed, s.stopped), (2, 1, false), "{s:?}");
+    let i = l.store.image(l.id(&a)).unwrap();
+    assert_eq!((i.width, i.height, i.name()), (800, 500, "a.png".into()));
+    for (tier, h) in [(128, 128), (320, 320), (640, 500)] {
+        assert_eq!(image::image_dimensions(l.store.thumb(&i.hash, tier)).unwrap().1, h, "縮圖不放大");
+    }
+
+    // 沒變就不重讀，壞的那張也不會每次重試
+    assert_eq!(l.scan(), Summary::default());
+
+    // 內容改了：編號不變
+    l.save("a.png", &photo(9, 640, 480));
+    let s = l.scan();
+    assert_eq!((s.added, s.updated), (0, 1), "{s:?}");
+    assert_eq!(l.store.image(i.id).unwrap().width, 640);
+}
+
+#[test]
+fn moved_files_keep_their_history() {
+    let l = lab();
+    let a = l.save("a.png", &photo(1, 400, 300));
+    l.store.add_folder(&l.pics, 0).unwrap();
+    l.scan();
+    let id = l.id(&a);
+    let album = l.store.create_album("合輯", &[id]).unwrap();
+    l.store.mark_used(id, Timestamp::now()).unwrap();
+
+    let b = l.pics.join("新名字.png");
+    fs::rename(&a, &b).unwrap();
+    let s = l.scan();
+    assert_eq!((s.moved, s.added), (1, 0), "{s:?}");
+    let i = l.store.image(id).unwrap();
+    assert_eq!((i.path, i.used, i.missing), (b.clone(), 1, false));
+    assert_eq!(l.store.album_images(album).unwrap(), [id]);
+
+    // 複製一份不是搬家
+    fs::copy(&b, l.pics.join("複本.png")).unwrap();
+    assert_eq!(l.scan().added, 1);
+}
+
+#[test]
+fn a_deleted_album_comes_back_whole() {
+    let l = lab();
+    let files = [1u8, 2, 3].map(|n| l.save(&format!("{n}.png"), &photo(n.into(), 400, 300)));
+    l.store.add_folder(&l.pics, 0).unwrap();
+    l.scan();
+    let [x, y, z] = files.each_ref().map(|f| l.id(f));
+    let a = l.store.create_album("冬天", &[z, x, y]).unwrap();
+    l.store.set_schedule(a, Schedule { every: Every::Wake, shuffle: false, ..Default::default() }).unwrap();
+    l.store.turned(a, &Round { seen: vec![z] }, Timestamp::now()).unwrap();
+    let was = l.store.album(a).unwrap();
+
+    let gone = l.store.delete_album(a).unwrap();
+    assert!(l.store.albums().unwrap().is_empty());
+    assert_eq!(l.store.delete_album(a).unwrap_err().code(), "not-found");
+    // 這段期間有一張離開了圖庫，其他的照樣回來
+    l.store.remove_images(&[x]).unwrap();
+    l.store.put_album(&gone).unwrap();
+    assert_eq!((l.store.album(a).unwrap(), l.store.album_images(a).unwrap()), (was, vec![z, y]));
+    assert_eq!(l.store.round(a).unwrap().seen, [z]);
+
+    l.store.set_album_images(a, &[y, z, y, -1]).unwrap();
+    assert_eq!(l.store.album_images(a).unwrap(), [y, z]);
+    assert_eq!(l.store.add_to_album(a, &[y]).unwrap(), 0);
+}
+
+#[test]
+fn renaming_one_picture_over_another_does_not_stop_the_import() {
+    let l = lab();
+    let (a, b) = (l.save("a.png", &photo(1, 400, 300)), l.save("b.png", &photo(2, 500, 300)));
+    l.store.add_folder(&l.pics, 0).unwrap();
+    l.scan();
+    let (ia, ib) = (l.id(&a), l.id(&b));
+    fs::rename(&a, &b).unwrap();
+    let s = l.scan();
+    assert_eq!((s.updated, s.failed, s.missing), (1, 0, 1), "{s:?}");
+    assert_eq!(l.store.image(ib).unwrap().width, 400);
+    assert!(l.store.image(ia).unwrap().missing);
+}
+
+#[test]
+fn an_unplugged_drive_is_not_a_missing_file() {
+    let l = lab();
+    let (a, b) = (l.save("桌布/a.png", &photo(1, 400, 300)), l.save("桌布/b.png", &photo(2, 400, 300)));
+    let f = l.store.add_folder(&l.pics.join("桌布"), 0).unwrap();
+    l.scan();
+    let (ia, ib) = (l.id(&a), l.id(&b));
+
+    // 整顆硬碟都不在了，連上一層都看不到
+    let away = l.pics.with_extension("拔掉");
+    fs::rename(&l.pics, &away).unwrap();
+    let s = l.scan();
+    assert_eq!((s.missing, s.offline.len()), (0, 1), "{s:?}");
+    assert!(!l.store.folders().unwrap()[0].online);
+
+    // 接回來，其中一張真的不見了
+    fs::rename(&away, &l.pics).unwrap();
+    fs::remove_file(&a).unwrap();
+    let s = l.scan();
+    assert_eq!((s.missing, s.added), (1, 0), "{s:?}");
+    assert!(l.store.folders().unwrap()[0].online);
+    assert!(l.store.image(ia).unwrap().missing && !l.store.image(ib).unwrap().missing);
+
+    // 檔案回來就恢復
+    l.save("桌布/a.png", &photo(1, 400, 300));
+    l.scan();
+    assert!(!l.store.image(ia).unwrap().missing);
+
+    assert_eq!(l.store.remove_folder(f).unwrap(), 2);
+    assert!(a.exists() && b.exists(), "移除資料夾不能動到檔案");
+}
+
+#[test]
+fn a_renamed_folder_keeps_its_history_once_added_again() {
+    let l = lab();
+    let a = l.save("桌布/a.png", &photo(1, 400, 300));
+    l.store.add_folder(&l.pics.join("桌布"), 0).unwrap();
+    l.scan();
+    let id = l.id(&a);
+    l.store.mark_used(id, Timestamp::now()).unwrap();
+
+    fs::rename(l.pics.join("桌布"), l.pics.join("新桌布")).unwrap();
+    let s = l.scan();
+    assert_eq!((s.missing, s.offline.len()), (1, 1), "上一層還在，就是資料夾自己不見了：{s:?}");
+    l.store.add_folder(&l.pics.join("新桌布"), 0).unwrap();
+    let s = l.scan();
+    assert_eq!((s.moved, s.added), (1, 0), "{s:?}");
+    let i = l.store.image(id).unwrap();
+    assert_eq!((i.path, i.used, i.missing), (l.pics.join("新桌布/a.png"), 1, false));
+}
+
+#[cfg(unix)]
+#[test]
+fn a_folder_without_permission_keeps_its_pictures() {
+    use std::os::unix::fs::PermissionsExt;
+    let l = lab();
+    let a = l.save("鎖/a.png", &photo(1, 400, 300));
+    l.store.add_folder(&l.pics, 0).unwrap();
+    l.scan();
+    let dir = l.pics.join("鎖");
+    fs::set_permissions(&dir, fs::Permissions::from_mode(0o000)).unwrap();
+    let s = l.scan();
+    fs::set_permissions(&dir, fs::Permissions::from_mode(0o755)).unwrap();
+    assert_eq!((s.missing, s.unreadable), (0, vec![dir]));
+    assert!(!l.store.image(l.id(&a)).unwrap().missing);
+}
+
+#[test]
+fn removed_pictures_stay_out_until_asked_for() {
+    let l = lab();
+    let a = l.save("a.png", &photo(1, 400, 300));
+    l.store.add_folder(&l.pics, 0).unwrap();
+    l.scan();
+    let was = l.store.images().unwrap();
+    let taken = l.store.remove_images(&[l.id(&a)]).unwrap();
+    assert!(a.exists());
+    assert_eq!(l.scan(), Summary::default());
+
+    // 復原，然後又移除
+    l.store.put_back(&taken).unwrap();
+    assert_eq!((l.store.images().unwrap(), l.scan()), (was.clone(), Summary::default()));
+    l.store.remove_images(&[was[0].id]).unwrap();
+
+    assert_eq!(l.add(std::slice::from_ref(&a)).added, 1, "親手加就要收");
+    let new = l.id(&a);
+    assert_ne!(new, was[0].id, "用過的編號不能給別張圖");
+    // 又被加進來之後才復原：變回原來那筆，新加進的合輯也留著
+    let album = l.store.create_album("合輯", &[new]).unwrap();
+    l.store.put_back(&taken).unwrap();
+    assert_eq!((l.store.images().unwrap(), l.store.album_images(album).unwrap()), (was.clone(), vec![was[0].id]));
+}
+
+/// 真的丟進垃圾桶再拿回來：`cargo test --test library -- --ignored`
+#[cfg(any(target_os = "macos", windows))]
+#[test]
+#[ignore = "會用到真的垃圾桶"]
+fn the_real_trash_gives_files_back() {
+    use seren_core::trash::{Bin, System};
+    let l = lab();
+    let a = l.save("seren 測試，可以刪掉.png", &photo(1, 400, 300));
+    let was = fs::read(&a).unwrap();
+    let inside = System.put(&a).unwrap();
+    println!("{}", inside.display());
+    assert!(!a.exists() && inside.exists());
+    System.back(&inside, &a).unwrap();
+    assert!(!inside.exists() && fs::read(&a).unwrap() == was);
+    assert_eq!(System.put(&l.pics.join("沒有這張.png")).unwrap_err().code(), "missing");
+}
+
+#[test]
+fn narrow_pictures_are_left_out_until_the_limit_changes() {
+    let l = lab();
+    l.save("窄.png", &photo(1, 400, 300));
+    l.save("寬.png", &photo(2, 900, 300));
+    let f = l.store.add_folder(&l.pics, 600).unwrap();
+    let seen = Mutex::new(vec![]);
+    import::run(&l.store, &[], &Options::default(), &Control::default(), &|e| seen.lock().unwrap().push(e)).unwrap();
+    assert!(seen.into_inner().unwrap().iter().any(|e| matches!(e, Event::Skipped { why: Skip::Narrow, .. })));
+    assert_eq!(l.store.images().unwrap().len(), 1);
+    assert_eq!(l.scan(), Summary::default());
+    l.store.set_min_width(f, 0).unwrap();
+    assert_eq!(l.scan().added, 1);
+}
+
+#[test]
+fn import_can_pause_and_stop_and_pick_up_later() {
+    let l = lab();
+    for n in 0..30 {
+        l.save(&format!("{n}.png"), &photo(n, 300, 200));
+    }
+    l.store.add_folder(&l.pics, 0).unwrap();
+    let ctl = Control::default();
+    let done = Mutex::new(0);
+    let s = std::thread::scope(|s| {
+        let run = s.spawn(|| {
+            import::run(&l.store, &[], &Options { threads: 2 }, &ctl, &|e| {
+                if let Event::Added(_) = e {
+                    let mut d = done.lock().unwrap();
+                    *d += 1;
+                    if *d == 5 {
+                        ctl.pause();
+                    }
+                }
+            })
+        });
+        while *done.lock().unwrap() < 5 {
+            std::thread::yield_now();
+        }
+        std::thread::sleep(std::time::Duration::from_millis(150));
+        let held = *done.lock().unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(150));
+        assert_eq!(*done.lock().unwrap(), held, "暫停後不該再前進");
+        assert!(held <= 6, "手上那張做完就停");
+        ctl.stop();
+        run.join().unwrap().unwrap()
+    });
+    assert!(s.stopped);
+    assert_eq!(l.store.images().unwrap().len(), s.added, "讀好的都留著");
+    assert_eq!(l.scan().added, 30 - s.added, "下次接著讀");
+}
+
+#[test]
+fn duplicates_are_versions_of_one_picture_and_nothing_else() {
+    let l = lab();
+    let big = photo(1, 1600, 1000);
+    let best = l.save("原圖.png", &big);
+    l.save("縮小.png", &imageops::resize(&big, 640, 400, imageops::FilterType::Lanczos3));
+    big.save_with_format(l.pics.join("壓過.jpg"), ImageFormat::Jpeg).unwrap();
+    // 只有一角不同的，是另一張圖
+    let mut edited = big.clone();
+    for (x, y, p) in edited.enumerate_pixels_mut() {
+        if x < 250 && y < 200 {
+            *p = Rgb([255 - p[0], 255 - p[1], 255 - p[2]]);
+        }
+    }
+    l.save("改過.png", &edited);
+    l.save("左右相反.png", &imageops::flip_horizontal(&big));
+    // 素色和漸層最容易被誤認
+    l.save("深藍.png", &flat([20, 30, 60]));
+    l.save("深綠.png", &flat([20, 50, 40]));
+    for n in 10..40 {
+        l.save(&format!("其他{n}.png"), &photo(n, 640, 400));
+    }
+    l.store.add_folder(&l.pics, 0).unwrap();
+    l.scan();
+    let all = l.store.images().unwrap();
+    let names = |g: &duplicates::Group| g.images.iter().map(|id| all.iter().find(|i| i.id == *id).unwrap().name()).collect::<Vec<_>>();
+    let g = duplicates::find(&all, &l.store.kept().unwrap());
+    assert_eq!(g.len(), 1, "{:?}", g.iter().map(names).collect::<Vec<_>>());
+    assert_eq!(names(&g[0]), ["原圖.png", "壓過.jpg", "縮小.png"]);
+    assert_eq!(g[0].images[0], l.id(&best));
+    l.store.keep_both(&g[0].images).unwrap();
+    assert!(duplicates::find(&all, &l.store.kept().unwrap()).is_empty());
+}
+
+#[test]
+fn filters_and_sorts() {
+    let l = lab();
+    for (n, c) in [("黑", [12, 12, 12]), ("白", [240, 240, 240]), ("Red", [200, 30, 30]), ("藍", [30, 60, 200]), ("綠", [40, 150, 50])] {
+        l.save(&format!("{n}.png"), &flat(c));
+    }
+    l.store.add_folder(&l.pics, 0).unwrap();
+    l.scan();
+    let (all, now) = (l.store.images().unwrap(), Timestamp::now());
+    let get = |f: Filter, s: Sort, now| search(&all, &f, s, now).iter().map(|i| i.name().replace(".png", "")).collect::<Vec<_>>();
+    let any = Filter::default;
+    let by_light = get(any(), Sort::Light, now);
+    assert_eq!((by_light[0].as_str(), by_light[4].as_str()), ("黑", "白"));
+    assert_eq!(get(any(), Sort::Hue, now), ["Red", "綠", "藍", "黑", "白"]);
+    assert_eq!(get(Filter { hue: Some(Hue::Gray), ..any() }, Sort::Light, now), ["黑", "白"]);
+    assert_eq!(get(Filter { tone: Some(Tone::Dark), ..any() }, Sort::Light, now), ["黑"]);
+    assert_eq!(get(Filter { text: " red ".into(), ..any() }, Sort::Light, now), ["Red"]);
+    assert_eq!(get(Filter { suits: Some((400, 250)), ..any() }, Sort::Light, now).len(), 5);
+    assert_eq!(get(Filter { suits: Some((1920, 1080)), ..any() }, Sort::Light, now).len(), 0);
+    assert_eq!(get(Filter { fresh: true, ..any() }, Sort::Light, now).len(), 5);
+    assert_eq!(get(Filter { fresh: true, ..any() }, Sort::Light, now + (61 * 24).hours()).len(), 0);
+
+    let blue = all.iter().find(|i| i.name() == "藍.png").unwrap().id;
+    l.store.mark_used(blue, now).unwrap();
+    let all = l.store.images().unwrap();
+    assert_eq!(search(&all, &any(), Sort::Used, now)[0].id, blue);
+    assert_eq!(search(&all, &Filter { unused: true, ..any() }, Sort::Light, now).len(), 4);
+}
+
+#[test]
+fn everything_survives_reopening() {
+    let l = lab();
+    let a = l.save("a.png", &photo(1, 400, 300));
+    l.store.add_folder(&l.pics, 0).unwrap();
+    l.scan();
+    let (dir, before) = (l.store.dir().to_path_buf(), l.store.image(l.id(&a)).unwrap());
+    let l2 = Lab { store: Store::open(&dir).unwrap(), ..l };
+    assert_eq!(l2.store.image(before.id).unwrap(), before);
+}
+
+#[test]
+fn looking_at_a_picture_does_not_add_it() {
+    let l = lab();
+    let p = l.save("桌布.png", &photo(5, 600, 400));
+    let (hash, a) = import::look(&l.store, &p).unwrap();
+    assert!(l.store.thumb(&hash, 320).exists() && !a.palette.is_empty());
+    assert!(l.store.images().unwrap().is_empty());
+    // 之後真的加進來，用的是同一份縮圖
+    l.add(&[p.clone()]);
+    assert_eq!(l.store.images().unwrap()[0].hash, hash);
+    assert!(import::look(&l.store, &l.pics.join("沒有.png")).is_err());
+}
+
+#[test]
+fn counting_pictures_skips_what_import_would_skip_and_gives_up_on_huge_folders() {
+    let l = lab();
+    for p in ["a.jpg", "夏天/b.PNG", "夏天/c.heic", ".藏起來/d.jpg", "筆記.txt"] {
+        let p = l.pics.join(p);
+        fs::create_dir_all(p.parent().unwrap()).unwrap();
+        fs::write(p, "").unwrap();
+    }
+    assert_eq!(import::count(&l.pics, 1000), 3);
+    assert!(import::count(&l.pics, 2) <= 2);
+    assert_eq!(import::count(&l.pics.join("沒有"), 1000), 0);
+}
+
+#[test]
+fn near_colours_come_first_and_other_versions_of_the_same_picture_do_not_count() {
+    let l = lab();
+    let of = |n: &str, c| l.save(n, &flat(c));
+    let red = of("紅.png", [200, 40, 40]);
+    let near = [of("紅二.png", [190, 50, 40]), of("橘.png", [200, 90, 30]), of("藍.png", [40, 60, 200])];
+    let blue = of("藍二.png", [50, 70, 190]);
+    fs::copy(&red, l.pics.join("紅 (1).png")).unwrap();
+    l.store.add_folder(&l.pics, 0).unwrap();
+    l.scan();
+    let (all, id) = (l.store.images().unwrap(), l.id(&red));
+    assert_eq!(near_to(&all, id, 2), [l.id(&near[0]), l.id(&near[1])]);
+    assert_eq!(near_to(&all, l.id(&blue), 1), [l.id(&near[2])]);
+    assert!(near_to(&all, -1, 4).is_empty());
+}
+
+#[test]
+fn large_pictures_are_shrunk_but_never_blown_up() {
+    let l = lab();
+    let p = l.save("大.png", &photo(3, 1200, 800));
+    let size = |h| image::load_from_memory(&render::large(&p, h).unwrap()).map(|i| (i.width(), i.height())).unwrap();
+    let (w, h) = size(400);
+    assert!((400..800).contains(&h) && (w as f64 / h as f64 - 1.5).abs() < 0.01, "{w}×{h}");
+    assert_eq!(size(2000), (1200, 800));
+    assert!(render::large(&l.pics.join("沒有.png"), 400).is_err());
+}

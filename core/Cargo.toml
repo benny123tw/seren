@@ -1,0 +1,68 @@
+# Seren 新版的核心：不含介面，也不知道 Tauri 的存在。
+# 空的 [workspace] 讓它獨立於 repo 根目錄的舊 workspace。
+[workspace]
+
+[package]
+name = "seren-core"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.96"
+publish = false
+
+[dependencies]
+blake3 = "1.8"
+fastrand = "2.5"
+image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "webp", "bmp", "tiff"] }
+jiff = { version = "1.1", features = ["serde"] }
+notify = "9.0"
+rusqlite = { version = "0.44", features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+walkdir = "3.1"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+block2 = "0.6"
+dispatch2 = { version = "0.3", features = ["objc2"] }
+libc = "0.2"
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSScreen", "NSGraphics", "NSWorkspace", "NSImageCell", "objc2-core-foundation", "NSCell"] }
+objc2-core-foundation = "0.3"
+objc2-core-graphics = "0.3"
+objc2-foundation = { version = "0.3", features = ["block2", "NSFileManager", "NSError", "NSNotification", "NSOperation"] }
+objc2-image-io = "0.3"
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.101", features = [
+    "Devices_Display",
+    "Foundation",
+    "Graphics",
+    "Storage",
+    "Storage_Streams",
+    "System_UserProfile",
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_Graphics_Imaging",
+    "Win32_System_Com",
+    "Win32_System_Com_StructuredStorage",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Power",
+    "Win32_System_Threading",
+    "Win32_System_Variant",
+    "Win32_UI_Shell",
+    "Win32_UI_Shell_Common",
+    "Win32_UI_WindowsAndMessaging",
+] }
+windows-core = "0.101"
+
+[dev-dependencies]
+tempfile = "3.27"
+
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+objc2-app-kit = { version = "0.3", default-features = false, features = ["NSApplication", "NSResponder"] }
+
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 3
