@@ -311,13 +311,26 @@ impl<'a> Engine<'a> {
 
     pub fn hang_span(&self, desk: &dyn Desktop, image: i64, now: Timestamp) -> Result<Vec<Before>> {
         let (all, i) = (desk.displays()?, self.store.image(image)?);
-        let plan = display::span((i.width, i.height), &all, self.settings.gap, i.focus);
+        self.put_all(desk, &all, self.cuts(&i, &all)?, Target::Span(image), &i, now)
+    }
+
+    pub fn hang_all(&self, desk: &dyn Desktop, image: i64, now: Timestamp) -> Result<Vec<Before>> {
+        let (all, i) = (desk.displays()?, self.store.image(image)?);
+        let files = all.iter().map(|d| self.file(desk, &i, d)).collect::<Result<_>>()?;
+        self.put_all(desk, &all, files, Target::Image(image), &i, now)
+    }
+
+    fn cuts(&self, i: &Image, all: &[Display]) -> Result<Vec<PathBuf>> {
+        let plan = display::span((i.width, i.height), all, self.settings.gap, i.focus);
         let crops: Vec<_> = plan.pieces.iter().map(|p| (p.crop, p.px)).collect();
-        let files = render::pieces(&i.path, &i.hash, &crops, &self.store.dir().join("walls"))?;
+        render::pieces(&i.path, &i.hash, &crops, &self.store.dir().join("walls"))
+    }
+
+    fn put_all(&self, desk: &dyn Desktop, all: &[Display], files: Vec<PathBuf>, target: Target, i: &Image, now: Timestamp) -> Result<Vec<Before>> {
         let mut done: Vec<Before> = vec![];
         for (d, file) in all.iter().zip(files) {
             let before = self.before(desk, &d.id)?;
-            if let Err(e) = self.put(desk, d, Target::Span(image), &i, file, now) {
+            if let Err(e) = self.put(desk, d, target, i, file, now) {
                 for b in &done {
                     let _ = self.undo(desk, b);
                 }
@@ -325,8 +338,27 @@ impl<'a> Engine<'a> {
             }
             done.push(before);
         }
-        self.store.mark_used(image, now)?;
+        self.store.mark_used(i.id, now)?;
         Ok(done)
+    }
+
+    /// 裁切位置或螢幕間隔改了，正掛著這張的螢幕照新的重裁。
+    pub fn refit(&self, desk: &dyn Desktop, image: i64, now: Timestamp) -> Result<()> {
+        let (all, i) = (desk.displays()?, self.store.image(image)?);
+        for w in self.store.walls()?.into_iter().filter(|w| w.image == image && !self.tried(&w.display)) {
+            let Some(at) = all.iter().position(|d| d.id == w.display) else { continue };
+            if self.current(desk, &w.display).is_none_or(|f| !same(&f, &w.file)) {
+                continue;
+            }
+            let file = match w.target {
+                Target::Span(_) => self.cuts(&i, &all)?.swap_remove(at),
+                _ => self.file(desk, &i, &all[at])?,
+            };
+            if file != w.file {
+                self.put(desk, &all[at], w.target, &i, file, now)?;
+            }
+        }
+        Ok(())
     }
 
     pub fn undo(&self, desk: &dyn Desktop, b: &Before) -> Result<()> {
@@ -462,10 +494,7 @@ impl<'a> Engine<'a> {
         spans.dedup();
         let mut fresh: Vec<((i64, String), PathBuf)> = vec![];
         for id in spans {
-            let Ok(i) = self.store.image(id) else { continue };
-            let plan = display::span((i.width, i.height), &all, self.settings.gap, i.focus);
-            let crops: Vec<_> = plan.pieces.iter().map(|p| (p.crop, p.px)).collect();
-            if let Ok(files) = render::pieces(&i.path, &i.hash, &crops, &self.store.dir().join("walls")) {
+            if let Ok(files) = self.store.image(id).and_then(|i| self.cuts(&i, &all)) {
                 fresh.extend(all.iter().map(|d| (id, d.id.clone())).zip(files));
             }
         }

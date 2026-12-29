@@ -1002,3 +1002,56 @@ fn a_failed_untrash_leaves_the_newcomer_alone() {
     assert_eq!(e.untrash(&bin, &gone)[0].1.code(), "taken");
     assert_eq!((b.store.images().unwrap(), b.store.album_images(album).unwrap()), was);
 }
+
+#[test]
+fn one_picture_goes_on_every_display_or_none() {
+    let b = bench(&[50, 100]);
+    let (e, now) = (Engine::new(&b.store), at("2026-12-29T12:00").timestamp());
+    e.hang(&b.desk, "A", b.ids[0], now).unwrap();
+    let was = b.desk.current("A");
+    b.desk.broken.replace(Some("B".into()));
+    assert!(e.hang_all(&b.desk, b.ids[1], now).is_err());
+    assert_eq!((b.desk.current("A"), b.store.image(b.ids[1]).unwrap().used), (was.clone(), 0));
+    b.desk.broken.replace(None);
+    let back = e.hang_all(&b.desk, b.ids[1], now).unwrap();
+    assert_eq!((b.showing("A"), b.showing("B")), (b.ids[1], b.ids[1]));
+    assert_eq!(b.store.image(b.ids[1]).unwrap().used, 1);
+    e.undo(&b.desk, &back[0]).unwrap();
+    assert_eq!(b.desk.current("A"), was);
+}
+
+#[test]
+fn moving_the_crop_updates_what_is_on_the_desktop() {
+    let b = bench(&[50, 60]);
+    let mut e = Engine::new(&b.store);
+    let now = at("2026-12-29T12:00");
+    let a = b.store.create_album("一張", &b.ids[..1]).unwrap();
+    e.hang_album(&b.desk, "B", a, &now).unwrap();
+    e.hang(&b.desk, "A", b.ids[0], now.timestamp()).unwrap();
+    let theirs = b.desk.picture("使用者換的");
+    std::thread::sleep(Duration::from_millis(2100)); // 引擎這段時間內只信自己記的
+    b.desk.set("A", &theirs).unwrap();
+    let was = b.desk.current("B").unwrap();
+
+    b.store.set_focus(b.ids[0], Focus { x: 0.0, y: 0.0 }).unwrap();
+    e.refit(&b.desk, b.ids[0], now.timestamp()).unwrap();
+    assert_ne!(b.desk.current("B").unwrap(), was);
+    assert_eq!(b.store.wall("B").unwrap().unwrap().target, Target::Album(a), "照樣輪播");
+    assert_eq!(b.desk.current("A"), Some(theirs));
+    let sets = *b.desk.sets.borrow();
+    e.refit(&b.desk, b.ids[0], now.timestamp()).unwrap();
+    assert_eq!(*b.desk.sets.borrow(), sets, "沒變就不動桌面");
+}
+
+#[test]
+fn a_new_gap_recuts_the_span() {
+    let b = bench(&[50]);
+    let mut e = Engine::new(&b.store);
+    let now = at("2026-12-29T12:00").timestamp();
+    e.hang_span(&b.desk, b.ids[0], now).unwrap();
+    let on = || [b.desk.current("A").unwrap(), b.desk.current("B").unwrap()];
+    let was = on();
+    e.configure(Settings { gap: 60.0, ..e.settings }).unwrap();
+    e.refit(&b.desk, b.ids[0], now).unwrap();
+    assert!(on() != was && matches!(b.store.wall("B").unwrap().unwrap().target, Target::Span(_)));
+}
