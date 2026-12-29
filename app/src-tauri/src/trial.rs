@@ -10,7 +10,7 @@ use std::{
 };
 use tauri::{AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent};
 
-const PANEL: &str = "try";
+pub const PANEL: &str = "try";
 const SIZE: (f64, f64) = (820.0, 146.0);
 const GAP: f64 = 20.0;
 
@@ -118,8 +118,7 @@ fn leave_full(w: &WebviewWindow) -> tauri::Result<bool> {
     Ok(true)
 }
 
-/// 全螢幕時直接收，會留下一個空的空間。
-#[cfg(target_os = "macos")]
+/// mac 全螢幕時直接收，會留下一個空的空間。
 pub fn tuck(w: &WebviewWindow) {
     let _ = leave_full(w);
     let _ = w.hide();

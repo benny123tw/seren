@@ -104,6 +104,7 @@ pub struct Detail {
     pub added: i64,
     pub used: u32,
     pub focus: Focus,
+    pub banned: bool,
     pub palette: Vec<Paint>,
     pub near: Vec<i64>,
 }
@@ -159,6 +160,7 @@ pub enum Step {
     Taken(Option<Folder>, Vec<Taken>),
     Place(Option<Folder>, Vec<Image>),
     Width(i64, u32),
+    Ban(i64, bool),
 }
 
 pub type Desk = Box<dyn Desktop + Send + Sync>;
@@ -355,6 +357,7 @@ impl Shelf {
                 Step::Gone(g) => self.store.put_album(g),
                 Step::Focus(i, at) => self.focus(*i, *at),
                 Step::Both(pairs) => self.store.ask_again(pairs),
+                Step::Ban(i, was) => self.store.set_hidden(*i, *was).and_then(|_| self.take_in(&[*i])).map(drop),
                 Step::Width(f, was) => self.store.set_min_width(*f, *was).and_then(|_| self.reload()),
                 Step::Trash(all) => self.fetch(all, &mut lost),
                 Step::Taken(f, taken) => f.as_ref().map_or(Ok(()), |f| self.store.put_folder(f)).and_then(|_| self.store.put_back(taken)).and_then(|_| self.reload()),
@@ -398,6 +401,7 @@ impl Shelf {
             added: i.added.as_millisecond(),
             used: i.used,
             focus: i.focus,
+            banned: i.hidden,
             palette: i.palette.iter().map(|s| Paint { color: s.color.hex(), hue: s.color.hue_bucket() }).collect(),
             near,
         })

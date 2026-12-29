@@ -142,6 +142,82 @@ pub fn press(top: String, item: String) -> bool {
     }
 }
 
+unsafe fn seek(view: *mut AnyObject, class: &str) -> Option<*mut AnyObject> {
+    if view.is_null() {
+        return None;
+    }
+    if unsafe { (*view).class().name().to_bytes() == class.as_bytes() } {
+        return Some(view);
+    }
+    unsafe {
+        let subs: *mut AnyObject = msg_send![view, subviews];
+        let n: usize = msg_send![subs, count];
+        (0..n).find_map(|i| seek(msg_send![subs, objectAtIndex: i], class))
+    }
+}
+
+/// 按一下選單列的圖示，從收到滑鼠事件那一步開始都是真的。回傳圖示的位置。
+#[tauri::command]
+pub fn poke() -> Option<[f64; 4]> {
+    unsafe {
+        let app: *mut AnyObject = msg_send![class!(NSApplication), sharedApplication];
+        let all: *mut AnyObject = msg_send![app, windows];
+        let n: usize = msg_send![all, count];
+        (0..n).find_map(|i| {
+            let win: *mut AnyObject = msg_send![all, objectAtIndex: i];
+            let view = seek(msg_send![win, contentView], "TaoTrayTarget")?;
+            let (id, f): (isize, NSRect) = (msg_send![win, windowNumber], msg_send![win, frame]);
+            let event = |kind: usize| -> *mut AnyObject {
+                let nil: *mut AnyObject = std::ptr::null_mut();
+                msg_send![class!(NSEvent), mouseEventWithType: kind, location: NSPoint::new(9.0, 9.0), modifierFlags: 0usize, timestamp: 0f64,
+                    windowNumber: id, context: nil, eventNumber: 0isize, clickCount: 1isize, pressure: 1f32]
+            };
+            let _: () = msg_send![view, mouseDown: event(1)];
+            let _: () = msg_send![view, mouseUp: event(2)];
+            let high = CGDisplayBounds(CGMainDisplayID()).size.height;
+            Some([f.origin.x, high - f.origin.y - f.size.height, f.size.width, f.size.height])
+        })
+    }
+}
+
+#[derive(serde::Serialize)]
+pub struct Stance {
+    /// 系統認為我們在不在最前面。`NSApp.isActive` 只要有視窗收得到鍵盤就是真的，不能用。
+    active: bool,
+    /// 點小視窗會不會啟動整個 app，看系統記的，不看樣式。
+    still: bool,
+    dock: bool,
+    /// 螢幕最上面的選單是不是我們的。
+    bar: bool,
+    front: i32,
+}
+
+#[tauri::command]
+pub fn stance() -> Stance {
+    unsafe {
+        let app: *mut AnyObject = msg_send![class!(NSApplication), sharedApplication];
+        let space: *mut AnyObject = msg_send![class!(NSWorkspace), sharedWorkspace];
+        let pid = |a: *mut AnyObject| -> i32 { if a.is_null() { 0 } else { msg_send![a, processIdentifier] } };
+        let policy: isize = msg_send![app, activationPolicy];
+        let me: *mut AnyObject = msg_send![class!(NSRunningApplication), currentApplication];
+        let all: *mut AnyObject = msg_send![app, windows];
+        let n: usize = msg_send![all, count];
+        let still = (0..n).any(|i| {
+            let win: *mut AnyObject = msg_send![all, objectAtIndex: i];
+            let id: isize = msg_send![win, windowNumber];
+            let mut tags = 0u64;
+            (*win).class().name() == c"SerenPanel" && CGSGetWindowTags(CGSMainConnectionID(), id as i32, &mut tags, 64) == 0 && tags & 1 << 16 != 0
+        });
+        Stance {
+            active: msg_send![me, isActive],
+            still,
+            dock: policy == 0,
+            bar: pid(msg_send![space, menuBarOwningApplication]) == std::process::id() as i32,
+            front: pid(msg_send![space, frontmostApplication]),
+        }
+    }
+}
+
 #[tauri::command(async)]
 pub fn windows(app: AppHandle) -> Vec<(String, bool)> {
     app.webview_windows().into_iter().map(|(name, w)| (name, w.is_visible().unwrap_or(false))).collect()
@@ -154,6 +230,8 @@ unsafe extern "C" {
     fn CGEventSetLocation(e: *mut c_void, p: NSPoint);
     fn CGEventSetIntegerValueField(e: *mut c_void, f: u32, v: i64);
     fn CGMainDisplayID() -> u32;
+    fn CGSMainConnectionID() -> i32;
+    fn CGSGetWindowTags(link: i32, win: i32, tags: *mut u64, bits: i32) -> i32;
     fn CGDisplayBounds(d: u32) -> NSRect;
     fn CGWindowListCreateImage(r: NSRect, opt: u32, id: u32, img: u32) -> *mut c_void;
 }
