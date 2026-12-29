@@ -171,6 +171,11 @@ impl<'a> Engine<'a> {
     }
 
     pub fn hang(&self, desk: &dyn Desktop, display: &str, image: i64, now: Timestamp) -> Result<Before> {
+        self.free(display)?;
+        self.hang_on(desk, display, image, now)
+    }
+
+    fn hang_on(&self, desk: &dyn Desktop, display: &str, image: i64, now: Timestamp) -> Result<Before> {
         let (d, i, before) = (Self::display(desk, display)?, self.store.image(image)?, self.before(desk, display)?);
         self.put(desk, &d, Target::Image(image), &i, self.file(desk, &i, &d)?, now)?;
         self.store.mark_used(image, now)?;
@@ -221,7 +226,7 @@ impl<'a> Engine<'a> {
 
     pub fn try_keep(&mut self, desk: &dyn Desktop, image: i64, now: Timestamp) -> Result<Before> {
         let b = self.trying.as_ref().map(|t| t.before.clone()).ok_or_else(|| Error::NotFound("試看中的螢幕".into()))?;
-        self.hang(desk, &b.display, image, now)?;
+        self.hang_on(desk, &b.display, image, now)?;
         if let Some(f) = &b.file {
             self.store.saw(&b.display, f)?;
         }
@@ -332,6 +337,7 @@ impl<'a> Engine<'a> {
     }
 
     fn put_all(&self, desk: &dyn Desktop, all: &[Display], files: Vec<PathBuf>, target: Target, i: &Image, now: Timestamp) -> Result<Vec<Before>> {
+        all.iter().try_for_each(|d| self.free(&d.id))?;
         let mut done: Vec<Before> = vec![];
         for (d, file) in all.iter().zip(files) {
             let before = self.before(desk, &d.id)?;
@@ -537,7 +543,7 @@ impl<'a> Engine<'a> {
             .map(|d| {
                 let w = walls.iter().find(|w| w.display == d.id);
                 let other = self.current(desk, &d.id).filter(|f| w.is_none_or(|w| !same(f, &w.file)));
-                other.and_then(|f| pool.iter().find(|i| same(&i.path, &f))).map(|i| i.id).or(w.map(|w| w.image))
+                other.map_or(w.map(|w| w.image), |f| pool.iter().find(|i| same(&i.path, &f)).map(|i| i.id))
             })
             .collect();
         let showing: Vec<i64> = facing.iter().flatten().copied().collect();

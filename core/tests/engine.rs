@@ -310,6 +310,16 @@ fn asking_for_the_next_one_skips_what_was_put_up_outside() {
 }
 
 #[test]
+fn asking_at_night_goes_back_to_the_only_dark_one_after_a_change_outside() {
+    let b = bench(&[20, 200]);
+    let (a, now) = (b.album(Schedule { night_dark: true, ..PLAIN }), at("2026-12-29T22:00"));
+    Engine::new(&b.store).hang_album(&b.desk, "A", a, &now).unwrap();
+    b.own("A");
+    Engine::new(&b.store).hang_album(&b.desk, "A", a, &now).unwrap();
+    assert_eq!(b.showing("A"), b.ids[0]);
+}
+
+#[test]
 fn nothing_else_changes_a_screen_during_a_try_on() {
     let b = bench(&[50, 100, 150]);
     let (mut e, a, now) = (Engine::new(&b.store), b.album(PLAIN), at("2026-12-29T12:00"));
@@ -318,7 +328,10 @@ fn nothing_else_changes_a_screen_during_a_try_on() {
     let tried = b.desk.current("A");
     assert!(matches!(e.hang_album(&b.desk, "A", a, &now), Err(Error::Trying)));
     assert!(matches!(e.undo(&b.desk, &before), Err(Error::Trying)));
-    assert_eq!(b.desk.current("A"), tried);
+    assert!(matches!(e.hang(&b.desk, "A", b.ids[1], now.timestamp()), Err(Error::Trying)));
+    let other = b.desk.current("B");
+    assert!(matches!(e.hang_all(&b.desk, b.ids[1], now.timestamp()), Err(Error::Trying)));
+    assert_eq!((b.desk.current("A"), b.desk.current("B")), (tried, other));
     e.hang_album(&b.desk, "B", a, &now).unwrap();
     e.try_back(&b.desk).unwrap();
     assert_eq!(b.showing("A"), b.ids[0]);
