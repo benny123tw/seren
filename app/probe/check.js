@@ -1,3 +1,9 @@
+const me = window.__TAURI_INTERNALS__.metadata.currentWindow.label
+if (me === 'try' && window.SEREN_CHECK.run === 'stuck') {
+  const real = window.fetch
+  const headers = { 'Tauri-Response': 'error', 'Content-Type': 'application/json' }
+  window.fetch = (url, ...a) => (String(url).includes('try_info') ? Promise.resolve(new Response(JSON.stringify({ code: 'not-found', message: '讀不到試看的資料' }), { headers })) : real(url, ...a))
+}
 window.addEventListener('DOMContentLoaded', async () => {
   const cfg = window.SEREN_CHECK
   const call = (c, a) => window.__TAURI_INTERNALS__.invoke(c, a)
@@ -656,7 +662,10 @@ window.addEventListener('DOMContentLoaded', async () => {
       await until('滑過去只標這個', () => line() === '「未命名 1」在圖庫裡的位置')
       $$('.belt')[0].dispatchEvent(new PointerEvent('pointerleave'))
 
-      const drop = (type, at) => call('plugin:event|emit', { event: `tauri://drag-${type}`, payload: { paths: [`${cfg.out}/桌布`], position: { x: at[0] * devicePixelRatio, y: at[1] * devicePixelRatio } } })
+      // Retina 上座標還是點
+      const ratio = devicePixelRatio
+      Object.defineProperty(window, 'devicePixelRatio', { value: 2, configurable: true })
+      const drop = (type, at) => call('plugin:event|emit', { event: `tauri://drag-${type}`, payload: { paths: [`${cfg.out}/桌布`], position: { x: at[0], y: at[1] } } })
       await drop('enter', middle($$('.belt')[0]))
       await until('說會放進哪裡', () => $('.drop')?.textContent === '放開就放進「未命名 1」')
       await drop('over', middle($('.fresh')))
@@ -667,6 +676,7 @@ window.addEventListener('DOMContentLoaded', async () => {
       await undo()
       await drop('drop', middle($('.fresh')))
       await until('打開新的合輯', () => $('.title')?.value === '未命名 2')
+      Object.defineProperty(window, 'devicePixelRatio', { value: ratio, configurable: true })
       ok('開了一個新合輯裝它們', (await all())[2].images.length >= 3)
       await until('讀完', () => !line().includes('正在讀取'))
 
@@ -716,6 +726,21 @@ window.addEventListener('DOMContentLoaded', async () => {
       ok('介面也跟著換', true)
     },
 
+    async stuck() {
+      await until('圖牆', () => $$('.tile').length > 20)
+      const shown = async () => (await call('screens')).map((s) => s.hash).join()
+      click(...middle(seen()[6]))
+      for (const n of [1, 2]) {
+        const was = await shown()
+        call('plugin:event|emit', { event: 'menu', payload: 'try' })
+        await until('說出原因', () => $('.toast')?.textContent.includes('讀不到試看的資料'))
+        await until('換回原本的桌布', async () => (await shown()) === was)
+        await wait(500)
+        ok(`面板打不開就還原（第 ${n} 次）`, await call('plugin:window|is_visible', { label: 'main' }))
+        await until('訊息收起來', () => !$('.toast'), 15000)
+      }
+    },
+
     async full() {
       const is = (what, label) => call(`plugin:window|is_${what}`, { label })
       if (me === 'try') {
@@ -746,7 +771,6 @@ window.addEventListener('DOMContentLoaded', async () => {
       await wait(800)
     },
   }
-  const me = window.__TAURI_INTERNALS__.metadata.currentWindow.label
   if (me === 'try' && cfg.run !== 'try' && cfg.run !== 'full') return
   try {
     await run[cfg.run]()

@@ -4,6 +4,7 @@
 #   ./check.sh 圖片資料夾 tour     每個操作走一遍，每步檢查並截圖（圖片要一千張左右的 JPEG）
 #   ./check.sh 圖片資料夾 detail   看大圖和調裁切。要先用同一個 OUT 跑過 tour
 #   ./check.sh 圖片資料夾 try      試看、還原、留下，還有試到一半就結束。也要先跑過 tour，可以寫成 tour detail try
+#   ./check.sh 圖片資料夾 stuck    試看的面板讀不到資料，要自己還原。要接在 tour 後面，有合輯在輪播就會誤判
 #   ./check.sh 圖片資料夾 albums   合輯的每個操作。也要先跑過 tour
 #   ./check.sh 圖片資料夾 turn     沒開著時錯過的輪播，打開就補換。要接在 albums 後面
 #   ./check.sh 圖片資料夾 full     主視窗全螢幕時試看，會切換空間
