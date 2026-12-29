@@ -272,6 +272,21 @@ fn nights_are_dark_and_do_not_reset_the_days() {
 }
 
 #[test]
+fn asking_for_the_next_one_at_night_never_gives_the_same_picture() {
+    let b = bench(&[20, 200, 210]);
+    let mut e = Engine::new(&b.store);
+    let a = b.album(Schedule { night_dark: true, ..PLAIN });
+    e.hang_album(&b.desk, "A", a, &at("2026-12-29T20:00")).unwrap();
+    assert_eq!(b.showing("A"), b.ids[0]);
+    e.signal(&b.desk, Signal::Tick, false, &at("2026-12-29T21:00")).unwrap();
+    assert_eq!(b.showing("A"), b.ids[0], "時間到了還是只挑暗的");
+    e.hang_album(&b.desk, "A", a, &at("2026-12-29T21:10")).unwrap();
+    assert_ne!(b.showing("A"), b.ids[0]);
+    e.signal(&b.desk, Signal::Tick, false, &at("2026-12-29T23:00")).unwrap();
+    assert_eq!(b.showing("A"), b.ids[0], "下一次照樣回到暗的");
+}
+
+#[test]
 fn trying_leaves_no_trace_unless_kept() {
     let b = bench(&[50, 60, 70, 80]);
     let mut e = Engine::new(&b.store);

@@ -276,7 +276,7 @@ impl<'a> Engine<'a> {
         let (d, before) = (Self::display(desk, display)?, self.before(desk, display)?);
         let turned = self.store.album(album)?.turned;
         let shared = self.store.walls()?.iter().any(|w| w.display != display && w.target == Target::Album(album));
-        self.turn(desk, album, &[d], now)?.remove(0).result?;
+        self.turn(desk, album, &[d], now, true)?.remove(0).result?;
         if let (true, Some(t)) = (shared, turned) {
             self.store.turned(album, &self.store.round(album)?, t)?;
         }
@@ -445,7 +445,7 @@ impl<'a> Engine<'a> {
 
     pub fn skip(&mut self, desk: &dyn Desktop, album: i64, now: &ZonedDateTime) -> Result<Vec<Change>> {
         let on = self.showing(desk, album)?;
-        self.turn(desk, album, &on, now)
+        self.turn(desk, album, &on, now, true)
     }
 
     fn showing(&self, desk: &dyn Desktop, album: i64) -> Result<Vec<Display>> {
@@ -467,7 +467,7 @@ impl<'a> Engine<'a> {
         for a in self.store.albums()? {
             let on = self.showing(desk, a.id)?;
             if !on.is_empty() && a.schedule.due(a.turned, now, woke) {
-                match self.turn(desk, a.id, &on, now) {
+                match self.turn(desk, a.id, &on, now, false) {
                     Ok(c) => out.extend(c),
                     Err(Error::Empty) => {}
                     Err(e) => return Err(e),
@@ -515,7 +515,7 @@ impl<'a> Engine<'a> {
         Ok(out)
     }
 
-    fn turn(&mut self, desk: &dyn Desktop, album: i64, on: &[Display], now: &ZonedDateTime) -> Result<Vec<Change>> {
+    fn turn(&mut self, desk: &dyn Desktop, album: i64, on: &[Display], now: &ZonedDateTime, asked: bool) -> Result<Vec<Change>> {
         let (plan, order) = (self.store.album(album)?.schedule, self.store.album_images(album)?);
         let mut pool: Vec<Image> = vec![];
         for &id in &order {
@@ -530,6 +530,10 @@ impl<'a> Engine<'a> {
         }
         let walls = self.store.walls()?;
         let showing: Vec<i64> = on.iter().filter_map(|d| walls.iter().find(|w| w.display == d.id)).map(|w| w.image).collect();
+        // 使用者自己要換，暗的又只剩眼前這張，就也挑亮的，不然按了像沒反應
+        if asked && pool.iter().all(|i| showing.contains(&i.id)) {
+            pool.append(&mut light);
+        }
         let (mut round, mut out) = (self.store.round(album)?, vec![]);
         round.seen.retain(|id| order.contains(id));
         for d in on {
