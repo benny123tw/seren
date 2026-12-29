@@ -178,7 +178,11 @@ impl Shelf {
             }
             out = Some(match *goal {
                 Goal::New => Filled { album: self.new_album(&ids, None)?, count: ids.len(), new: true },
-                Goal::Old(a) => Filled { album: a, count: self.fill_album(a, &ids)?, new: false },
+                Goal::Old(a) => match self.fill_album(a, &ids) {
+                    Ok(count) => Filled { album: a, count, new: false },
+                    Err(Error::NotFound(_)) => continue,
+                    Err(e) => return Err(e),
+                },
             });
         }
         Ok(out)
@@ -321,6 +325,29 @@ mod tests {
         assert_eq!(end(Goal::Old(a.album), &old).unwrap().count, 0);
         assert_eq!(b.images(a.album), [b.id("e.jpg"), x]);
         assert_eq!(b.scan(b.shelf.add(&old, None).unwrap().unwrap()).pop().unwrap().filled, None);
+    }
+
+    #[test]
+    fn an_album_deleted_while_reading_does_not_hold_up_the_others() {
+        let (b, [x, y, ..]) = four();
+        let (gone, kept) = (b.shelf.new_album(&[], None).unwrap(), b.shelf.new_album(&[y], None).unwrap());
+        let a = [b.root.join("圖/a.jpg")];
+        let mut job = b.shelf.add(&a, Some(Goal::Old(gone))).unwrap().unwrap();
+        job.into.extend(b.shelf.add(&a, Some(Goal::Old(kept))).unwrap().unwrap().into);
+        b.shelf.drop_album(gone).unwrap();
+        let last = b.scan(job).pop().unwrap();
+        assert_eq!(last.filled, Some(Filled { album: kept, count: 1, new: false }));
+        assert_eq!(b.images(kept), [y, x]);
+    }
+
+    #[test]
+    fn undo_says_so_when_the_system_never_told_the_original() {
+        let (b, all) = four();
+        b.desk.0.lock().unwrap().remove("左");
+        b.shelf.new_album(&all, Some("左")).unwrap();
+        assert_eq!(b.shelf.undo().unwrap_err().code(), "original");
+        assert_eq!((b.shelf.albums().unwrap(), b.on()), (vec![], [None; 2]), "其他的照樣復原");
+        assert!(!b.shelf.undo().unwrap(), "不會卡在這一步");
     }
 
     #[test]

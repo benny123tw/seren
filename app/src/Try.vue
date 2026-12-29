@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { emit } from '@tauri-apps/api/event'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef, watchEffect } from 'vue'
 import { api, mac, thumb, type Fail, type Swatch, type Trial } from './api'
 import { dress } from './color'
@@ -67,13 +68,19 @@ function key(e: KeyboardEvent) {
 }
 onMounted(async () => {
   window.addEventListener('keydown', key)
-  const t = await api.tryInfo()
-  if (!t) return
-  info.value = t
-  palette.value = t.palette
-  at.value = shown = Math.max(0, t.tiles.findIndex((x) => x.id === t.image))
-  await nextTick()
-  await api.tryReady().catch(why)
+  try {
+    const t = await api.tryInfo()
+    if (!t) return
+    info.value = t
+    palette.value = t.palette
+    at.value = shown = Math.max(0, t.tiles.findIndex((x) => x.id === t.image))
+    await nextTick()
+    await api.tryReady()
+  } catch (e) {
+    // 面板還沒出現，沒有地方可以按還原
+    await emit('trouble', e)
+    return api.tryEnd(false)
+  }
   // 視窗一出現，系統會把焦點給第一顆按鈕，↩ 就變成按它了
   panel.value?.focus()
 })

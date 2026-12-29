@@ -247,7 +247,9 @@ function key(e: KeyboardEvent) {
 const dropping = shallowRef<{ text: string; goal: Goal | null } | null>(null)
 function landing(at: { x: number; y: number }) {
   if (page.value === 'library' || empty.value) return { text: '放開就加進圖庫', goal: null }
-  const belt = document.elementFromPoint(at.x / devicePixelRatio, at.y / devicePixelRatio)?.closest<HTMLElement>('[data-album]')
+  // Tauri 說是像素，但 mac 上其實是點
+  const k = mac ? 1 : devicePixelRatio
+  const belt = document.elementFromPoint(at.x / k, at.y / k)?.closest<HTMLElement>('[data-album]')
   const a = opened.value ?? albums.value.find((a) => String(a.id) === belt?.dataset.album)
   return a ? { text: `放開就放進「${a.name}」`, goal: { old: a.id } } : { text: '放開就開一個新合輯', goal: 'new' as const }
 }

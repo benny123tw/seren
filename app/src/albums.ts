@@ -17,7 +17,14 @@ export const EVERY: [Plan['every'], string][] = [
 export const on = (id: number): Screen[] => screens.value.filter((s) => s.album === id)
 export const names = (list: Screen[]) => (list.length > 1 && list.length === screens.value.length ? '每一個螢幕' : list.map((s) => s.name).join('和'))
 
-async function act<T>(work: () => Promise<T>, done?: (r: T) => string) {
+let line: Promise<unknown> = Promise.resolve()
+/** 一件做完才做下一件：下一件要看做完之後的螢幕和合輯。 */
+function act<T>(work: () => Promise<T>, done?: (r: T) => string) {
+  const mine = line.then(() => run(work, done))
+  line = mine.catch(() => {})
+  return mine
+}
+async function run<T>(work: () => Promise<T>, done?: (r: T) => string) {
   try {
     const r = await work()
     await refresh()
@@ -58,11 +65,18 @@ export async function takeOut() {
   choose([])
 }
 
-export const order = (ids: number[]) =>
-  opened.value && act(() => api.albumOrder(opened.value!.id, ids), () => (opened.value?.plan.shuffle ? '順序排好了，不過現在是不照順序換' : '順序排好了'))
+const find = (id: number) => albums.value.find((a) => a.id === id)
+
+export function order(ids: number[]) {
+  const a = opened.value
+  return a && act(() => api.albumOrder(a.id, ids), () => (find(a.id)?.plan.shuffle ? '順序排好了，不過現在是不照順序換' : '順序排好了'))
+}
 
 export const rename = (id: number, name: string) => act(() => api.albumName(id, name))
-export const plan = (change: Partial<Plan>) => opened.value && act(() => api.albumPlan(opened.value!.id, { ...opened.value!.plan, ...change }))
+export function plan(change: Partial<Plan>) {
+  const a = opened.value
+  return a && act(() => api.albumPlan(a.id, { ...(find(a.id) ?? a).plan, ...change }))
+}
 
 export async function drop() {
   const a = opened.value
@@ -72,12 +86,13 @@ export async function drop() {
 
 export function spin(id: number, display: string) {
   const s = screens.value.find((s) => s.id === display)!
-  const now = on(id).map((s) => s.id)
-  const has = now.includes(display)
-  const p = albums.value.find((a) => a.id === id)!.plan
+  let has = false
   return act(
     async () => {
-      if (!has && p.paused) await api.albumPlan(id, { ...p, paused: false })
+      const now = on(id).map((s) => s.id)
+      const p = find(id)?.plan
+      has = now.includes(display)
+      if (!has && p?.paused) await api.albumPlan(id, { ...p, paused: false })
       await api.albumSpin(id, has ? now.filter((d) => d !== display) : [...now, display])
     },
     () => (has ? `${s.name}停在現在這張` : `${s.name}開始輪播「${nameOf(id)}」`),
