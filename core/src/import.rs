@@ -151,7 +151,7 @@ fn scan(store: &Store, files: &[PathBuf], sum: &mut Summary) -> Result<(Vec<Job>
     let own = Own::of(store);
 
     let mut consider = |path: PathBuf, folder: Option<i64>, min_width: u32, asked: bool, sum: &mut Summary| {
-        let Ok(meta) = fs::metadata(&path) else { return };
+        let Some(meta) = fs::metadata(&path).ok().filter(|m| m.is_file()) else { return };
         if own.has(&path) {
             return;
         }
@@ -215,7 +215,7 @@ fn scan(store: &Store, files: &[PathBuf], sum: &mut Summary) -> Result<(Vec<Job>
         );
         sum.unreadable.extend(blind);
     }
-    for i in known.iter().filter(|i| i.folder.is_none() && i.missing) {
+    for i in known.iter().filter(|i| i.folder.is_none()) {
         consider(i.path.clone(), None, 0, false, sum);
     }
     for p in files {
@@ -240,6 +240,12 @@ fn unplugged(folder: &Path) -> bool {
 
 fn lost(p: &Path) -> bool {
     matches!(p.try_exists(), Ok(false))
+}
+
+/// 只改了大小寫。不分大小寫的磁碟上，用舊名字還是找得到。
+fn recased(old: &Path, new: &Path) -> bool {
+    let low = |p: &Path| p.to_string_lossy().to_lowercase();
+    low(old) == low(new) && old.canonicalize().is_ok_and(|o| new.canonicalize().is_ok_and(|n| o == n))
 }
 
 pub(crate) fn wanted(p: &Path) -> bool {
@@ -330,7 +336,7 @@ fn read(store: &Store, job: &Job) -> Result<Event> {
             Some(f) => folders.iter().any(|x| x.id == f && x.online && x.path.exists()),
             None => t.path.parent().is_some_and(Path::exists),
         };
-        for t in twins.iter().filter(|t| (t.missing || here(t)) && lost(&t.path)) {
+        for t in twins.iter().filter(|t| (t.missing || here(t)) && (lost(&t.path) || recased(&t.path, path))) {
             if store.move_image(t, path, *folder, *stamp)? {
                 store.unskip(path)?;
                 return Ok(Event::Moved(t.id));

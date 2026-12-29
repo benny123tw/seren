@@ -492,3 +492,43 @@ fn a_single_picture_joins_its_folder_and_can_come_back() {
     fs::remove_dir_all(l.pics.join("桌布")).unwrap();
     assert_eq!(l.scan().missing, 1);
 }
+
+#[test]
+fn a_single_picture_changed_in_place_is_read_again() {
+    let l = lab();
+    let a = l.save("a.png", &photo(1, 400, 300));
+    l.add(std::slice::from_ref(&a));
+    let was = l.store.images().unwrap().remove(0);
+    l.save("a.png", &photo(2, 500, 300));
+    assert_eq!(l.scan().updated, 1);
+    let now = l.store.images().unwrap().remove(0);
+    assert_eq!((now.id, now.width), (was.id, 500));
+    assert_ne!(now.hash, was.hash);
+}
+
+#[test]
+fn changing_only_the_case_of_a_name_keeps_the_picture() {
+    let l = lab();
+    let old = l.save("Walls/Beach.png", &photo(1, 400, 300));
+    l.store.add_folder(&l.pics, 0).unwrap();
+    l.scan();
+    let id = l.id(&old);
+    let new = l.pics.join("walls/beach.png");
+    if !new.exists() {
+        return; // 這個磁碟分大小寫
+    }
+    fs::rename(&old, old.with_file_name("beach.png")).unwrap();
+    fs::rename(l.pics.join("Walls"), l.pics.join("walls")).unwrap();
+    assert_eq!(l.scan().moved, 1);
+    assert_eq!((l.store.images().unwrap().len(), l.id(&new)), (1, id));
+    assert_eq!(l.scan(), Summary::default());
+}
+
+#[cfg(unix)]
+#[test]
+fn a_pipe_with_a_picture_name_does_not_block() {
+    let l = lab();
+    let p = l.pics.join("a.jpg");
+    assert!(std::process::Command::new("mkfifo").arg(&p).status().unwrap().success());
+    assert_eq!(l.add(&[p]), Summary::default());
+}
