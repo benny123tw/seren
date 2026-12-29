@@ -45,7 +45,7 @@ function esc() {
       <i v-if="t.color" :style="{ background: t.color }" />{{ t.text }}
       <svg width="8" height="8" viewBox="0 0 8 8"><path d="M1 1l6 6M7 1L1 7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" /></svg>
     </button>
-    <input ref="input" v-model="filter.text" aria-label="找圖" :placeholder="tokens.length ? '' : '找圖：顏色、明暗、檔名'" spellcheck="false" @focus="open = true" @keydown.esc.stop="esc" @keydown.enter="esc" />
+    <input ref="input" v-model="filter.text" aria-label="找圖" :placeholder="tokens.length ? '' : '找圖：顏色、明暗、檔名'" spellcheck="false" @focus="open = true" @keydown.esc.stop="esc" @keydown.enter.stop="$event.isComposing || esc()" />
   </div>
 
   <div v-if="open" class="pop finder rise" :style="left">

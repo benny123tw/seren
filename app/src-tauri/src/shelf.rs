@@ -151,6 +151,7 @@ pub struct Shelf {
     /// 不要在主執行緒上鎖它：mac 換桌布要等主執行緒，會互相等。
     pub(crate) engine: Mutex<Engine<'static>>,
     pub(crate) images: RwLock<Vec<Image>>,
+    /// 改合輯或換桌布時要從頭鎖到尾，讀和寫之間才不會插進別的改動。
     pub(crate) undo: Mutex<Vec<Step>>,
     strangers: Mutex<HashMap<PathBuf, (Option<SystemTime>, Option<Look>)>>,
     ctl: Mutex<Control>,
@@ -260,14 +261,10 @@ impl Shelf {
     }
 
     pub fn hang(&self, display: &str, image: i64) -> Result<()> {
-        let before = hold(&self.engine).hang(&*self.desk, display, image, Timestamp::now())?;
-        self.did(vec![Step::Wall(before)]);
+        let mut last = hold(&self.undo);
+        *last = vec![Step::Wall(hold(&self.engine).hang(&*self.desk, display, image, Timestamp::now())?)];
         self.take_in(&[image])?;
         Ok(())
-    }
-
-    pub(crate) fn did(&self, steps: Vec<Step>) {
-        *hold(&self.undo) = steps;
     }
 
     pub fn undo(&self) -> Result<bool> {
@@ -344,8 +341,8 @@ impl Shelf {
     }
 
     pub fn try_keep(&self, image: i64) -> Result<()> {
-        let before = hold(&self.engine).try_keep(&*self.desk, image, Timestamp::now())?;
-        self.did(vec![Step::Wall(before)]);
+        let mut last = hold(&self.undo);
+        *last = vec![Step::Wall(hold(&self.engine).try_keep(&*self.desk, image, Timestamp::now())?)];
         self.take_in(&[image])?;
         Ok(())
     }
@@ -473,8 +470,9 @@ impl Shelf {
         if ids.is_empty() {
             return Ok(vec![]);
         }
-        let new: Vec<Image> = ids.iter().map(|&id| self.store.image(id)).collect::<Result<_>>()?;
-        let (tiles, set) = (new.iter().map(Tile::from).collect(), ids.iter().copied().collect::<HashSet<_>>());
+        let mut set = HashSet::new();
+        let new: Vec<Image> = ids.iter().filter(|id| set.insert(**id)).map(|&id| self.store.image(id)).collect::<Result<_>>()?;
+        let tiles = new.iter().map(Tile::from).collect();
         let mut all = self.images.write().unwrap();
         all.retain(|i| !set.contains(&i.id));
         all.extend(new);

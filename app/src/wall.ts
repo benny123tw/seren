@@ -1,7 +1,7 @@
 import { thumb, tierFor, type Tile } from './api'
 import { hit, layout, rowAt, vertical, type Layout } from './layout'
 
-type Live = { el: HTMLImageElement; tier: number; check?: HTMLElement }
+type Live = { el: HTMLImageElement; tier: number; hash: string; check?: HTMLElement }
 export type Look = {
   target: number
   flip: boolean
@@ -303,7 +303,7 @@ export class Wall {
           if (!must && left <= 0) return void (this.pending = true)
           left--
           this.add(k, tier)
-        } else if (t.tier !== tier && !busy) {
+        } else if ((t.tier !== tier || t.hash !== tiles[k].hash) && !busy) {
           if (left <= 0) return void (this.pending = true)
           left -= 2
           this.swap(t, k, tier)
@@ -341,18 +341,19 @@ export class Wall {
   }
   private add(k: number, tier: number) {
     const el = this.make(k, tier)
-    this.live.set(this.tiles[k].id, { el, tier })
+    this.live.set(this.tiles[k].id, { el, tier, hash: this.tiles[k].hash })
     this.inner.append(el)
     if (this.many.has(this.tiles[k].id)) this.mark(this.tiles[k].id)
   }
   private swap(t: Live, k: number, tier: number) {
-    const id = this.tiles[k].id
+    const { id, hash } = this.tiles[k]
     const el = this.make(k, tier)
     t.tier = tier
+    t.hash = hash
     el.decode().then(
       () => {
         const now = this.index.get(id)
-        if (this.live.get(id) !== t || t.tier !== tier || now === undefined) return
+        if (this.live.get(id) !== t || t.tier !== tier || t.hash !== hash || now === undefined) return
         this.fit(el, now)
         el.setAttribute('aria-selected', String(id === this.picked || this.many.has(id)))
         t.el.replaceWith(el)

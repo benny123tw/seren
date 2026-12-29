@@ -59,6 +59,7 @@ impl Shelf {
     }
 
     pub fn new_album(&self, images: &[i64], display: Option<&str>) -> Result<i64> {
+        let mut last = hold(&self.undo);
         let id = self.create(images)?;
         let mut steps = vec![Step::New(id)];
         if let Some(d) = display {
@@ -70,7 +71,7 @@ impl Shelf {
                 }
             }
         }
-        self.did(steps);
+        *last = steps;
         Ok(id)
     }
 
@@ -95,22 +96,25 @@ impl Shelf {
     }
 
     pub fn fill_album(&self, id: i64, images: &[i64]) -> Result<usize> {
+        let mut last = hold(&self.undo);
         let was = self.store.album_images(self.store.album(id)?.id)?;
         let n = self.store.add_to_album(id, images)?;
         if n > 0 {
-            self.did(vec![Step::List(id, was)]);
+            *last = vec![Step::List(id, was)];
         }
         Ok(n)
     }
 
     pub fn thin_album(&self, id: i64, images: &[i64]) -> Result<()> {
+        let mut last = hold(&self.undo);
         let was = self.store.album_images(id)?;
         self.store.remove_from_album(id, images)?;
-        self.did(vec![Step::List(id, was)]);
+        *last = vec![Step::List(id, was)];
         Ok(())
     }
 
     pub fn order_album(&self, id: i64, order: &[i64]) -> Result<()> {
+        let mut last = hold(&self.undo);
         let was = self.store.album_images(id)?;
         let shown: HashSet<i64> = order.iter().copied().collect();
         let mut out: Vec<i64> = was.iter().copied().take_while(|i| !shown.contains(i)).collect();
@@ -120,18 +124,19 @@ impl Shelf {
             out.extend(was[at + 1..].iter().take_while(|w| !shown.contains(w)));
         }
         self.store.set_album_images(id, &out)?;
-        self.did(vec![Step::List(id, was)]);
+        *last = vec![Step::List(id, was)];
         Ok(())
     }
 
     pub fn drop_album(&self, id: i64) -> Result<()> {
+        let mut last = hold(&self.undo);
         let on: Vec<String> = self.store.walls()?.into_iter().filter(|w| w.target == Target::Album(id)).map(|w| w.display).collect();
         let mut steps = vec![];
         for d in on {
             steps.extend(hold(&self.engine).release(&*self.desk, &d)?.map(Step::Wall));
         }
         steps.push(Step::Gone(self.store.delete_album(id)?));
-        self.did(steps);
+        *last = steps;
         Ok(())
     }
 
@@ -144,6 +149,7 @@ impl Shelf {
     }
 
     pub fn spin_album(&self, id: i64, displays: &[String]) -> Result<()> {
+        let mut last = hold(&self.undo);
         let walls = self.store.walls()?;
         let has = |d: &str| walls.iter().any(|w| w.display == d && w.target == Target::Album(id));
         let mut steps = vec![];
@@ -158,7 +164,7 @@ impl Shelf {
         };
         let done = go();
         if !steps.is_empty() {
-            self.did(steps);
+            *last = steps;
         }
         done
     }
@@ -338,6 +344,29 @@ mod tests {
         let last = b.scan(job).pop().unwrap();
         assert_eq!(last.filled, Some(Filled { album: kept, count: 1, new: false }));
         assert_eq!(b.images(kept), [y, x]);
+    }
+
+    #[test]
+    fn sorting_waits_for_a_change_in_progress() {
+        let (b, [x, y, z, w]) = four();
+        let a = b.shelf.new_album(&[x, y], None).unwrap();
+        std::thread::scope(|s| {
+            let adding = hold(&b.shelf.undo);
+            s.spawn(|| b.shelf.order_album(a, &[y, x]).unwrap());
+            std::thread::sleep(Duration::from_millis(100));
+            assert_eq!(b.images(a), [x, y]);
+            b.shelf.store.add_to_album(a, &[z, w]).unwrap();
+            drop(adding);
+        });
+        assert_eq!(b.images(a), [y, z, w, x], "剛加的跟在原本前一張後面");
+    }
+
+    #[test]
+    fn one_picture_on_two_displays_is_listed_once() {
+        let (b, [x, ..]) = four();
+        let n = b.shelf.tiles().len();
+        assert_eq!(b.shelf.take_in(&[x, x]).unwrap().len(), 1);
+        assert_eq!(b.shelf.tiles().len(), n);
     }
 
     #[test]
