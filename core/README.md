@@ -21,7 +21,7 @@ cargo test
 | `rotate` | 什麼時候換、下一張是哪張 |
 | `engine` | 掛圖、掛合輯、橫跨、試看、復原、丟垃圾桶、輪播 |
 | `resident` | 常駐的迴圈：到時間換圖，系統有動靜就補上 |
-| `desktop`、`events`、`trash` | 作業系統：桌布和螢幕、系統通知、垃圾桶。mac 和 Windows 各一份 |
+| `desktop`、`events`、`trash`、`login` | 作業系統：桌布和螢幕、系統通知、垃圾桶、登入時啟動。mac 和 Windows 各一份 |
 
 ## 介面怎麼接
 
@@ -36,6 +36,9 @@ cargo test
 - 試看：`Engine::try_on` 可以一直換，最後叫 `try_back` 或 `try_keep`。啟動時叫一次 `try_recover`，上次試看到一半當掉的話會換回來。當下換不回去的（螢幕或硬碟拔掉了、系統拒絕、mac 上試看的空間不在眼前）記在圖庫裡，之後 `signal` 時再試，`resident::run` 開始時和閒著時也會試。系統說不出原本是哪張圖（例如純色）就回 `Error::Original`。
 - 復原：移除用 `Store::put_back`（整個資料夾的話先 `put_folder`），垃圾桶用 `Engine::untrash`，掛圖用 `Engine::undo`，「兩張都留」用 `ask_again`。
 - 檔案搬走了，用 `import::relink` 指出新位置，復原用 `Store::place`。整個資料夾搬走的話，先叫 `Store::move_folder`。
+- 改資料夾的寬度限制用 `Store::set_min_width`，回傳拿掉的圖，之後要再掃一次。復原是改回原本的寬度，再把拿掉的 `put_back`。
+- 正在讀的資料夾可以直接移除，還沒讀到的會跳過。
+- 登入時啟動用 `Login`，打開時會帶著 `login::QUIET`，介面看到它就不要跳出視窗。
 - 改了裁切位置或螢幕間隔之後，叫一次 `Engine::refit`，正掛著那張的螢幕才會重裁。
 - 全部同一張用 `Engine::hang_all`，橫跨用 `hang_span`。有一個螢幕掛不上，其他的也會換回去。
 - mac 換完桌布要 0.2 到 0.3 秒才問得到新的（2026-12-29 實測），`Engine` 和 `resident` 都已經處理。
