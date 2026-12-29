@@ -154,8 +154,10 @@ fn tidy(h: State<House>) -> Reply<Tidy> {
 }
 
 #[tauri::command(async)]
-fn keep_both(h: State<House>, images: Vec<i64>) -> Reply<()> {
-    Ok(at(&h)?.shelf.keep_both(&images)?)
+fn keep_both(w: WebviewWindow, h: State<House>, images: Vec<i64>) -> Reply<()> {
+    at(&h)?.shelf.keep_both(&images)?;
+    tell(&w);
+    Ok(())
 }
 
 #[tauri::command(async)]
