@@ -34,6 +34,8 @@ pub enum Error {
     Other(PathBuf),
     #[error("已經在圖庫裡了：{0}")]
     Listed(PathBuf),
+    #[error("沒辦法改登入時啟動：{0}")]
+    Login(String),
 }
 
 impl Error {
@@ -54,6 +56,7 @@ impl Error {
             Error::Taken(_) => "taken",
             Error::Other(_) => "other",
             Error::Listed(_) => "listed",
+            Error::Login(_) => "login",
         }
     }
 }

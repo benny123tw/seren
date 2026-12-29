@@ -7,7 +7,7 @@ use seren_core::{
     render,
     rotate::{Every, Round, Schedule},
     search::{Filter, Hue, Sort, near as near_to, search},
-    store::{Skip, Store},
+    store::{Skip, Store, Target, Wall},
 };
 use std::{fs, path::{Path, PathBuf}, sync::Mutex};
 
@@ -355,6 +355,58 @@ fn narrow_pictures_are_left_out_until_the_limit_changes() {
     assert_eq!(l.scan(), Summary::default());
     l.store.set_min_width(f, 0).unwrap();
     assert_eq!(l.scan().added, 1);
+}
+
+#[test]
+fn a_new_limit_takes_out_narrow_pictures_nobody_uses() {
+    let l = lab();
+    let [plain, listed, hung, wide] = [("沒用到", 400), ("在合輯", 401), ("掛著", 402), ("夠寬", 900)].map(|(n, w)| l.save(&format!("{n}.png"), &photo(w, w, 300)));
+    let f = l.store.add_folder(&l.pics, 0).unwrap();
+    l.scan();
+    assert_eq!(l.store.tally().unwrap()[&f], 4);
+    let album = l.store.create_album("夜", &[l.id(&listed)]).unwrap();
+    l.store.set_wall(&Wall { display: "1".into(), target: Target::Image(l.id(&hung)), image: l.id(&hung), file: hung.clone(), changed: Timestamp::now() }).unwrap();
+    let before = l.store.images().unwrap();
+
+    let taken = l.store.set_min_width(f, 600).unwrap();
+    assert_eq!(taken.iter().map(|t| &t.image.path).collect::<Vec<_>>(), [&plain]);
+    assert_eq!(l.scan(), Summary::default(), "不會又讀進來");
+    assert_eq!(l.store.tally().unwrap()[&f], 3);
+
+    l.save("在合輯.png", &photo(7, 410, 300));
+    assert_eq!(l.scan().updated, 1, "留著的圖改過照樣更新");
+    assert_eq!((l.scan(), l.store.album_images(album).unwrap()), (Summary::default(), vec![l.id(&listed)]));
+
+    l.store.set_min_width(f, 0).unwrap();
+    l.store.put_back(&taken).unwrap();
+    let after = l.store.images().unwrap();
+    assert_eq!(after.iter().find(|i| i.path == plain), before.iter().find(|i| i.path == plain));
+    assert!(after.iter().any(|i| i.path == wide) && l.scan() == Summary::default());
+}
+
+#[test]
+fn a_folder_can_be_removed_while_it_is_being_read() {
+    let l = lab();
+    for n in 0..40 {
+        l.save(&format!("甲/{n}.png"), &photo(n, 300, 200));
+    }
+    let kept = l.save("乙/留著.png", &photo(99, 300, 200));
+    let [a, _] = ["甲", "乙"].map(|d| l.store.add_folder(&l.pics.join(d), 0).unwrap());
+    let (seen, gone) = (Mutex::new(0), Mutex::new(false));
+    let s = import::run(&l.store, &[], &Options { threads: 4 }, &Control::default(), &|e| {
+        if let Event::Added(_) = e {
+            *seen.lock().unwrap() += 1;
+        }
+        let mut gone = gone.lock().unwrap();
+        if *seen.lock().unwrap() == 5 && !*gone {
+            *gone = true;
+            l.store.remove_folder(a).unwrap();
+        }
+    })
+    .unwrap();
+    assert!(s.added < 41 && !s.stopped && s.narrow == 0, "{s:?}");
+    assert_eq!(l.store.images().unwrap().iter().map(|i| &i.path).collect::<Vec<_>>(), [&kept]);
+    assert_eq!(l.scan(), Summary::default());
 }
 
 #[test]

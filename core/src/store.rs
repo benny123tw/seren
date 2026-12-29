@@ -10,6 +10,7 @@ use jiff::Timestamp;
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use serde::{Deserialize, Serialize};
 use std::{
+    collections::{HashMap, HashSet},
     fs,
     path::{Path, PathBuf},
     sync::{Mutex, MutexGuard},
@@ -304,11 +305,30 @@ impl Store {
         Ok(())
     }
 
-    pub fn set_min_width(&self, folder: i64, min_width: u32) -> Result<()> {
+    /// 每個資料夾有幾張。找不到的檔案不算，整個資料夾都不在時才全部算。
+    pub fn tally(&self) -> Result<HashMap<i64, usize>> {
         let db = self.db();
-        db.execute("UPDATE folder SET min_width=?2 WHERE id=?1", params![folder, min_width])?;
-        db.execute("DELETE FROM skipped WHERE why='narrow'", [])?;
-        Ok(())
+        let mut q = db.prepare("SELECT f.id,COUNT(*) FROM folder f JOIN image i ON i.folder=f.id AND (i.missing=0 OR f.online=0) GROUP BY f.id")?;
+        let rows = q.query_map([], |r| Ok((r.get(0)?, r.get::<_, i64>(1)? as usize)))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// 已經在圖庫裡、不夠寬的也會拿掉，在合輯裡或正掛著的留著。變寬鬆的話要再掃一次才會補進來。
+    pub fn set_min_width(&self, folder: i64, min_width: u32) -> Result<Vec<Taken>> {
+        let mut keep: HashSet<i64> = self.walls()?.into_iter().map(|w| w.image).collect();
+        {
+            let db = self.db();
+            db.execute("UPDATE folder SET min_width=?2 WHERE id=?1", params![folder, min_width])?;
+            db.execute("DELETE FROM skipped WHERE why='narrow'", [])?;
+            let mut q = db.prepare("SELECT DISTINCT image FROM album_image")?;
+            keep.extend(q.query_map([], |r| r.get(0))?.collect::<rusqlite::Result<Vec<i64>>>()?);
+        }
+        let out = |i: &Image| i.folder == Some(folder) && i.width < min_width && !keep.contains(&i.id);
+        let taken = self.take(&self.images()?.iter().filter(|i| out(i)).map(|i| i.id).collect::<Vec<_>>(), false)?;
+        for Taken { image: i, .. } in &taken {
+            self.skip(&i.path, Stamp { bytes: i.bytes, modified: i.modified }, Skip::Narrow)?;
+        }
+        Ok(taken)
     }
 
     pub fn remove_folder(&self, folder: i64) -> Result<Vec<Taken>> {

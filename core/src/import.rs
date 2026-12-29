@@ -92,7 +92,7 @@ impl Default for Options {
 struct Job {
     path: PathBuf,
     folder: Option<i64>,
-    min_width: u32,
+    new: bool,
     stamp: Stamp,
 }
 
@@ -115,6 +115,7 @@ pub fn run(store: &Store, files: &[PathBuf], opts: &Options, ctl: &Control, on: 
                 background();
                 while ctl.go() {
                     let Some(job) = jobs.get(next.fetch_add(1, Ordering::Relaxed)) else { return };
+                    let left = || job.folder.is_some_and(|f| store.folders().is_ok_and(|all| all.iter().all(|x| x.id != f)));
                     match read(store, job) {
                         Ok(e) => {
                             let mut t = tally.lock().unwrap();
@@ -132,6 +133,8 @@ pub fn run(store: &Store, files: &[PathBuf], opts: &Options, ctl: &Control, on: 
                             drop(t);
                             on(e);
                         }
+                        // 讀到一半，資料夾被移除了
+                        Err(_) if left() => on(Event::Skipped { path: job.path.clone(), why: Skip::Removed }),
                         Err(e) => {
                             fatal.lock().unwrap().get_or_insert(e);
                             ctl.stop();
@@ -157,7 +160,7 @@ fn scan(store: &Store, files: &[PathBuf], sum: &mut Summary) -> Result<(Vec<Job>
     let (mut joined, mut queued): (Vec<(i64, i64)>, HashSet<PathBuf>) = Default::default();
     let own = Own::of(store);
 
-    let mut consider = |path: PathBuf, folder: Option<i64>, min_width: u32, asked: bool, sum: &mut Summary| {
+    let mut consider = |path: PathBuf, folder: Option<i64>, asked: bool, sum: &mut Summary| {
         let Some(meta) = fs::metadata(&path).ok().filter(|m| m.is_file()) else { return };
         if own.has(&path) {
             return;
@@ -168,7 +171,8 @@ fn scan(store: &Store, files: &[PathBuf], sum: &mut Summary) -> Result<(Vec<Job>
             return;
         }
         let stamp = Stamp::of(&meta);
-        if let Some(i) = by_path.get(path.as_path()) {
+        let old = by_path.get(path.as_path());
+        if let Some(i) = old {
             if i.missing {
                 back.push(i.id);
             }
@@ -186,7 +190,7 @@ fn scan(store: &Store, files: &[PathBuf], sum: &mut Summary) -> Result<(Vec<Job>
         if in_cloud(&meta) {
             sum.in_cloud += 1;
         } else if queued.insert(path.clone()) {
-            jobs.push(Job { path, folder, min_width, stamp });
+            jobs.push(Job { path, folder, new: old.is_none(), stamp });
         }
     };
 
@@ -208,7 +212,7 @@ fn scan(store: &Store, files: &[PathBuf], sum: &mut Summary) -> Result<(Vec<Job>
         let mut blind: Vec<PathBuf> = vec![];
         for e in WalkDir::new(&f.path).into_iter().filter_entry(|e| !own.has(e.path()) && (e.depth() == 0 || wanted(e.path()))) {
             match e {
-                Ok(e) if e.file_type().is_file() && is_image(e.path()) => consider(e.into_path(), Some(f.id), f.min_width, false, sum),
+                Ok(e) if e.file_type().is_file() && is_image(e.path()) => consider(e.into_path(), Some(f.id), false, sum),
                 Ok(_) => {}
                 Err(e) => blind.extend(e.path().map(Path::to_path_buf)),
             }
@@ -223,10 +227,10 @@ fn scan(store: &Store, files: &[PathBuf], sum: &mut Summary) -> Result<(Vec<Job>
         sum.unreadable.extend(blind);
     }
     for i in known.iter().filter(|i| i.folder.is_none()) {
-        consider(i.path.clone(), None, 0, false, sum);
+        consider(i.path.clone(), None, false, sum);
     }
     for p in files {
-        consider(p.clone(), None, 0, true, sum);
+        consider(p.clone(), None, true, sum);
     }
     gone.extend(known.iter().filter(|i| i.folder.is_none() && !i.missing && lost(&i.path) && i.path.parent().is_some_and(Path::exists)).map(|i| i.id));
     store.join_folders(&joined)?;
@@ -365,7 +369,9 @@ pub fn count(store: &Store, folder: &Path, most: usize) -> usize {
 }
 
 fn read(store: &Store, job: &Job) -> Result<Event> {
-    let Job { path, folder, min_width, stamp } = job;
+    let Job { path, folder, new, stamp } = job;
+    let folders = store.folders()?;
+    let mine = folder.map(|f| folders.iter().find(|x| x.id == f).ok_or_else(|| Error::NotFound(format!("資料夾 {f}")))).transpose()?;
     let failed = |e: Error| Event::Failed { path: path.clone(), code: e.code(), message: e.to_string() };
     let bytes = match fs::read(path).at(path) {
         Ok(b) => b,
@@ -374,7 +380,6 @@ fn read(store: &Store, job: &Job) -> Result<Event> {
     let hash = hash(&bytes);
     let twins = store.find_by_hash(&hash)?;
     if !twins.iter().any(|t| t.path == *path) {
-        let folders = store.folders()?;
         let here = |t: &Image| match t.folder {
             Some(f) => folders.iter().any(|x| x.id == f && x.online && x.path.exists()),
             None => t.path.parent().is_some_and(Path::exists),
@@ -393,7 +398,7 @@ fn read(store: &Store, job: &Job) -> Result<Event> {
             return Ok(failed(e));
         }
     };
-    if a.size.0 < *min_width {
+    if *new && a.size.0 < mine.map_or(0, |f| f.min_width) {
         store.skip(path, *stamp, Skip::Narrow)?;
         return Ok(Event::Skipped { path: path.clone(), why: Skip::Narrow });
     }
