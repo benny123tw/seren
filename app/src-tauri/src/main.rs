@@ -11,7 +11,8 @@ use seren_core::{
 };
 use albums::{Album, Goal};
 use serde::Serialize;
-use shelf::{Desk, Detail, Fail, Fit, Found, Guess, Job, Screen, Shelf, Tile};
+use shelf::{Can, Desk, Detail, Fail, Fit, Found, Guess, Job, Screen, Shelf, Tile};
+use tidy::{Pile, Tidy, Tossed, What};
 use std::{
     cell::RefCell,
     path::PathBuf,
@@ -27,6 +28,7 @@ mod menu;
 #[cfg(all(feature = "probe", target_os = "macos"))]
 mod probe;
 mod shelf;
+mod tidy;
 mod trial;
 
 struct Home {
@@ -39,6 +41,11 @@ struct Home {
 impl Home {
     fn changed(&self) {
         let _ = self.notes.send(Note::Changed);
+    }
+    fn rescan(&self) -> Reply<()> {
+        self.watch.set(self.shelf.folders()?.into_iter().map(|f| f.path).collect());
+        let _ = self.jobs.send(Job::default());
+        Ok(())
     }
 }
 
@@ -118,9 +125,47 @@ fn configure(h: State<House>, settings: Settings) -> Reply<()> {
 #[tauri::command(async)]
 fn undo(h: State<House>) -> Reply<bool> {
     let h = at(&h)?;
+    let was = h.shelf.folders()?;
     let done = h.shelf.undo();
     h.changed();
+    if h.shelf.folders()? != was {
+        h.rescan()?;
+    }
     Ok(done?)
+}
+
+#[tauri::command(async)]
+fn tidy(h: State<House>) -> Reply<Tidy> {
+    Ok(at(&h)?.shelf.tidy()?)
+}
+
+#[tauri::command(async)]
+fn keep_both(h: State<House>, images: Vec<i64>) -> Reply<()> {
+    Ok(at(&h)?.shelf.keep_both(&images)?)
+}
+
+#[tauri::command(async)]
+fn toss(h: State<House>, piles: Vec<Pile>) -> Reply<Tossed> {
+    let h = at(&h)?;
+    let done = h.shelf.toss(&piles);
+    h.changed();
+    Ok(done?)
+}
+
+#[tauri::command(async)]
+fn relink(h: State<House>, what: What, to: PathBuf) -> Reply<usize> {
+    let h = at(&h)?;
+    let n = h.shelf.relink(what, &to)?;
+    h.rescan()?;
+    Ok(n)
+}
+
+#[tauri::command(async)]
+fn forget(h: State<House>, what: What) -> Reply<usize> {
+    let h = at(&h)?;
+    let n = h.shelf.forget(what)?;
+    h.rescan()?;
+    Ok(n)
 }
 
 #[tauri::command(async)]
@@ -230,12 +275,20 @@ fn desk() -> Desk {
     return Box::new(seren_core::desktop::Win);
 }
 
+fn bin() -> Can {
+    #[cfg(all(feature = "probe", target_os = "macos"))]
+    if let Some(fake) = probe::bin() {
+        return fake;
+    }
+    Box::new(seren_core::trash::System)
+}
+
 fn house(app: &AppHandle) -> House {
     let dir = match std::env::var_os("SEREN_LIBRARY") {
         Some(d) => d.into(),
         None => app.path().app_data_dir().map_err(|e| Fail { code: "io", message: e.to_string() })?,
     };
-    let shelf = Arc::new(Shelf::open(&dir, desk())?);
+    let shelf = Arc::new(Shelf::open(&dir, desk(), bin())?);
     let ((jobs, todo), (notes, heard)) = (channel(), channel());
     let (tell, me, again) = (app.clone(), shelf.clone(), jobs.clone());
     std::thread::spawn(move || {
@@ -333,12 +386,14 @@ fn main() {
     let app = app.invoke_handler(tauri::generate_handler![
         open, find, screens, fits, hang, hang_all, next, settings, configure, undo, detail, focus, reveal, guess, add, pause,
         album_all, album_new, album_name, album_plan, album_add, album_remove, album_order, album_delete, album_spin,
+        tidy, keep_both, toss, relink, forget,
         trial::try_start, trial::try_info, trial::try_ready, trial::try_show, trial::try_end
     ]);
     #[cfg(all(feature = "probe", target_os = "macos"))]
     let app = app.invoke_handler(tauri::generate_handler![
         open, find, screens, fits, hang, hang_all, next, settings, configure, undo, detail, focus, reveal, guess, add, pause,
         album_all, album_new, album_name, album_plan, album_add, album_remove, album_order, album_delete, album_spin,
+        tidy, keep_both, toss, relink, forget,
         trial::try_start, trial::try_info, trial::try_ready, trial::try_show, trial::try_end,
         probe::snapshot, probe::fling, probe::track, probe::say, probe::quit, probe::full, probe::terminate, probe::reopen, probe::size
     ]);

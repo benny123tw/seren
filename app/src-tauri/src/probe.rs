@@ -1,7 +1,7 @@
-use crate::shelf::Desk;
+use crate::shelf::{Can, Desk};
 use objc2::{class, msg_send, runtime::AnyObject};
 use objc2_foundation::{NSPoint, NSRect, NSString};
-use seren_core::{Error, Result as Core, desktop::Desktop, display::{Display, Rect}};
+use seren_core::{Error, Result as Core, desktop::Desktop, display::{Display, Rect}, trash::Bin};
 use std::{
     collections::HashMap,
     ffi::c_void,
@@ -19,6 +19,27 @@ pub fn desk() -> Option<Desk> {
     let on = std::env::var("SEREN_FAKE").ok()?;
     let walls = on.split(':').filter(|s| !s.is_empty()).zip(["1", "2", "3"]).map(|(f, d)| (d.into(), f.into())).collect();
     Some(Box::new(Fake(Mutex::new(walls))))
+}
+
+struct Crate(PathBuf);
+
+/// 有假桌面就一定要用假垃圾桶，測試才不會動到真的。
+pub fn bin() -> Option<Can> {
+    std::env::var_os("SEREN_FAKE")?;
+    let dir = PathBuf::from(std::env::var_os("SEREN_LIBRARY").expect("假桌面要配暫時的圖庫")).with_extension("垃圾桶");
+    std::fs::create_dir_all(&dir).expect("開不了假垃圾桶");
+    Some(Box::new(Crate(dir)))
+}
+
+impl Bin for Crate {
+    fn put(&self, file: &Path) -> Core<PathBuf> {
+        if !file.exists() {
+            return Err(Error::Missing(file.into()));
+        }
+        let to = self.0.join(file.file_name().unwrap_or_default());
+        std::fs::rename(file, &to).map_err(|e| Error::Trash(e.to_string()))?;
+        Ok(to)
+    }
 }
 
 impl Desktop for Fake {

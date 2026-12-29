@@ -7,11 +7,12 @@ use seren_core::{
     decode::EXTENSIONS,
     desktop::Desktop,
     display::{self, Display, Focus, Rect},
-    engine::{Before, Engine},
+    engine::{Before, Engine, Trashed},
     import::{self, Control, Event, Summary},
     render,
     search::{self, Filter, Sort},
-    store::{Folder, Gone, Image, Settings, Store, Target},
+    store::{Folder, Gone, Image, Settings, Store, Taken, Target},
+    trash::Bin,
 };
 use serde::Serialize;
 use std::{
@@ -144,14 +145,20 @@ pub enum Step {
     New(i64),
     Gone(Gone),
     Focus(i64, Focus),
+    Both(Vec<(i64, i64)>),
+    Trash(Vec<Trashed>),
+    Taken(Option<Folder>, Vec<Taken>),
+    Place(Option<Folder>, Vec<Image>),
 }
 
 pub type Desk = Box<dyn Desktop + Send + Sync>;
+pub type Can = Box<dyn Bin + Send + Sync>;
 type Look = (String, Vec<Swatch>, Focus);
 
 pub struct Shelf {
     pub store: &'static Store,
     pub(crate) desk: Desk,
+    pub(crate) bin: Can,
     /// 不要在主執行緒上鎖它：mac 換桌布要等主執行緒，會互相等。
     pub(crate) engine: Mutex<Engine<'static>>,
     pub(crate) images: RwLock<Vec<Image>>,
@@ -170,11 +177,12 @@ fn is_image(p: &Path) -> bool {
 }
 
 impl Shelf {
-    pub fn open(dir: &Path, desk: Desk) -> Result<Self> {
+    pub fn open(dir: &Path, desk: Desk, bin: Can) -> Result<Self> {
         let store: &'static Store = Box::leak(Box::new(Store::open(dir)?));
         let me = Shelf {
             store,
             desk,
+            bin,
             engine: Mutex::new(Engine::new(store)),
             images: Default::default(),
             undo: Default::default(),
@@ -185,7 +193,7 @@ impl Shelf {
         Ok(me)
     }
 
-    fn reload(&self) -> Result<()> {
+    pub(crate) fn reload(&self) -> Result<()> {
         let all = self.store.images()?.into_iter().filter(|i| !i.missing).collect();
         *self.images.write().unwrap() = all;
         Ok(())
@@ -307,24 +315,41 @@ impl Shelf {
 
     pub fn undo(&self) -> Result<bool> {
         let mut last = hold(&self.undo);
-        let (any, mut lost) = (!last.is_empty(), false);
-        while let Some(s) = last.last() {
+        let (any, mut lost) = (!last.is_empty(), None);
+        while let Some(s) = last.last_mut() {
             let done = match s {
                 Step::Wall(b) => hold(&self.engine).undo(&*self.desk, b),
                 Step::List(a, images) => self.store.set_album_images(*a, images),
                 Step::New(a) => self.store.delete_album(*a).map(drop),
                 Step::Gone(g) => self.store.put_album(g),
                 Step::Focus(i, at) => self.focus(*i, *at),
+                Step::Both(pairs) => self.store.ask_again(pairs),
+                Step::Trash(all) => self.fetch(all, &mut lost),
+                Step::Taken(f, taken) => f.as_ref().map_or(Ok(()), |f| self.store.put_folder(f)).and_then(|_| self.store.put_back(taken)).and_then(|_| self.reload()),
+                Step::Place(f, was) => {
+                    let back = |f: &Folder| self.store.move_folder(f.id, &f.path).and_then(|_| self.store.set_online(f.id, f.online));
+                    f.as_ref().map_or(Ok(()), back).and_then(|_| self.store.place(was)).and_then(|_| self.reload())
+                }
             };
             match done {
                 Ok(()) => {}
                 // 再按一次也沒用，其他的照樣復原
-                Err(Error::Original) => lost = true,
+                Err(e @ Error::Original) => lost = Some(e),
                 Err(e) => return Err(e),
             }
             last.pop();
         }
-        if lost { Err(Error::Original) } else { Ok(any) }
+        lost.map_or(Ok(any), Err)
+    }
+
+    /// 垃圾桶裡已經沒有的就算了，其他拿不回來的留著下次再試。
+    fn fetch(&self, all: &mut Vec<Trashed>, lost: &mut Option<Error>) -> Result<()> {
+        let bad = hold(&self.engine).untrash(&*self.bin, all);
+        self.reload()?;
+        let (gone, stuck): (Vec<_>, Vec<_>) = bad.into_iter().partition(|(_, e)| matches!(e, Error::Missing(_)));
+        *lost = gone.into_iter().next().map(|g| g.1).or(lost.take());
+        all.retain(|t| stuck.iter().any(|s| s.0 == t.taken.image.id));
+        stuck.into_iter().next().map_or(Ok(()), |s| Err(s.1))
     }
 
     fn with<T>(&self, id: i64, f: impl FnOnce(&Image) -> T) -> Result<T> {
@@ -532,7 +557,7 @@ impl Shelf {
     }
 }
 
-fn short(p: &Path) -> String {
+pub(crate) fn short(p: &Path) -> String {
     match std::env::home_dir().and_then(|h| p.strip_prefix(h).ok().map(Path::to_path_buf)) {
         Some(rest) if cfg!(not(windows)) => Path::new("~").join(rest).display().to_string(),
         _ => p.display().to_string(),
@@ -540,7 +565,7 @@ fn short(p: &Path) -> String {
 }
 
 /// Windows 解開捷徑後會多出 `\\?\`，存起來會和別處的路徑對不上。
-fn plain(p: PathBuf) -> PathBuf {
+pub(crate) fn plain(p: PathBuf) -> PathBuf {
     match p.to_str().and_then(|s| s.strip_prefix(r"\\?\")) {
         Some(s) if !s.starts_with("UNC") => s.into(),
         _ => p,
@@ -577,6 +602,18 @@ pub(crate) mod tests {
         }
     }
 
+    pub(crate) struct Crate(pub PathBuf);
+    impl Bin for Crate {
+        fn put(&self, f: &Path) -> Result<PathBuf> {
+            if !f.exists() {
+                return Err(Error::Missing(f.into()));
+            }
+            let to = self.0.join(f.file_name().unwrap());
+            fs::rename(f, &to).map_err(|e| Error::Trash(e.to_string()))?;
+            Ok(to)
+        }
+    }
+
     pub(crate) struct Bench {
         _tmp: tempfile::TempDir,
         pub root: PathBuf,
@@ -588,7 +625,8 @@ pub(crate) mod tests {
         let root = tmp.path().canonicalize().unwrap();
         fs::create_dir_all(root.join("圖")).unwrap();
         let desk = Fake::default();
-        let shelf = Shelf::open(&root.join("庫"), Box::new(desk.clone())).unwrap();
+        fs::create_dir_all(root.join("垃圾桶")).unwrap();
+        let shelf = Shelf::open(&root.join("庫"), Box::new(desk.clone()), Box::new(Crate(root.join("垃圾桶")))).unwrap();
         Bench { _tmp: tmp, root, desk, shelf }
     }
     impl Bench {
