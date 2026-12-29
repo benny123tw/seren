@@ -35,7 +35,8 @@ cargo test
 - 介面不要在主執行緒上鎖 `Engine`，會卡死：mac 換桌布要等主執行緒，而那時引擎正鎖著。
 - 試看：`Engine::try_on` 可以一直換，最後叫 `try_back` 或 `try_keep`。啟動時叫一次 `try_recover`，上次試看到一半當掉的話會換回來。當下換不回去的（螢幕或硬碟拔掉了、系統拒絕、mac 上試看的空間不在眼前）記在圖庫裡，之後 `signal` 時再試，`resident::run` 開始時和閒著時也會試。系統說不出原本是哪張圖（例如純色）就回 `Error::Original`。
 - 復原：移除用 `Store::put_back`，垃圾桶用 `Engine::untrash`，掛圖用 `Engine::undo`。
-- 改了螢幕間距後，橫跨的圖要重新掛一次才會變。
+- 改了裁切位置或螢幕間隔之後，叫一次 `Engine::refit`，正掛著那張的螢幕才會重裁。
+- 全部同一張用 `Engine::hang_all`，橫跨用 `hang_span`。有一個螢幕掛不上，其他的也會換回去。
 - mac 換完桌布要 0.2 到 0.3 秒才問得到新的（2026-12-29 實測），`Engine` 和 `resident` 都已經處理。
 
 ## 先這樣定的
