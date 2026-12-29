@@ -25,7 +25,7 @@ fn yard() -> Yard {
 impl Yard {
     fn watch(&self) -> Watch {
         let (store, runs) = (self.store.clone(), self.runs.clone());
-        let w = Watch::start(vec![self.pics.clone()], move || {
+        let w = Watch::start(self.store.dir(), vec![self.pics.clone()], move || {
             let s = import::run(&store, &[], &Options { threads: 2 }, &Control::default(), &|_| {}).unwrap();
             runs.lock().unwrap().push(s);
         });

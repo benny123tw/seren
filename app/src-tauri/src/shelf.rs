@@ -378,7 +378,7 @@ impl Shelf {
             let system = ["/System", "/Library", "C:\\Windows"].iter().any(|s| d.starts_with(s)) || d.starts_with(home.join("Library"));
             !system && *d != home && d.parent().is_some() && !have.iter().any(|h| d.starts_with(h))
         });
-        Ok(dirs.into_iter().map(|path| Guess { count: import::count(&path, MOST), path }).filter(|g| g.count > 1).collect())
+        Ok(dirs.into_iter().map(|path| Guess { count: import::count(self.store, &path, MOST), path }).filter(|g| g.count > 1).collect())
     }
 
     pub fn add(&self, paths: &[PathBuf], goal: Option<Goal>) -> Result<Option<Job>> {

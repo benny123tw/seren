@@ -147,14 +147,26 @@ fn scan(store: &Store, files: &[PathBuf], sum: &mut Summary) -> Result<(Vec<Job>
     let by_path: HashMap<&Path, _> = known.iter().map(|i| (i.path.as_path(), i)).collect();
     let skipped: HashMap<PathBuf, (Stamp, bool)> = store.skipped()?.into_iter().map(|(p, s, r)| (p, (s, r))).collect();
     let (mut jobs, mut back, mut gone): (Vec<Job>, Vec<i64>, Vec<i64>) = Default::default();
-    let mut queued = std::collections::HashSet::new();
+    let (mut joined, mut queued): (Vec<(i64, i64)>, std::collections::HashSet<PathBuf>) = Default::default();
+    let own = Own::of(store);
 
     let mut consider = |path: PathBuf, folder: Option<i64>, min_width: u32, asked: bool, sum: &mut Summary| {
         let Ok(meta) = fs::metadata(&path) else { return };
+        if own.has(&path) {
+            return;
+        }
+        // 圖庫只存得下 Unicode 的路徑
+        if path.to_str().is_none() {
+            sum.failed += 1;
+            return;
+        }
         let stamp = Stamp { bytes: meta.len(), modified: meta.modified().ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map_or(0, |d| d.as_millis() as i64) };
         if let Some(i) = by_path.get(path.as_path()) {
             if i.missing {
                 back.push(i.id);
+            }
+            if let (None, Some(f)) = (i.folder, folder) {
+                joined.push((i.id, f));
             }
             if i.bytes == stamp.bytes && i.modified == stamp.modified {
                 return;
@@ -187,7 +199,7 @@ fn scan(store: &Store, files: &[PathBuf], sum: &mut Summary) -> Result<(Vec<Job>
             store.set_online(f.id, true)?;
         }
         let mut blind: Vec<PathBuf> = vec![];
-        for e in WalkDir::new(&f.path).into_iter().filter_entry(|e| e.depth() == 0 || wanted(e.path())) {
+        for e in WalkDir::new(&f.path).into_iter().filter_entry(|e| !own.has(e.path()) && (e.depth() == 0 || wanted(e.path()))) {
             match e {
                 Ok(e) if e.file_type().is_file() && is_image(e.path()) => consider(e.into_path(), Some(f.id), f.min_width, false, sum),
                 Ok(_) => {}
@@ -203,10 +215,14 @@ fn scan(store: &Store, files: &[PathBuf], sum: &mut Summary) -> Result<(Vec<Job>
         );
         sum.unreadable.extend(blind);
     }
+    for i in known.iter().filter(|i| i.folder.is_none() && i.missing) {
+        consider(i.path.clone(), None, 0, false, sum);
+    }
     for p in files {
         consider(p.clone(), None, 0, true, sum);
     }
     gone.extend(known.iter().filter(|i| i.folder.is_none() && !i.missing && lost(&i.path) && i.path.parent().is_some_and(Path::exists)).map(|i| i.id));
+    store.join_folders(&joined)?;
     store.set_missing(&back, false)?;
     store.set_missing(&gone, true)?;
     sum.missing = gone.len();
@@ -230,6 +246,23 @@ pub(crate) fn wanted(p: &Path) -> bool {
     let name = p.file_name().unwrap_or_default().to_string_lossy();
     let pack = [".photoslibrary", ".app", ".bundle", ".madesktop", ".lrdata", ".lrlibrary"];
     !name.starts_with('.') && !pack.iter().any(|x| name.to_lowercase().ends_with(x))
+}
+
+/// 圖庫自己的資料夾。裡面的縮圖和裁好的桌布不能再收進來。
+pub(crate) struct Own([PathBuf; 2]);
+
+impl Own {
+    pub(crate) fn of(store: &Store) -> Self {
+        Self::at(store.dir())
+    }
+    pub(crate) fn at(dir: &Path) -> Self {
+        Own([dir.into(), dir.canonicalize().unwrap_or_else(|_| dir.into())])
+    }
+    pub(crate) fn has(&self, p: &Path) -> bool {
+        let [given, real] = &self.0;
+        // 資料夾可能是從捷徑走進來的，路徑看起來就不一樣
+        p.starts_with(given) || p.starts_with(real) || p.file_name() == real.file_name() && p.canonicalize().is_ok_and(|p| p == *real)
+    }
 }
 
 pub(crate) fn is_image(p: &Path) -> bool {
@@ -276,8 +309,9 @@ pub fn look(store: &Store, path: &Path) -> Result<(String, analyze::Analysis)> {
     Ok((hash, a))
 }
 
-pub fn count(folder: &Path, most: usize) -> usize {
-    let files = WalkDir::new(folder).into_iter().filter_entry(|e| e.depth() == 0 || wanted(e.path())).flatten();
+pub fn count(store: &Store, folder: &Path, most: usize) -> usize {
+    let own = Own::of(store);
+    let files = WalkDir::new(folder).into_iter().filter_entry(|e| !own.has(e.path()) && (e.depth() == 0 || wanted(e.path()))).flatten();
     files.take(most).filter(|e| e.file_type().is_file() && is_image(e.path())).count()
 }
 

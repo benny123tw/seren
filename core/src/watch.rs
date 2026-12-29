@@ -1,4 +1,4 @@
-use crate::import::{is_image, wanted};
+use crate::import::{Own, is_image, wanted};
 use notify::{Event, EventKind, RecursiveMode, Watcher, event::{MetadataKind, ModifyKind}};
 use std::{
     fs,
@@ -33,9 +33,11 @@ struct Root {
 type Mark = (Option<SystemTime>, u64, u64);
 
 impl Watch {
-    pub fn start(folders: Vec<PathBuf>, mut on: impl FnMut() + Send + 'static) -> Self {
+    /// `own` 是圖庫自己的資料夾，裡面的動靜不算。
+    pub fn start(own: &Path, folders: Vec<PathBuf>, mut on: impl FnMut() + Send + 'static) -> Self {
         let (tx, rx) = channel();
         let tell = tx.clone();
+        let own = Own::at(own);
         std::thread::spawn(move || {
             let handler = move |e: notify::Result<Event>| {
                 let _ = tell.send(Say::Seen(e.unwrap_or_default()));
@@ -61,7 +63,7 @@ impl Watch {
                         }
                         false
                     }
-                    Ok(Say::Seen(e)) => matters(&e, &roots),
+                    Ok(Say::Seen(e)) => matters(&e, &roots, &own),
                     Ok(Say::Stop) | Err(RecvTimeoutError::Disconnected) => return,
                     Err(RecvTimeoutError::Timeout) => false,
                 };
@@ -132,11 +134,14 @@ fn mark(p: &Path) -> Option<Mark> {
     Some((m.created().ok(), id.0, id.1))
 }
 
-fn matters(e: &Event, roots: &[Root]) -> bool {
+fn matters(e: &Event, roots: &[Root], own: &Own) -> bool {
     if matches!(e.kind, EventKind::Access(_) | EventKind::Modify(ModifyKind::Metadata(MetadataKind::AccessTime | MetadataKind::Extended))) {
         return false;
     }
     e.need_rescan() || e.paths.is_empty() || e.paths.iter().any(|p| {
+        if own.has(p) {
+            return false;
+        }
         let inside = roots.iter().find_map(|r| p.strip_prefix(&r.real).or_else(|_| p.strip_prefix(&r.path)).ok());
         inside.is_none_or(|i| i.components().all(|c| wanted(c.as_os_str().as_ref()))) && (is_image(p) || !p.is_file())
     })

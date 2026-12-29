@@ -218,7 +218,7 @@ fn house(app: &AppHandle) -> House {
         me.work(todo, &|scan| _ = tell.emit("scan", scan));
     });
     let stir = jobs.clone();
-    let watch = Watch::start(shelf.folders()?.into_iter().map(|f| f.path).collect(), move || _ = stir.send(Job::default()));
+    let watch = Watch::start(&dir, shelf.folders()?.into_iter().map(|f| f.path).collect(), move || _ = stir.send(Job::default()));
     Ok(Home { shelf, jobs, watch, notes })
 }
 

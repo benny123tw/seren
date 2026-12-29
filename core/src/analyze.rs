@@ -1,5 +1,5 @@
 use crate::{
-    Result,
+    Error, Result,
     color::{self, Lab, Swatch},
     decode::{Picture, decode},
 };
@@ -33,14 +33,15 @@ pub fn analyze(bytes: &[u8]) -> Result<Analysis> {
         average: color::average(&px),
         palette: color::palette(&px),
         print: Print::of(&small),
-        thumbs: [jpeg(&small), jpeg(&mid), jpeg(&big)],
+        thumbs: [jpeg(&small)?, jpeg(&mid)?, jpeg(&big)?],
     })
 }
 
-fn jpeg(img: &RgbImage) -> Vec<u8> {
+/// JPEG 最寬只能到 65,535 像素。
+fn jpeg(img: &RgbImage) -> Result<Vec<u8>> {
     let mut out = vec![];
-    JpegEncoder::new_with_quality(&mut out, 84).encode_image(img).expect("寫進記憶體不會失敗");
-    out
+    JpegEncoder::new_with_quality(&mut out, 84).encode_image(img).map_err(|_| Error::TooBig)?;
+    Ok(out)
 }
 
 const SIDE: usize = 16;

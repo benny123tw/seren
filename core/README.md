@@ -25,7 +25,7 @@ cargo test
 
 ## 介面怎麼接
 
-- `Watch::start` 一開始不會叫，先自己跑一次 `import::run`，之後在它的回呼裡跑就好，不會同時跑兩個。增減資料夾後要叫 `Watch::set`。
+- `Watch::start` 要給圖庫的資料夾（`Store::dir`），裡面的動靜不算。它一開始不會叫，先自己跑一次 `import::run`，之後在它的回呼裡跑就好，不會同時跑兩個。增減資料夾後要叫 `Watch::set`。
 - `import::run` 會擋住執行緒，放背景跑；`Control` 給介面按暫停。
 - 不在圖庫裡的桌布用 `import::look` 取縮圖和顏色，不會加進圖庫；`import::count` 數資料夾裡有幾張。
 - 要知道螢幕現在掛哪張，用 `Engine::current`，不要直接問 `Desktop`。

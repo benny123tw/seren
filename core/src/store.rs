@@ -354,6 +354,15 @@ impl Store {
         Ok(tx.commit()?)
     }
 
+    pub(crate) fn join_folders(&self, joined: &[(i64, i64)]) -> Result<()> {
+        let mut db = self.db();
+        let tx = db.transaction()?;
+        for (id, folder) in joined {
+            tx.execute("UPDATE image SET folder=?2 WHERE id=?1", [id, folder])?;
+        }
+        Ok(tx.commit()?)
+    }
+
     pub fn set_focus(&self, id: i64, f: Focus) -> Result<()> {
         self.db().execute("UPDATE image SET focus_x=?2,focus_y=?3 WHERE id=?1", params![id, f.x.clamp(0.0, 1.0), f.y.clamp(0.0, 1.0)])?;
         Ok(())

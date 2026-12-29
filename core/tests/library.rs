@@ -397,9 +397,9 @@ fn counting_pictures_skips_what_import_would_skip_and_gives_up_on_huge_folders()
         fs::create_dir_all(p.parent().unwrap()).unwrap();
         fs::write(p, "").unwrap();
     }
-    assert_eq!(import::count(&l.pics, 1000), 3);
-    assert!(import::count(&l.pics, 2) <= 2);
-    assert_eq!(import::count(&l.pics.join("沒有"), 1000), 0);
+    assert_eq!(import::count(&l.store, &l.pics, 1000), 3);
+    assert!(import::count(&l.store, &l.pics, 2) <= 2);
+    assert_eq!(import::count(&l.store, &l.pics.join("沒有"), 1000), 0);
 }
 
 #[test]
@@ -427,4 +427,56 @@ fn large_pictures_are_shrunk_but_never_blown_up() {
     assert!((400..800).contains(&h) && (w as f64 / h as f64 - 1.5).abs() < 0.01, "{w}×{h}");
     assert_eq!(size(2000), (1200, 800));
     assert!(render::large(&l.pics.join("沒有.png"), 400).is_err());
+}
+
+#[test]
+fn the_library_never_takes_in_its_own_files() {
+    let l = lab();
+    let root = l.pics.parent().unwrap();
+    l.save("a.png", &photo(1, 800, 700));
+    l.store.add_folder(root, 0).unwrap();
+    assert_eq!(l.scan().added, 1);
+    assert_eq!(l.scan(), Summary::default());
+    assert_eq!(import::count(&l.store, root, 1000), 1);
+    let thumb = l.store.thumb(&l.store.images().unwrap()[0].hash, 640);
+    assert_eq!(l.add(&[thumb]).added, 0);
+    l.store.add_folder(l.store.dir(), 0).unwrap();
+    #[cfg(unix)]
+    {
+        let link = tempfile::tempdir().unwrap();
+        std::os::unix::fs::symlink(root, link.path().join("捷徑")).unwrap();
+        assert_eq!(import::count(&l.store, &link.path().join("捷徑/"), 1000), 1);
+    }
+    assert_eq!(l.scan().added, 0);
+}
+
+#[test]
+fn a_picture_too_wide_for_a_thumbnail_does_not_stop_the_others() {
+    let l = lab();
+    l.save("a.png", &RgbImage::from_pixel(70_000, 4, Rgb([9, 9, 9])));
+    l.save("b.png", &photo(1, 400, 300));
+    l.store.add_folder(&l.pics, 0).unwrap();
+    let s = l.scan();
+    assert_eq!((s.added, s.failed), (1, 1), "{s:?}");
+}
+
+#[test]
+fn a_single_picture_joins_its_folder_and_can_come_back() {
+    let l = lab();
+    let (a, b) = (l.save("桌布/a.png", &photo(1, 400, 300)), l.save("b.png", &photo(2, 400, 300)));
+    l.add(&[a.clone(), b.clone()]);
+    let (ia, ib) = (l.id(&a), l.id(&b));
+
+    let away = b.with_extension("away");
+    fs::rename(&b, &away).unwrap();
+    assert_eq!(l.scan().missing, 1);
+    fs::rename(&away, &b).unwrap();
+    l.scan();
+    assert!(!l.store.image(ib).unwrap().missing);
+
+    let f = l.store.add_folder(&l.pics.join("桌布"), 0).unwrap();
+    l.scan();
+    assert_eq!((l.store.image(ia).unwrap().folder, l.store.image(ib).unwrap().folder), (Some(f), None));
+    fs::remove_dir_all(l.pics.join("桌布")).unwrap();
+    assert_eq!(l.scan().missing, 1);
 }
