@@ -1,0 +1,18 @@
+{
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "create": false,
+        "title": "Seren",
+        "width": 1296,
+        "height": 820,
+        "minWidth": 900,
+        "minHeight": 560,
+        "visible": false,
+        "decorations": false,
+        "shadow": true
+      }
+    ]
+  }
+}
