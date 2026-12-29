@@ -287,6 +287,44 @@ fn asking_for_the_next_one_at_night_never_gives_the_same_picture() {
 }
 
 #[test]
+fn asking_at_night_goes_to_a_bright_one_when_the_other_dark_file_is_gone() {
+    let b = bench(&[20, 30, 200]);
+    let mut e = Engine::new(&b.store);
+    let (a, now) = (b.album(Schedule { night_dark: true, ..PLAIN }), at("2026-12-29T22:00"));
+    e.hang_album(&b.desk, "A", a, &now).unwrap();
+    assert_eq!(b.showing("A"), b.ids[0]);
+    fs::remove_file(b.store.image(b.ids[1]).unwrap().path).unwrap();
+    e.hang_album(&b.desk, "A", a, &now).unwrap();
+    assert_eq!(b.showing("A"), b.ids[2]);
+}
+
+#[test]
+fn asking_for_the_next_one_skips_what_was_put_up_outside() {
+    let b = bench(&[50, 100]);
+    let (a, now) = (b.album(PLAIN), at("2026-12-29T12:00"));
+    Engine::new(&b.store).hang_album(&b.desk, "A", a, &now).unwrap();
+    assert_eq!(b.showing("A"), b.ids[0]);
+    b.desk.set("A", &b.store.image(b.ids[1]).unwrap().path).unwrap();
+    Engine::new(&b.store).hang_album(&b.desk, "A", a, &now).unwrap();
+    assert_eq!(b.showing("A"), b.ids[0]);
+}
+
+#[test]
+fn nothing_else_changes_a_screen_during_a_try_on() {
+    let b = bench(&[50, 100, 150]);
+    let (mut e, a, now) = (Engine::new(&b.store), b.album(PLAIN), at("2026-12-29T12:00"));
+    let before = e.hang_album(&b.desk, "A", a, &now).unwrap();
+    e.try_on(&b.desk, "A", b.ids[2]).unwrap();
+    let tried = b.desk.current("A");
+    assert!(matches!(e.hang_album(&b.desk, "A", a, &now), Err(Error::Trying)));
+    assert!(matches!(e.undo(&b.desk, &before), Err(Error::Trying)));
+    assert_eq!(b.desk.current("A"), tried);
+    e.hang_album(&b.desk, "B", a, &now).unwrap();
+    e.try_back(&b.desk).unwrap();
+    assert_eq!(b.showing("A"), b.ids[0]);
+}
+
+#[test]
 fn starting_an_album_at_night_keeps_the_dark_picture_that_is_already_up() {
     let b = bench(&[20, 200, 210]);
     let mut e = Engine::new(&b.store);

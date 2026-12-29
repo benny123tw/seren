@@ -24,6 +24,8 @@ pub enum Error {
     NotFound(String),
     #[error("合輯裡沒有可以掛的圖")]
     Empty,
+    #[error("這個螢幕正在試看，結束後才能換")]
+    Trying,
     #[error("系統拒絕換桌布：{0}")]
     Desktop(String),
     #[error("丟不進垃圾桶：{0}")]
@@ -51,6 +53,7 @@ impl Error {
             Error::Original => "original",
             Error::NotFound(_) => "not-found",
             Error::Empty => "empty",
+            Error::Trying => "trying",
             Error::Desktop(_) => "desktop",
             Error::Trash(_) => "trash",
             Error::Taken(_) => "taken",

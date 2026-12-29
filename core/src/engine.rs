@@ -271,8 +271,12 @@ impl<'a> Engine<'a> {
     fn tried(&self, display: &str) -> bool {
         self.trying.as_ref().is_some_and(|t| t.before.display == display)
     }
+    fn free(&self, display: &str) -> Result<()> {
+        if self.tried(display) { Err(Error::Trying) } else { Ok(()) }
+    }
 
     pub fn hang_album(&mut self, desk: &dyn Desktop, display: &str, album: i64, now: &ZonedDateTime) -> Result<Before> {
+        self.free(display)?;
         let (d, before) = (Self::display(desk, display)?, self.before(desk, display)?);
         let turned = self.store.album(album)?.turned;
         let shared = self.store.walls()?.iter().any(|w| w.display != display && w.target == Target::Album(album));
@@ -363,6 +367,7 @@ impl<'a> Engine<'a> {
     }
 
     pub fn undo(&self, desk: &dyn Desktop, b: &Before) -> Result<()> {
+        self.free(&b.display)?;
         let on: Vec<PathBuf> = self.store.wall(&b.display)?.into_iter().map(|w| w.file).collect();
         self.back(desk, b, &on)
     }
@@ -525,23 +530,28 @@ impl<'a> Engine<'a> {
                 pool.push(i);
             }
         }
+        let walls = self.store.walls()?;
+        // 使用者可能在別的地方換過，照真正掛著的算
+        let facing: Vec<Option<i64>> = on
+            .iter()
+            .map(|d| {
+                let w = walls.iter().find(|w| w.display == d.id);
+                let other = self.current(desk, &d.id).filter(|f| w.is_none_or(|w| !same(f, &w.file)));
+                other.and_then(|f| pool.iter().find(|i| same(&i.path, &f))).map(|i| i.id).or(w.map(|w| w.image))
+            })
+            .collect();
+        let showing: Vec<i64> = facing.iter().flatten().copied().collect();
         let mut light = vec![];
         if plan.night_dark && is_night(now) {
             (pool, light) = pool.into_iter().partition(|i| i.average.tone() == Tone::Dark);
         }
-        let walls = self.store.walls()?;
-        let showing: Vec<i64> = on.iter().filter_map(|d| walls.iter().find(|w| w.display == d.id)).map(|w| w.image).collect();
-        // 使用者自己要換，暗的又只剩眼前這張，就也挑亮的，不然按了像沒反應
-        if asked && pool.iter().all(|i| showing.contains(&i.id)) {
-            pool.append(&mut light);
-        }
         let (mut round, mut out) = (self.store.round(album)?, vec![]);
         round.seen.retain(|id| order.contains(id));
-        for d in on {
+        for (d, mine) in on.iter().zip(&facing) {
             let (seen, mut refused) = (round.seen.clone(), 0);
-            let mine = walls.iter().find(|w| w.display == d.id).map(|w| w.image);
             let result = loop {
-                if pool.is_empty() {
+                // 使用者自己要換，暗的又只剩眼前這張，就也挑亮的，不然按了像沒反應
+                if pool.is_empty() || asked && pool.iter().all(|i| showing.contains(&i.id)) {
                     pool.append(&mut light);
                 }
                 let ids: Vec<i64> = pool.iter().map(|i| i.id).collect();
