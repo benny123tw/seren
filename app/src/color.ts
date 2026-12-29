@@ -1,3 +1,4 @@
+import { ref, watchEffect } from 'vue'
 import type { Swatch } from './api'
 
 const byte = (v: number) => {
@@ -54,6 +55,13 @@ export function dress(palette: Swatch[], dark: boolean) {
   root.classList.toggle('dark', dark)
   root.style.colorScheme = dark ? 'dark' : 'light'
   for (const [k, v] of Object.entries(tint(palette, dark))) root.style.setProperty(k, v)
+}
+
+export function follow(palette: () => Swatch[]) {
+  const night = matchMedia('(prefers-color-scheme: dark)')
+  const dark = ref(night.matches)
+  night.addEventListener('change', (e) => (dark.value = e.matches))
+  watchEffect(() => dress(palette(), dark.value))
 }
 
 export const HUES = ['粉紅', '紅', '橘', '黃', '黃綠', '綠', '青綠', '青', '藍', '靛', '紫', '紫紅', '灰階']

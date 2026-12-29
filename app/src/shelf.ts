@@ -1,4 +1,5 @@
 import { listen } from '@tauri-apps/api/event'
+import { open } from '@tauri-apps/plugin-dialog'
 import { added } from './albums'
 import { computed, reactive, ref, shallowRef, triggerRef, watch } from 'vue'
 import { api, type Album, type Fail, type Filter, type Fit, type Folder, type Goal, type Scan, type Screen, type Sort, type Summary, type Tidy, type Tile, type Tried } from './api'
@@ -43,7 +44,7 @@ export function choose(ids: number[]) {
 export const toggle = (id: number) => choose(chosen.value.includes(id) ? chosen.value.filter((i) => i !== id) : [...chosen.value, id])
 
 export const albums = shallowRef<Album[]>([])
-export type Page = 'library' | 'albums' | 'desk' | 'tidy'
+export type Page = 'library' | 'albums' | 'desk' | 'tidy' | 'settings'
 export const page = ref<Page>('library')
 export const album = shallowRef<number | null>(null)
 export const opened = computed(() => albums.value.find((a) => a.id === album.value))
@@ -84,7 +85,7 @@ export const empty = computed(
 )
 
 const count = (n: number) => n.toLocaleString()
-function report(s: Summary) {
+export function report(s: Summary) {
   const bad = [
     s.failed && `${count(s.failed)} 張讀不了`,
     s.in_cloud && `${count(s.in_cloud)} 張還在雲端，下載後會自動加進來`,
@@ -159,6 +160,11 @@ export async function add(paths: string[], goal: Goal | null = null) {
   } catch (e) {
     sorry(e)
   }
+}
+
+export async function browse() {
+  const dir = await open({ directory: true, multiple: true, title: '選擇放桌布的資料夾' })
+  if (dir) await add([dir].flat())
 }
 
 export async function pause(on: boolean) {

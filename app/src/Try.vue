@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { emit } from '@tauri-apps/api/event'
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef, watchEffect } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef } from 'vue'
 import { api, mac, thumb, type Fail, type Swatch, type Trial } from './api'
-import { dress } from './color'
+import { follow } from './color'
 
 const panel = useTemplateRef('panel')
 const info = shallowRef<Trial | null>(null)
@@ -11,10 +11,7 @@ const at = ref(0)
 const trouble = ref('')
 const why = (e: unknown) => (trouble.value = (e as Fail)?.message ?? String(e))
 
-const night = matchMedia('(prefers-color-scheme: dark)')
-const dark = ref(night.matches)
-night.addEventListener('change', (e) => (dark.value = e.matches))
-watchEffect(() => dress(palette.value, dark.value))
+follow(() => palette.value)
 
 const n = computed(() => info.value?.tiles.length ?? 0)
 const tile = computed(() => info.value?.tiles[at.value])

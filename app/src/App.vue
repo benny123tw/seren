@@ -2,12 +2,11 @@
 import { listen } from '@tauri-apps/api/event'
 import { getCurrentWebview } from '@tauri-apps/api/webview'
 import { getCurrentWindow } from '@tauri-apps/api/window'
-import { open } from '@tauri-apps/plugin-dialog'
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef, watch, watchEffect } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import { api, mac, thumb, type Goal, type Tile } from './api'
-import { dress } from './color'
+import { follow } from './color'
 import Console from './Console.vue'
-import { hang, undo } from './desk'
+import { hang, lookSettings, settings, undo } from './desk'
 import { back, untidy } from './tidy'
 import Desktop from './Desktop.vue'
 import Detail from './Detail.vue'
@@ -17,14 +16,12 @@ import { create, filing, order, spinChosen, takeOut } from './albums'
 import Albums from './Albums.vue'
 import Head from './Head.vue'
 import Into from './Into.vue'
+import Settings from './Settings.vue'
 import Tidy from './Tidy.vue'
-import { add, album, albums, arriving, big, broken, choose, chosen, clearFilter, drag, empty, filtering, found, go, list, loaded, many, notice, opened, page, picked, say, screen, screens, SIZES, size, start, step, tiles, toggle, trying, tryOn, type Page } from './shelf'
+import { add, album, albums, arriving, big, broken, browse, choose, chosen, clearFilter, drag, empty, filtering, found, go, list, load, loaded, many, notice, opened, page, picked, say, screen, screens, SIZES, size, sorry, start, step, tiles, toggle, trying, tryOn, type Page } from './shelf'
 import { Wall } from './wall'
 
-const night = matchMedia('(prefers-color-scheme: dark)')
-const dark = ref(night.matches)
-night.addEventListener('change', (e) => (dark.value = e.matches))
-watchEffect(() => dress(screens.value.find((s) => s.main)?.palette ?? [], dark.value))
+follow(() => screens.value.find((s) => s.main)?.palette ?? [])
 
 const box = useTemplateRef('box')
 const sheet = useTemplateRef('sheet')
@@ -177,10 +174,6 @@ function roll(e: WheelEvent) {
   rolled = 0
 }
 
-async function browse() {
-  const dir = await open({ directory: true, multiple: true, title: '選擇放桌布的資料夾' })
-  if (dir) await add([dir].flat())
-}
 const typing = () => document.activeElement instanceof HTMLInputElement && document.activeElement.type === 'text'
 const peek = () => (picked.value === null ? say('先選一張圖') : (big.value = !big.value))
 const put = () => (many.value.length ? (opened.value ? say('一次只能掛一張') : spinChosen()) : picked.value === null ? say('先選一張圖') : screen.value && hang(screen.value.id, picked.value))
@@ -193,6 +186,7 @@ const acts: Record<string, () => void> = {
   albums: () => turn('albums'),
   desk: () => turn('desk'),
   tidy: () => turn('tidy'),
+  settings: () => (mac ? void api.prefs().catch(sorry) : go('settings')),
   into: () => (chosen.value.length ? (filing.value = true) : say('先選一張圖')),
   all: () => {
     if (typing()) document.execCommand('selectAll')
@@ -211,7 +205,19 @@ const acts: Record<string, () => void> = {
   smaller: () => zoom(-1),
   undo: () => (typing() ? document.execCommand('undo') : revert()),
 }
-const KEYS: Record<string, string> = { n: 'new', l: 'into', a: 'all', 1: 'library', 2: 'albums', 3: 'desk', 4: 'tidy', o: 'add', f: 'find', '=': 'bigger', '+': 'bigger', '-': 'smaller', t: 'try', z: 'undo' }
+const KEYS: Record<string, string> = { n: 'new', l: 'into', a: 'all', 1: 'library', 2: 'albums', 3: 'desk', 4: 'tidy', ',': 'settings', o: 'add', f: 'find', '=': 'bigger', '+': 'bigger', '-': 'smaller', t: 'try', z: 'undo' }
+
+const more = ref(false)
+const MORE: ([string, string, string] | null)[] = [
+  ['add', '加入資料夾…', 'Ctrl+O'],
+  ['new', '新合輯', 'Ctrl+N'],
+  null,
+  ['undo', '復原', 'Ctrl+Z'],
+  ['bigger', '縮圖放大', 'Ctrl++'],
+  ['smaller', '縮圖縮小', 'Ctrl+-'],
+  null,
+  ['settings', '設定', 'Ctrl+,'],
+]
 
 const onButton = (e: Event) => e.target instanceof Element && e.target.matches('button:focus-visible')
 
@@ -230,6 +236,7 @@ function key(e: KeyboardEvent) {
     else if (big.value) big.value = false
     else if (chosen.value.length) choose([])
     else if (opened.value) go('albums')
+    else if (page.value === 'settings') go('library')
   } else if (!walled.value && !big.value) {
     return
   } else if ((e.key === 'Backspace' || e.key === 'Delete') && opened.value && !big.value) {
@@ -270,6 +277,7 @@ onMounted(async () => {
   // 會擋下捲動的監聽器讓每次捲動都要等主執行緒，mac 用不到就不裝
   if (!mac) box.value!.addEventListener('wheel', roll, { passive: false })
   offs.push(await listen<string>('menu', (e) => !trying.value && acts[e.payload]?.()))
+  offs.push(await listen<string>('shelf', (e) => e.payload !== win.label && Promise.all([load(), settings.value && lookSettings()]).catch(sorry)))
   offs.push(
     await getCurrentWebview().onDragDropEvent(({ payload: p }) => {
       dropping.value = p.type === 'enter' || p.type === 'over' ? landing(p.position) : null
@@ -294,6 +302,7 @@ watch(
 watch(chosen, (ids) => ids.length || (filing.value = false))
 
 const walled = computed(() => page.value === 'library' || !!opened.value)
+const first = computed(() => empty.value && page.value !== 'settings')
 async function jump(id: number) {
   if (!walled.value) go('library')
   await nextTick()
@@ -323,9 +332,12 @@ async function jump(id: number) {
     </div>
   </div>
 
-  <template v-if="loaded && !walled && !empty && !broken">
+  <template v-if="loaded && !walled && !first && !broken">
     <Desktop v-if="page === 'desk'" :inert="!!large" />
     <Tidy v-else-if="page === 'tidy'" />
+    <div v-else-if="page === 'settings'" class="desktop">
+      <div class="prefs"><h1 class="kai">設定</h1><Settings /></div>
+    </div>
     <Albums v-else />
   </template>
 
@@ -333,7 +345,7 @@ async function jump(id: number) {
     <h1 class="kai">圖庫打不開</h1>
     <p class="dim">{{ broken.message }}</p>
   </div>
-  <div v-else-if="empty" class="start">
+  <div v-else-if="first" class="start">
     <h1 class="kai">{{ list.length ? '桌面上現在的圖，已經在圖庫裡了' : '你的桌布放在哪裡？' }}</h1>
     <p class="dim">{{ list.length ? '再告訴 Seren 其他桌布放在哪。' : '' }}檔案會留在原處，不搬動也不改名。</p>
     <div class="stage" :style="{ width: `${stage?.map.w ?? 0}px`, height: `${stage?.map.h ?? 0}px` }"><Screens ref="stage" big :width="600" :height="196" /></div>
@@ -366,7 +378,7 @@ async function jump(id: number) {
         <button class="icon" aria-label="下一張" title="下一張" @click="step(1)"><svg width="8" height="12" viewBox="0 0 8 12"><path d="M1 1l5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></svg></button>
       </div>
     </template>
-    <template v-else-if="!empty && !broken">
+    <template v-else-if="!first && !broken">
       <nav class="nav glass">
         <button :class="{ on: page === 'library' }" :aria-current="page === 'library'" @click="go('library')">圖庫</button>
         <button :class="{ on: page === 'albums' }" :aria-current="page === 'albums'" @click="go('albums')">合輯</button>
@@ -379,6 +391,7 @@ async function jump(id: number) {
     </template>
     <template v-if="!mac">
       <span v-if="!large" class="grow" data-tauri-drag-region />
+      <button v-if="!broken" class="icon" aria-label="更多" title="更多" aria-haspopup="menu" :aria-expanded="more" @click="more = !more"><svg width="16" height="4" viewBox="0 0 16 4"><path d="M2 2h.01M8 2h.01M14 2h.01" stroke="currentColor" stroke-width="3" stroke-linecap="round" /></svg></button>
       <div class="caps">
         <button aria-label="縮到最小" @click="win.minimize()"><svg width="10" height="10"><path d="M0 5h10" stroke="currentColor" /></svg></button>
         <button aria-label="放到最大" @click="win.toggleMaximize()"><svg width="10" height="10"><rect x=".5" y=".5" width="9" height="9" rx="1.4" fill="none" stroke="currentColor" /></svg></button>
@@ -387,11 +400,21 @@ async function jump(id: number) {
     </template>
   </div>
 
-  <div v-show="!large && page !== 'desk' && page !== 'tidy'"><Console v-if="loaded && !broken" ref="desk" @roll="wheel" @jump="jump" /></div>
+  <template v-if="more">
+    <div style="position: absolute; inset: 0" @pointerdown="more = false" />
+    <div class="pop menu rise more" role="menu" @keydown.esc.stop="more = false">
+      <template v-for="(m, k) in MORE" :key="k">
+        <button v-if="m" role="menuitem" @click="((more = false), acts[m[0]]())"><span>{{ m[1] }}</span><small class="dim">{{ m[2] }}</small></button>
+        <hr v-else />
+      </template>
+    </div>
+  </template>
+
+  <div v-show="!large && !['desk', 'tidy', 'settings'].includes(page)"><Console v-if="loaded && !broken" ref="desk" @roll="wheel" @jump="jump" /></div>
 
   <Into v-if="filing && chosen.length" />
 
-  <div v-if="notice" class="pop toast" :class="{ high: page === 'desk' && !large, brief: page === 'tidy' && !empty }" role="status">
+  <div v-if="notice" class="pop toast" :class="{ high: page === 'desk' && !large, brief: page === 'tidy' && !empty, last: page === 'settings' }" role="status">
     <span>{{ notice.text }}</span><button v-if="notice.undo" @click="revert">復原 {{ mac ? '⌘Z' : 'Ctrl+Z' }}</button>
   </div>
   <img v-if="drag" class="ghost" :src="thumb(drag.tile.hash, 320)" alt="" :style="ghost!" />
