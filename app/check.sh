@@ -7,9 +7,10 @@
 #   ./check.sh 圖片資料夾 stuck    試看的面板讀不到資料，要自己還原。要接在 tour 後面，有合輯在輪播就會誤判
 #   ./check.sh 圖片資料夾 albums   合輯的每個操作。也要先跑過 tour
 #   ./check.sh 圖片資料夾 turn     沒開著時錯過的輪播，打開就補換。要接在 albums 後面
+#   ./check.sh 圖片資料夾 desk     桌面頁的每個操作。也要先跑過 tour
 #   ./check.sh 圖片資料夾 full     主視窗全螢幕時試看，會切換空間
 #   ./check.sh 圖片資料夾 speed   量捲動和換大小順不順。也要先跑過 tour，而且同時不要編譯別的東西
-#   ./check.sh 圖片資料夾 look     只截圖。NAME 是檔名，WIN=1 看 Windows 的樣子，THEME=dark 或 light，FINDER=true 打開找圖，BIG=true 打開大圖，ALBUMS=true 看合輯
+#   ./check.sh 圖片資料夾 look     只截圖。NAME 是檔名，WIN=1 看 Windows 的樣子，THEME=dark 或 light，FINDER=true 打開找圖，BIG=true 打開大圖，ALBUMS=true 看合輯，DESK=true 看桌面
 #
 # 截圖和暫時的圖庫放在 OUT，沒給就開一個暫存資料夾。視窗會蓋在最上面，跑完自己關。
 # 先編譯：pnpm build && (cd src-tauri && cargo build --features probe,tauri/custom-protocol)
@@ -32,7 +33,7 @@ SEREN_FAKE=$(find "$out/桌布" -type f | sort | head -3 | paste -sd: -)
 export SEREN_FAKE
 for run in "${@:-tour}"; do
   {
-    echo "window.SEREN_CHECK = { run: '$run', out: '$out', pics: '$pics', total: $(($(images | wc -l) + 3)), name: '${NAME:-看}', at: ${AT:-0.45}, finder: ${FINDER:-false}, big: ${BIG:-false}, albums: ${ALBUMS:-false} }"
+    echo "window.SEREN_CHECK = { run: '$run', out: '$out', pics: '$pics', total: $(($(images | wc -l) + 3)), name: '${NAME:-看}', at: ${AT:-0.45}, finder: ${FINDER:-false}, big: ${BIG:-false}, albums: ${ALBUMS:-false}, desk: ${DESK:-false} }"
     [ -z "$WIN" ] || echo "window.SEREN_OS = 'win'"
     [ -z "$THEME" ] || echo "{ const old = matchMedia.bind(window); window.matchMedia = (q) => (q.includes('color-scheme') ? { matches: '$THEME' === 'dark', addEventListener() {} } : old(q)) }"
     cat probe/check.js
