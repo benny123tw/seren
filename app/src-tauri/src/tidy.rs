@@ -3,7 +3,7 @@ use seren_core::{
     Error, Result, display, duplicates,
     engine::Trashed,
     import,
-    store::{Folder, Image},
+    store::Image,
 };
 use serde::{Deserialize, Serialize};
 use std::{
@@ -152,10 +152,6 @@ impl Shelf {
             steps.push(Step::Both(self.store.keep_both(&p.keep)?));
         }
         Ok(())
-    }
-
-    fn folder(&self, id: i64) -> Result<Folder> {
-        self.store.folders()?.into_iter().find(|f| f.id == id).ok_or_else(|| Error::NotFound(format!("資料夾 {id}")))
     }
 
     pub fn relink(&self, what: What, to: &Path) -> Result<usize> {

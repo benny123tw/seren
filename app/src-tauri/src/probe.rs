@@ -9,7 +9,7 @@ use std::{
     sync::{Mutex, mpsc},
     time::{Duration, Instant},
 };
-use tauri::{AppHandle, WebviewWindow, WebviewWindowBuilder, Wry};
+use tauri::{AppHandle, Manager, WebviewWindow, WebviewWindowBuilder, Wry};
 
 type Reply<T> = Result<T, String>;
 
@@ -23,10 +23,14 @@ pub fn desk() -> Option<Desk> {
 
 struct Crate(PathBuf);
 
-/// 有假桌面就一定要用假垃圾桶，測試才不會動到真的。
-pub fn bin() -> Option<Can> {
+/// 有假桌面，其他會動到系統的地方也一定要用假的，放在圖庫旁邊。
+pub fn beside(what: &str) -> Option<PathBuf> {
     std::env::var_os("SEREN_FAKE")?;
-    let dir = PathBuf::from(std::env::var_os("SEREN_LIBRARY").expect("假桌面要配暫時的圖庫")).with_extension("垃圾桶");
+    Some(PathBuf::from(std::env::var_os("SEREN_LIBRARY").expect("假桌面要配暫時的圖庫")).with_extension(what))
+}
+
+pub fn bin() -> Option<Can> {
+    let dir = beside("垃圾桶")?;
     std::fs::create_dir_all(&dir).expect("開不了假垃圾桶");
     Some(Box::new(Crate(dir)))
 }
@@ -113,6 +117,34 @@ pub fn reopen() {
         let me: *mut AnyObject = msg_send![app, delegate];
         let _: bool = msg_send![me, applicationShouldHandleReopen: app, hasVisibleWindows: false];
     }
+}
+
+/// 真的去按選單，不是假裝收到事件。
+#[tauri::command]
+pub fn press(top: String, item: String) -> bool {
+    unsafe {
+        let app: *mut AnyObject = msg_send![class!(NSApplication), sharedApplication];
+        let bar: *mut AnyObject = msg_send![app, mainMenu];
+        let inside = |m: *mut AnyObject, name: &str| -> (*mut AnyObject, isize) {
+            let at: isize = msg_send![m, indexOfItemWithTitle: &*NSString::from_str(name)];
+            (m, at)
+        };
+        let (_, at) = inside(bar, &top);
+        if at < 0 {
+            return false;
+        }
+        let head: *mut AnyObject = msg_send![bar, itemAtIndex: at];
+        let (menu, at) = inside(msg_send![head, submenu], &item);
+        if at >= 0 {
+            let _: () = msg_send![menu, performActionForItemAtIndex: at];
+        }
+        at >= 0
+    }
+}
+
+#[tauri::command(async)]
+pub fn windows(app: AppHandle) -> Vec<(String, bool)> {
+    app.webview_windows().into_iter().map(|(name, w)| (name, w.is_visible().unwrap_or(false))).collect()
 }
 
 #[link(name = "CoreGraphics", kind = "framework")]

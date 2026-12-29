@@ -1,5 +1,5 @@
 use tauri::{
-    AppHandle, Emitter, Wry,
+    AppHandle, Emitter, Manager, Wry,
     menu::{Menu, MenuItem, PredefinedMenuItem as Std, Submenu},
 };
 
@@ -15,6 +15,8 @@ pub fn set(app: &AppHandle) -> tauri::Result<()> {
                 true,
                 &[
                     &Std::about(app, Some("關於 Seren"), None)?,
+                    &line()?,
+                    &own("settings", "設定…", "Cmd+,")?,
                     &line()?,
                     &Std::hide(app, Some("隱藏 Seren"))?,
                     &Std::hide_others(app, Some("隱藏其他"))?,
@@ -62,6 +64,10 @@ pub fn set(app: &AppHandle) -> tauri::Result<()> {
         ],
     )?;
     app.set_menu(menu)?;
-    app.on_menu_event(|app, e| _ = app.emit("menu", e.id().as_ref()));
+    app.on_menu_event(|app, e| {
+        // 在設定視窗按 ⌘Z，要復原的是設定，不是主視窗裡挑到一半的東西
+        let there = app.get_webview_window(crate::prefs::WINDOW).is_some_and(|w| w.is_focused().unwrap_or(false));
+        let _ = app.emit(if there { "settings-menu" } else { "menu" }, e.id().as_ref());
+    });
     Ok(())
 }

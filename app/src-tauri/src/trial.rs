@@ -97,6 +97,9 @@ pub fn try_ready(app: AppHandle, trial: State<Trial>, panel: WebviewWindow) -> R
     {
         n.full = true;
     }
+    if let Some(w) = app.get_webview_window(crate::prefs::WINDOW) {
+        let _ = w.close();
+    }
     panel.show().and_then(|_| panel.set_focus()).map_err(trouble)?;
     main.map_or(Ok(()), |w| w.hide()).map_err(trouble)
 }

@@ -109,6 +109,15 @@ pub struct Detail {
 }
 
 #[derive(Debug, Serialize)]
+pub struct Place {
+    pub id: i64,
+    pub path: String,
+    pub min_width: u32,
+    pub online: bool,
+    pub count: usize,
+}
+
+#[derive(Debug, Serialize)]
 pub struct Guess {
     pub path: PathBuf,
     pub count: usize,
@@ -149,6 +158,7 @@ pub enum Step {
     Trash(Vec<Trashed>),
     Taken(Option<Folder>, Vec<Taken>),
     Place(Option<Folder>, Vec<Image>),
+    Width(i64, u32),
 }
 
 pub type Desk = Box<dyn Desktop + Send + Sync>;
@@ -205,6 +215,27 @@ impl Shelf {
 
     pub fn folders(&self) -> Result<Vec<Folder>> {
         self.store.folders()
+    }
+
+    pub fn places(&self) -> Result<Vec<Place>> {
+        let n = self.store.tally()?;
+        let of = |f: Folder| Place { id: f.id, path: short(&f.path), min_width: f.min_width, online: f.online, count: n.get(&f.id).copied().unwrap_or(0) };
+        Ok(self.folders()?.into_iter().map(of).collect())
+    }
+
+    pub(crate) fn folder(&self, id: i64) -> Result<Folder> {
+        self.folders()?.into_iter().find(|f| f.id == id).ok_or_else(|| Error::NotFound(format!("資料夾 {id}")))
+    }
+
+    /// 只收這個寬度以上的圖。回傳拿掉了幾張。
+    pub fn narrow(&self, folder: i64, width: u32) -> Result<usize> {
+        let mut last = hold(&self.undo);
+        let was = self.folder(folder)?.min_width;
+        let taken = self.store.set_min_width(folder, width)?;
+        let n = taken.len();
+        *last = vec![Step::Taken(None, taken), Step::Width(folder, was)];
+        self.reload()?;
+        Ok(n)
     }
 
     pub fn find(&self, filter: &Filter, sort: Sort) -> Found {
@@ -324,6 +355,7 @@ impl Shelf {
                 Step::Gone(g) => self.store.put_album(g),
                 Step::Focus(i, at) => self.focus(*i, *at),
                 Step::Both(pairs) => self.store.ask_again(pairs),
+                Step::Width(f, was) => self.store.set_min_width(*f, *was).and_then(|_| self.reload()),
                 Step::Trash(all) => self.fetch(all, &mut lost),
                 Step::Taken(f, taken) => f.as_ref().map_or(Ok(()), |f| self.store.put_folder(f)).and_then(|_| self.store.put_back(taken)).and_then(|_| self.reload()),
                 Step::Place(f, was) => {
@@ -665,6 +697,54 @@ pub(crate) mod tests {
         assert_eq!((last.found, last.done), (41, 41));
         assert!(matches!(&last.end, Some(End::Done(s)) if s.added == 40 && s.failed == 1));
         assert!(told[..told.len() - 1].iter().all(|s| s.end.is_none()));
+    }
+
+    #[test]
+    fn a_folder_can_be_told_to_take_wide_pictures_only() {
+        let b = bench();
+        let dir = b.root.join("下載");
+        for (n, w) in [("窄", 300), ("寬", 900)] {
+            fs::create_dir_all(&dir).unwrap();
+            RgbImage::from_pixel(w, 200, Rgb([w as u8, 80, 90])).save(dir.join(format!("{n}.png"))).unwrap();
+        }
+        b.scan(b.shelf.add(&[dir], None).unwrap().unwrap());
+        let look = || b.shelf.places().unwrap().into_iter().map(|p| (p.min_width, p.count)).collect::<Vec<_>>();
+        let (id, narrow) = (b.shelf.places().unwrap()[0].id, b.id("窄.png"));
+        assert_eq!(look(), [(0, 2)]);
+        assert_eq!(b.shelf.narrow(id, 600).unwrap(), 1);
+        b.scan(Job::default());
+        assert_eq!((look(), b.shelf.tiles().len()), (vec![(600, 1)], 1));
+        assert!(b.shelf.undo().unwrap());
+        b.scan(Job::default());
+        assert_eq!((look(), b.id("窄.png")), (vec![(0, 2)], narrow));
+
+        b.shelf.narrow(id, 600).unwrap();
+        assert_eq!(b.shelf.narrow(id, 0).unwrap(), 0);
+        b.scan(Job::default());
+        assert_eq!(look(), [(0, 2)]);
+        assert!(b.shelf.undo().unwrap());
+        assert_eq!(look(), [(600, 1)], "復原後，剛補進來的又拿掉");
+        assert_eq!(b.shelf.narrow(99, 0).unwrap_err().code(), "not-found");
+    }
+
+    #[test]
+    fn removing_a_folder_and_undoing_brings_everything_back() {
+        let b = bench();
+        let dir = b.root.join("下載");
+        fs::create_dir_all(&dir).unwrap();
+        for n in 1..4 {
+            RgbImage::from_pixel(300, 200, Rgb([n * 60, 80, 90])).save(dir.join(format!("{n}.png"))).unwrap();
+        }
+        b.scan(b.shelf.add(&[dir], None).unwrap().unwrap());
+        let (was, id) = (b.shelf.tiles(), b.shelf.places().unwrap()[0].id);
+        b.shelf.hang("左", b.id("2.png")).unwrap();
+        assert_eq!(b.shelf.forget(crate::tidy::What::Folder(id)).unwrap(), 3);
+        b.scan(Job::default());
+        assert!(b.shelf.places().unwrap().is_empty() && b.shelf.tiles().is_empty());
+        assert!(b.shelf.screens().unwrap()[0].hash.is_some(), "正掛著的還是看得到");
+        assert!(b.shelf.undo().unwrap());
+        b.scan(Job::default());
+        assert_eq!((b.shelf.tiles(), b.shelf.places().unwrap()[0].count), (was, 3));
     }
 
     #[test]

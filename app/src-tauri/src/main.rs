@@ -3,28 +3,30 @@
 use seren_core::{
     display::Focus,
     events::{Event, Events, on_battery},
+    login::QUIET,
     resident::Note,
     rotate::Schedule,
     search::{Filter, Sort},
-    store::{Folder, Settings},
+    store::Settings,
     watch::Watch,
 };
 use albums::{Album, Goal};
 use serde::Serialize;
-use shelf::{Can, Desk, Detail, Fail, Fit, Found, Guess, Job, Screen, Shelf, Tile};
+use shelf::{Can, Desk, Detail, Fail, Fit, Found, Guess, Job, Place, Screen, Shelf, Tile};
 use tidy::{Pile, Tidy, Tossed, What};
 use std::{
     cell::RefCell,
     path::PathBuf,
     sync::{Arc, mpsc::{Receiver, Sender, channel}},
 };
-use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WebviewWindowBuilder, http, webview::PageLoadEvent};
+use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WebviewWindow, WebviewWindowBuilder, http, webview::PageLoadEvent};
 #[cfg(target_os = "macos")]
-use tauri::{WebviewWindow, WindowEvent};
+use tauri::WindowEvent;
 
 mod albums;
 #[cfg(target_os = "macos")]
 mod menu;
+mod prefs;
 #[cfg(all(feature = "probe", target_os = "macos"))]
 mod probe;
 mod shelf;
@@ -56,10 +58,17 @@ fn at<'a>(h: &'a State<House>) -> Reply<&'a Home> {
     h.as_ref().map_err(Clone::clone)
 }
 
+/// 主視窗和設定視窗都開著時，一邊改了東西，另一邊要重讀。
+fn tell(w: &WebviewWindow) {
+    if w.webview_windows().len() > 1 {
+        let _ = w.emit("shelf", w.label());
+    }
+}
+
 #[derive(Serialize)]
 struct Open {
     tiles: Vec<Tile>,
-    folders: Vec<Folder>,
+    folders: Vec<Place>,
 }
 
 // 全部標成 async，在別的執行緒跑。主執行緒要留給系統，見 `Shelf::engine`。
@@ -67,7 +76,7 @@ struct Open {
 #[tauri::command(async)]
 fn open(h: State<House>) -> Reply<Open> {
     let s = &at(&h)?.shelf;
-    Ok(Open { tiles: s.tiles(), folders: s.folders()? })
+    Ok(Open { tiles: s.tiles(), folders: s.places()? })
 }
 
 #[tauri::command(async)]
@@ -115,15 +124,16 @@ fn settings(h: State<House>) -> Reply<Settings> {
 }
 
 #[tauri::command(async)]
-fn configure(h: State<House>, settings: Settings) -> Reply<()> {
+fn configure(w: WebviewWindow, h: State<House>, settings: Settings) -> Reply<()> {
     let h = at(&h)?;
     let done = h.shelf.configure(settings);
     h.changed();
+    tell(&w);
     Ok(done?)
 }
 
 #[tauri::command(async)]
-fn undo(h: State<House>) -> Reply<bool> {
+fn undo(w: WebviewWindow, h: State<House>) -> Reply<bool> {
     let h = at(&h)?;
     let was = h.shelf.folders()?;
     let done = h.shelf.undo();
@@ -131,6 +141,7 @@ fn undo(h: State<House>) -> Reply<bool> {
     if h.shelf.folders()? != was {
         h.rescan()?;
     }
+    tell(&w);
     Ok(done?)
 }
 
@@ -145,26 +156,29 @@ fn keep_both(h: State<House>, images: Vec<i64>) -> Reply<()> {
 }
 
 #[tauri::command(async)]
-fn toss(h: State<House>, piles: Vec<Pile>) -> Reply<Tossed> {
+fn toss(w: WebviewWindow, h: State<House>, piles: Vec<Pile>) -> Reply<Tossed> {
     let h = at(&h)?;
     let done = h.shelf.toss(&piles);
     h.changed();
+    tell(&w);
     Ok(done?)
 }
 
 #[tauri::command(async)]
-fn relink(h: State<House>, what: What, to: PathBuf) -> Reply<usize> {
+fn relink(w: WebviewWindow, h: State<House>, what: What, to: PathBuf) -> Reply<usize> {
     let h = at(&h)?;
     let n = h.shelf.relink(what, &to)?;
     h.rescan()?;
+    tell(&w);
     Ok(n)
 }
 
 #[tauri::command(async)]
-fn forget(h: State<House>, what: What) -> Reply<usize> {
+fn forget(w: WebviewWindow, h: State<House>, what: What) -> Reply<usize> {
     let h = at(&h)?;
     let n = h.shelf.forget(what)?;
     h.rescan()?;
+    tell(&w);
     Ok(n)
 }
 
@@ -345,7 +359,16 @@ fn linger(w: &WebviewWindow) {
     });
 }
 
+/// 登入時打開的，不要擋在使用者面前：mac 只在 Dock，Windows 縮在工作列。
+fn lurk(w: &WebviewWindow) -> tauri::Result<()> {
+    #[cfg(target_os = "macos")]
+    return w.app_handle().hide();
+    #[cfg(not(target_os = "macos"))]
+    return w.minimize().and_then(|_| w.show());
+}
+
 fn main() {
+    let quiet = std::env::args().any(|a| a == QUIET);
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .register_asynchronous_uri_scheme_protocol("thumb", |ctx, req, reply| {
@@ -360,7 +383,7 @@ fn main() {
                 .expect("標頭都是固定的"));
             });
         })
-        .setup(|app| {
+        .setup(move |app| {
             let app = app.handle();
             app.manage(house(app));
             app.manage(trial::Trial::default());
@@ -368,9 +391,9 @@ fn main() {
             #[cfg(target_os = "macos")]
             menu::set(app)?;
             let window = WebviewWindowBuilder::from_config(app, &app.config().app.windows[0])?
-                .on_page_load(|w, p| {
+                .on_page_load(move |w, p| {
                     if p.event() == PageLoadEvent::Finished {
-                        let _ = w.show();
+                        let _ = if quiet { lurk(&w) } else { w.show() };
                     }
                 });
             #[cfg(all(feature = "probe", target_os = "macos"))]
@@ -387,6 +410,7 @@ fn main() {
         open, find, screens, fits, hang, hang_all, next, settings, configure, undo, detail, focus, reveal, guess, add, pause,
         album_all, album_new, album_name, album_plan, album_add, album_remove, album_order, album_delete, album_spin,
         tidy, keep_both, toss, relink, forget,
+        prefs::folders, prefs::narrow, prefs::login_on, prefs::login_set, prefs::prefs,
         trial::try_start, trial::try_info, trial::try_ready, trial::try_show, trial::try_end
     ]);
     #[cfg(all(feature = "probe", target_os = "macos"))]
@@ -394,8 +418,9 @@ fn main() {
         open, find, screens, fits, hang, hang_all, next, settings, configure, undo, detail, focus, reveal, guess, add, pause,
         album_all, album_new, album_name, album_plan, album_add, album_remove, album_order, album_delete, album_spin,
         tidy, keep_both, toss, relink, forget,
+        prefs::folders, prefs::narrow, prefs::login_on, prefs::login_set, prefs::prefs,
         trial::try_start, trial::try_info, trial::try_ready, trial::try_show, trial::try_end,
-        probe::snapshot, probe::fling, probe::track, probe::say, probe::quit, probe::full, probe::terminate, probe::reopen, probe::size
+        probe::snapshot, probe::fling, probe::track, probe::say, probe::quit, probe::full, probe::terminate, probe::reopen, probe::size, probe::press, probe::windows
     ]);
     app.build(tauri::generate_context!()).expect("開不起來").run(|app, e| {
         #[cfg(target_os = "macos")]
