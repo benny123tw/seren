@@ -3,11 +3,15 @@
 pub mod analyze;
 pub mod color;
 pub mod decode;
+pub mod desktop;
 pub mod display;
 pub mod duplicates;
+pub mod engine;
 mod error;
+pub mod events;
 pub mod import;
 pub mod render;
+pub mod resident;
 pub mod rotate;
 pub mod search;
 pub mod store;
