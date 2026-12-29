@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue'
 import { create, lit, names, on } from './albums'
 import { mac, thumb, tierFor, type Album, type Tile } from './api'
+import { halted } from './desk'
 import { albums, go, tiles } from './shelf'
 
 const HIGH = 128
@@ -23,7 +24,7 @@ function front(a: Album) {
 const belts = computed(() =>
   albums.value.map((a) => {
     const at = on(a.id)
-    return { a, tiles: front(a), text: !at.length ? '' : a.plan.paused ? '輪播已暫停' : `正在${names(at)}輪播` }
+    return { a, tiles: front(a), text: !at.length ? '' : a.plan.paused || halted.value ? '輪播已暫停' : `正在${names(at)}輪播` }
   }),
 )
 const tier = tierFor(HIGH)

@@ -1,4 +1,4 @@
-import { shallowRef } from 'vue'
+import { computed, shallowRef } from 'vue'
 import { api, type Focus, type Settings } from './api'
 import { load, notice, refresh, say, screens, sorry } from './shelf'
 
@@ -32,6 +32,8 @@ export const undo = (after = load) => act(async () => ((await api.undo()) ? (not
 
 export const settings = shallowRef<Settings | null>(null)
 export const lookSettings = async () => (settings.value = await api.settings())
+/** 所有輪播都停著，選單列的圖示和「更多」可以開關。 */
+export const halted = computed(() => !!settings.value?.paused)
 export const configure = (change: Partial<Settings>) =>
   act(async () => {
     await api.configure({ ...(await lookSettings()), ...change }).finally(lookSettings)

@@ -22,6 +22,7 @@ export type Screen = {
 export type Settings = { paused: boolean; battery_pause: boolean; follow_spaces: boolean; lock_screen: boolean; gap: number }
 export type Plan = { every: 'morning' | 'hour' | 'wake'; shuffle: boolean; night_dark: boolean; paused: boolean }
 export type Album = { id: number; name: string; plan: Plan; images: number[] }
+export type Glance = { screens: Screen[]; tiles: Tile[]; spins: Record<number, { name: string; paused: boolean; more: boolean } | undefined>; paused: boolean }
 export type Goal = 'new' | { old: number }
 export type Folder = { id: number; path: string; min_width: number; online: boolean; count: number }
 export type Sort = 'light' | 'hue' | 'added' | 'used'
@@ -42,6 +43,7 @@ export type Detail = {
   added: number
   used: number
   focus: Focus
+  banned: boolean
   palette: { color: string; hue: number | null }[]
   near: number[]
 }
@@ -88,6 +90,12 @@ export const api = {
   loginSet: (on: boolean) => invoke<void>('login_set', { on }),
   prefs: () => invoke<void>('prefs'),
   undo: () => invoke<boolean>('undo'),
+  glance: () => invoke<Glance>('glance'),
+  trayReady: () => invoke<void>('tray_ready'),
+  halt: (display: string, on: boolean) => invoke<void>('halt', { display, on }),
+  ban: (image: number, on: boolean, display: string | null) => invoke<void>('ban', { image, on, display }),
+  see: (image: number | null) => invoke<void>('see', { image }),
+  leave: () => invoke<void>('leave'),
   tidy: () => invoke<Tidy>('tidy'),
   keepBoth: (images: number[]) => invoke<void>('keep_both', { images }).then(() => true),
   toss: (piles: Pile[]) => invoke<{ done: number; failed: number; why: Fail | null }>('toss', { piles }),

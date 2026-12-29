@@ -27,7 +27,7 @@ const groups = computed<{ title: string; rows: Switch[] }[]>(() => {
       rows: [
         {
           name: '登入時啟動',
-          note: login.value === null ? '打包後的 app 才能用' : mac ? '登入後在背景開著，輪播才會照時間換' : '登入後縮在工作列，輪播才會照時間換',
+          note: login.value === null ? '打包後的 app 才能用' : `只在${mac ? '選單列' : '系統匣'}留一個圖示，輪播才會照時間換`,
           on: !!login.value,
           off: login.value === null,
           set: setLogin,

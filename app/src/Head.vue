@@ -2,11 +2,18 @@
 import { computed, nextTick, onMounted, ref, useTemplateRef, watch } from 'vue'
 import { drop, EVERY, names, naming, on, plan, rename, spin } from './albums'
 import type { Album } from './api'
+import { configure, halted } from './desk'
 import { go, screen, screens } from './shelf'
 
 const props = defineProps<{ album: Album }>()
 const emit = defineEmits<{ done: [] }>()
 const hung = computed(() => on(props.album.id))
+const stopped = computed(() => props.album.plan.paused || halted.value)
+async function turn() {
+  if (!stopped.value) return plan({ paused: true })
+  if (halted.value) await configure({ paused: false })
+  if (props.album.plan.paused) await plan({ paused: false })
+}
 const every = computed(() => EVERY.find((e) => e[0] === props.album.plan.every)![1])
 
 const title = useTemplateRef('title')
@@ -48,7 +55,7 @@ function open(of: 'every' | 'screens', e: MouseEvent) {
       <span class="dim num">{{ album.images.length.toLocaleString() }} 張</span>
       <span class="grow" />
       <button class="soft" @click="drop">刪除合輯</button>
-      <button v-if="hung.length" class="soft" @click="plan({ paused: !album.plan.paused })">{{ album.plan.paused ? '開始輪播' : '暫停輪播' }}</button>
+      <button v-if="hung.length" class="soft" @click="turn">{{ stopped ? '開始輪播' : '暫停輪播' }}</button>
       <button v-else class="main" :disabled="!screen || !album.images.length" @click="spin(album.id, screen!.id)"><span class="cut">在{{ screen?.name }}輪播</span></button>
     </div>
     <input ref="title" v-model="text" type="text" class="title kai" aria-label="合輯的名字" title="點一下改名" spellcheck="false" maxlength="60" @blur="named" @keydown.enter.stop="$event.isComposing || leave(false)" @keydown.esc.stop="$event.isComposing || leave(true)" />

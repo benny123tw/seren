@@ -3,7 +3,7 @@ import { computed, nextTick, onMounted, ref, shallowRef, useTemplateRef, watch }
 import { EVERY } from './albums'
 import { api, fitOf, largeFor, mac, thumb, type Focus, type Screen, type Tile } from './api'
 import { around, crop, drag, piece, slice } from './crop'
-import { configure, every, hang, hangAll, lookSettings, next, settings, spread } from './desk'
+import { configure, every, halted, hang, hangAll, lookSettings, next, settings, spread } from './desk'
 import Reel from './Reel.vue'
 import Screens from './Screens.vue'
 import { albums, big, found, picked, screen, screens, sorry, target, tiles } from './shelf'
@@ -29,7 +29,7 @@ const image = (s?: Screen) => (s?.image == null ? undefined : tiles.value.get(s.
 const spinning = computed(() => albums.value.find((a) => a.id === screen.value?.album))
 function now(s: Screen) {
   const a = albums.value.find((a) => a.id === s.album)
-  if (a) return `合輯「${a.name}」，${a.plan.paused ? '已暫停' : `${EVERY.find((e) => e[0] === a.plan.every)![1]}換一張`}`
+  if (a) return `合輯「${a.name}」，${a.plan.paused || halted.value ? '已暫停' : `${EVERY.find((e) => e[0] === a.plan.every)![1]}換一張`}`
   const t = image(s)
   if (!t) return s.hash ? '不在圖庫裡的圖' : '讀不到現在的桌布'
   if (!s.span) return t.name

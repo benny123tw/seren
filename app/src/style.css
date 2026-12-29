@@ -229,8 +229,13 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 16p
 .mac.panel, .mac.panel body { background: transparent; }
 .win.panel body { background: var(--bg2); }
 .trial { inset: 0; padding: 14px; overflow: hidden; outline: none; }
-.mac .trial { background: var(--glass); -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; border-radius: 18px; }
-.win .trial { background: none; box-shadow: none; border-radius: 0; }
+.mac :is(.trial, .tray) { background: var(--glass); -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; border-radius: 18px; }
+.win :is(.trial, .tray) { background: none; box-shadow: none; border-radius: 0; }
+.tray { inset: 0; padding: 16px; overflow: hidden; outline: none; display: flex; flex-direction: column; }
+.tray .stage { margin: 0; flex: none; }
+.tray .map { height: 104px; margin-bottom: 14px; display: flex; align-items: center; justify-content: center; }
+.tray .menu { margin: 0 -10px -10px; padding: 0; max-width: none; }
+.tray .menu button { height: 32px; }
 .film { justify-content: center; gap: 6px; height: 74px; }
 .film button { flex: none; width: 76px; height: 54px; border-radius: 8px; background: center / cover no-repeat; }
 .win .film button { border-radius: 4px; }

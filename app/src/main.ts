@@ -7,6 +7,6 @@ import './style.css'
 const root = document.documentElement
 root.classList.add(mac ? 'mac' : 'win')
 const { label } = getCurrentWindow()
-if (label === 'try') root.classList.add('panel')
-const page = label === 'try' ? import('./Try.vue') : label === 'settings' ? import('./Prefs.vue') : import('./App.vue')
+if (label === 'try' || label === 'tray') root.classList.add('panel')
+const page = label === 'try' ? import('./Try.vue') : label === 'tray' ? import('./Tray.vue') : label === 'settings' ? import('./Prefs.vue') : import('./App.vue')
 page.then((m) => createApp(m.default).mount('#app'))
