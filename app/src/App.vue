@@ -18,7 +18,7 @@ import Head from './Head.vue'
 import Into from './Into.vue'
 import Settings from './Settings.vue'
 import Tidy from './Tidy.vue'
-import { add, album, albums, arriving, big, broken, browse, choose, chosen, clearFilter, drag, empty, filtering, found, go, list, load, loaded, many, notice, opened, outdated, page, picked, say, screen, screens, search, SIZES, size, sorry, start, step, tiles, toggle, trying, tryOn, type Page } from './shelf'
+import { add, album, albums, around, arriving, big, broken, browse, choose, chosen, clearFilter, drag, empty, filtering, found, go, list, load, loaded, many, notice, opened, outdated, page, picked, say, screen, screens, search, SIZES, size, sorry, start, step, tiles, toggle, trying, tryOn, type Page } from './shelf'
 import { Wall } from './wall'
 
 follow(() => screens.value.find((s) => s.main)?.palette ?? [])
@@ -263,6 +263,7 @@ function key(e: KeyboardEvent) {
 async function see(id: number) {
   go('library')
   clearFilter()
+  around.value = true
   // 條件一變會自己找一次，讓它先找，才不會蓋掉下面這次
   await nextTick()
   await search()

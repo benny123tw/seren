@@ -17,14 +17,16 @@ const why = (e: unknown) => (trouble.value = (e as Fail)?.message ?? String(e))
 let asking = 0
 async function look() {
   const mine = ++asking
-  const g = await api.glance()
-  if (mine !== asking) return
+  const g = await api.glance().catch((e) => {
+    if (mine === asking) throw e
+  })
+  if (!g || mine !== asking) return
   seen.value = g
   tiles.value = new Map(g.tiles.map((t) => [t.id, t]))
   screens.value = g.screens
 }
 
-const tile = computed(() => (screen.value?.image == null ? undefined : tiles.value.get(screen.value.image)))
+const tile = computed(() => (!seen.value || screen.value?.image == null ? undefined : tiles.value.get(screen.value.image)))
 const spin = computed(() => (screen.value?.album == null ? undefined : seen.value?.spins[screen.value.album]))
 const stopped = computed(() => !!(seen.value?.paused || spin.value?.paused))
 const now = computed(() => {
@@ -66,9 +68,11 @@ function fresh() {
   return look().catch(why)
 }
 async function open() {
+  // 讀到新的之前，不能對著上次的畫面按
+  seen.value = null
   await fresh()
   await nextTick()
-  await api.trayReady()
+  await api.trayReady().catch(why)
 }
 onMounted(async () => {
   window.addEventListener('keydown', (e) => e.key === 'Escape' && win.close())

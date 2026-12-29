@@ -1,7 +1,7 @@
 import { ref } from 'vue'
 import { api, type Plan, type Screen } from './api'
 import { act } from './desk'
-import { album, albums, choose, chosen, go, many, opened, say, screen, screens } from './shelf'
+import { album, albums, choose, chosen, go, many, opened, others, say, screen, screens } from './shelf'
 
 export const lit = ref<number | null>(null)
 export const filing = ref(false)
@@ -29,9 +29,10 @@ export async function create() {
 
 export async function file(id: number) {
   const ids = chosen.value
+  const was = others()
   filing.value = false
   const count = await act(() => api.albumAdd(id, ids))
-  if (count !== undefined) say(added(id, count), count > 0)
+  if (count !== undefined) say(added(id, count), count > 0 && was === others())
 }
 
 export async function spinChosen() {
@@ -55,10 +56,7 @@ export function order(ids: number[]) {
 }
 
 export const rename = (id: number, name: string) => act(() => api.albumName(id, name))
-export function plan(change: Partial<Plan>) {
-  const a = opened.value
-  return a && act(() => api.albumPlan(a.id, { ...(find(a.id) ?? a).plan, ...change }))
-}
+export const plan = (id: number, change: Partial<Plan>) => act(() => api.albumPlan(id, change))
 
 export async function drop() {
   const a = opened.value
@@ -72,9 +70,8 @@ export function spin(id: number, display: string) {
   return act(
     async () => {
       const now = on(id).map((s) => s.id)
-      const p = find(id)?.plan
       has = now.includes(display)
-      if (!has && p?.paused) await api.albumPlan(id, { ...p, paused: false })
+      if (!has && find(id)?.plan.paused) await api.albumPlan(id, { paused: false })
       await api.albumSpin(id, has ? now.filter((d) => d !== display) : [...now, display])
     },
     () => (has ? `${s.name}停在現在這張` : `${s.name}開始輪播「${nameOf(id)}」`),

@@ -58,7 +58,10 @@ watch(
   },
   { immediate: true },
 )
-const allow = () => act(() => api.ban(props.tile.id, false, null), () => `輪播又會出現「${props.tile.name}」了`)
+function allow() {
+  const { id, name } = props.tile
+  return act(() => api.ban(id, false, null), () => `輪播又會出現「${name}」了`)
+}
 const facts = computed(() => {
   const d = info.value
   return [

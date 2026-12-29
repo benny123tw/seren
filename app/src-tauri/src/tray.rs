@@ -1,9 +1,6 @@
 use crate::{House, Reply, albums::Glance, at, emerge, shelf::hold, tell, trial};
 use std::{
-    sync::{
-        Mutex,
-        atomic::{AtomicBool, Ordering::Relaxed},
-    },
+    sync::Mutex,
     time::{Duration, Instant},
 };
 use tauri::{
@@ -21,7 +18,7 @@ const JUST: Duration = Duration::from_millis(300);
 static GONE: Mutex<Option<Instant>> = Mutex::new(None);
 const LATE: Duration = Duration::from_millis(150);
 /// 按了圖示，還沒打開。
-static WANTED: AtomicBool = AtomicBool::new(false);
+static WANTED: Mutex<Option<Instant>> = Mutex::new(None);
 
 pub fn set(app: &AppHandle) -> tauri::Result<()> {
     let t = TrayIconBuilder::with_id("seren").tooltip("Seren").on_tray_icon_event(|t, e| {
@@ -71,22 +68,32 @@ fn toggle(t: &TrayIcon, icon: Rect) -> tauri::Result<()> {
     }
     let put = |w: &WebviewWindow| spot(t, icon).map_or(Ok(()), |s| place(w, s.corner()));
     let Some(w) = app.get_webview_window(WINDOW) else {
-        WANTED.store(true, Relaxed);
+        *hold(&WANTED) = Some(Instant::now());
         return put(&build(app)?);
     };
     if w.is_visible()? {
         return hide(&w);
     }
     put(&w)?;
-    WANTED.store(true, Relaxed);
+    *hold(&WANTED) = Some(Instant::now());
     w.emit("glance", ())?;
     // 網頁重讀完會自己叫 `tray_ready`。藏久了可能睡著，等不到就先打開
     std::thread::sleep(LATE);
     show(&w)
 }
 
+/// 點了別的 app。還沒打開的也取消，不過要避開按圖示的那一下。
+#[cfg(target_os = "macos")]
+fn elsewhere(w: &WebviewWindow) {
+    if w.is_visible().unwrap_or(false) {
+        let _ = hide(w);
+    } else {
+        let _ = hold(&WANTED).take_if(|t| t.elapsed() > LATE);
+    }
+}
+
 fn hide(w: &WebviewWindow) -> tauri::Result<()> {
-    WANTED.store(false, Relaxed);
+    *hold(&WANTED) = None;
     *hold(&GONE) = Some(Instant::now());
     w.hide()
 }
@@ -134,7 +141,7 @@ fn build(app: &AppHandle) -> tauri::Result<WebviewWindow> {
 /// 試看時不能出來，按了會動到正在試的桌布。
 fn show(w: &WebviewWindow) -> tauri::Result<()> {
     let trying = || w.state::<trial::Trial>().on();
-    if !WANTED.swap(false, Relaxed) || trying() {
+    if hold(&WANTED).take().is_none() || trying() {
         return Ok(());
     }
     #[cfg(target_os = "macos")]
@@ -245,7 +252,7 @@ pub fn leave(app: AppHandle) {
 
 #[cfg(target_os = "macos")]
 mod mac {
-    use super::{Spot, hide};
+    use super::{Spot, elsewhere};
     use block2::RcBlock;
     use objc2::{
         class, msg_send,
@@ -275,12 +282,12 @@ mod mac {
     });
 
     /// 一般視窗收得到鍵盤，就會啟動整個 app，把主視窗也帶到前面。`NSPanel` 不會，但 Tauri 建不出來，只好建好之後換類別。
-    /// 照規定新類別要接在原本的下面，可是那樣 AppKit 會自己中止。`NSPanel` 沒有比 `NSWindow` 多存東西，換了不會動到別的記憶體。
+    /// 照規定新類別要接在原本的下面，可是那樣 AppKit 會自己中止。`NSPanel` 自己沒有存東西，大小也一樣，換了不會動到別的記憶體。
     pub fn float(w: &WebviewWindow) -> tauri::Result<()> {
         let me = w.clone();
         w.with_webview(move |v| unsafe {
             let win = &*v.ns_window().cast::<AnyObject>();
-            if PANEL.instance_size() == class!(NSWindow).instance_size() {
+            if class!(NSPanel).instance_variables().is_empty() && PANEL.instance_size() == win.class().instance_size() {
                 AnyObject::set_class(win, *PANEL);
                 let mask: usize = msg_send![win, styleMask];
                 let _: () = msg_send![win, setStyleMask: mask | NONACTIVATING];
@@ -294,11 +301,7 @@ mod mac {
             let _: () = msg_send![win, setLevel: STATUS_LEVEL];
             let _: () = msg_send![win, setCollectionBehavior: EVERY_SPACE | OUT_OF_CYCLE | OVER_FULL_SCREEN];
             // 我們沒被啟動，點回原本那個 app 時不一定會失去焦點
-            let away = RcBlock::new(move |_: NonNull<AnyObject>| {
-                if me.is_visible().unwrap_or(false) {
-                    let _ = hide(&me);
-                }
-            });
+            let away = RcBlock::new(move |_: NonNull<AnyObject>| elsewhere(&me));
             let _: *mut AnyObject = msg_send![class!(NSEvent), addGlobalMonitorForEventsMatchingMask: LEFT_RIGHT_OTHER_DOWN, handler: &*away];
         })
     }

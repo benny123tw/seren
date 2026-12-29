@@ -1,6 +1,6 @@
 import { computed, shallowRef } from 'vue'
 import { api, type Focus, type Settings } from './api'
-import { load, notice, refresh, say, screen, screens, sorry } from './shelf'
+import { load, notice, others, refresh, say, screen, screens, sorry } from './shelf'
 
 let line: Promise<unknown> = Promise.resolve()
 /** 一件做完才做下一件：下一件要看做完之後的螢幕和合輯。 */
@@ -10,10 +10,11 @@ export function act<T>(work: () => Promise<T>, done?: (r: T) => string, after = 
   return mine
 }
 async function run<T>(work: () => Promise<T>, done: ((r: T) => string) | undefined, after: () => Promise<void>) {
+  const was = others()
   try {
     const r = await work()
     await after()
-    if (done) say(done(r), true)
+    if (done) say(done(r), was === others())
     return r
   } catch (e) {
     await after()

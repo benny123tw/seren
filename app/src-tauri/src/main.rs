@@ -5,12 +5,11 @@ use seren_core::{
     events::{Event, Events, on_battery},
     login::QUIET,
     resident::Note,
-    rotate::Schedule,
     search::{Filter, Sort},
     store::Settings,
     watch::Watch,
 };
-use albums::{Album, Goal};
+use albums::{Album, Goal, Plan};
 use serde::Serialize;
 use shelf::{Can, Change, Desk, Detail, Fail, Fit, Found, Guess, Job, Place, Screen, Shelf, Tile};
 use tidy::{Pile, Tidy, Tossed, What};
@@ -203,7 +202,7 @@ fn album_name(h: State<House>, album: i64, name: String) -> Reply<()> {
 }
 
 #[tauri::command(async)]
-fn album_plan(h: State<House>, album: i64, plan: Schedule) -> Reply<()> {
+fn album_plan(h: State<House>, album: i64, plan: Plan) -> Reply<()> {
     let h = at(&h)?;
     h.shelf.plan_album(album, plan)?;
     h.changed();

@@ -66,6 +66,7 @@ pub fn try_start(app: AppHandle, h: State<House>, trial: State<Trial>, display: 
         return Ok(());
     }
     let display = shelf.display(&display)?;
+    crate::tray::away(&app);
     shelf.try_on(&display.id, image)?;
     *trial.now() = Some(Now { display, image, list, full: false });
     if let Err(e) = panel(&app) {

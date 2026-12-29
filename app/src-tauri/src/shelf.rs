@@ -261,11 +261,11 @@ impl Shelf {
     }
 
     pub fn screens(&self) -> Result<Vec<Screen>> {
-        let (all, walls) = (self.desk.displays()?, self.store.walls()?);
+        let all = self.desk.displays()?;
         let places = display::layout(&all, AIR).into_iter().zip(display::layout(&all, self.store.settings()?.gap));
-        let files: Vec<_> = {
+        let (walls, files): (_, Vec<_>) = {
             let e = hold(&self.engine);
-            all.iter().map(|d| e.current(&*self.desk, &d.id)).collect()
+            (self.store.walls()?, all.iter().map(|d| e.current(&*self.desk, &d.id)).collect())
         };
         let fit: HashSet<i64> = self.images.read().unwrap().iter().filter(|i| !i.hidden).map(|i| i.id).collect();
         let more = |a, now| Ok::<_, Error>(self.store.album_images(a)?.into_iter().any(|i| Some(i) != now && fit.contains(&i)));
