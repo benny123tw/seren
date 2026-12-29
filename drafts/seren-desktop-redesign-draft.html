@@ -1,0 +1,1416 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Seren Desktop Redesign Draft</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #0b0d0d;
+        --chrome: #111413;
+        --chrome-2: #171b19;
+        --pane: rgba(21, 25, 23, 0.92);
+        --pane-soft: rgba(255, 250, 236, 0.045);
+        --line: rgba(255, 250, 236, 0.12);
+        --line-strong: rgba(255, 250, 236, 0.22);
+        --text: #fff7df;
+        --muted: rgba(255, 247, 223, 0.62);
+        --faint: rgba(255, 247, 223, 0.38);
+        --gold: #d8b36f;
+        --moss: #8dbf73;
+        --coral: #d9795d;
+        --blue: #6e9bb0;
+        --danger: #d96f67;
+        --radius: 8px;
+        --titlebar: 38px;
+        font-family:
+          "Avenir Next",
+          "Segoe UI",
+          ui-sans-serif,
+          system-ui,
+          -apple-system,
+          BlinkMacSystemFont,
+          sans-serif;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        min-width: 320px;
+        min-height: 100%;
+      }
+
+      body {
+        margin: 0;
+        overflow: hidden;
+        background:
+          radial-gradient(circle at 16% 110%, rgba(217, 121, 93, 0.14), transparent 24rem),
+          radial-gradient(circle at 88% -12%, rgba(110, 155, 176, 0.18), transparent 26rem),
+          linear-gradient(135deg, #0a0b0b, #0e1110 54%, #090a0a);
+        color: var(--text);
+      }
+
+      button,
+      input {
+        font: inherit;
+      }
+
+      button {
+        cursor: pointer;
+      }
+
+      svg {
+        display: block;
+      }
+
+      .window {
+        display: grid;
+        grid-template-rows: var(--titlebar) minmax(0, 1fr) 28px;
+        width: 100vw;
+        height: 100vh;
+        min-height: 620px;
+        overflow: hidden;
+        background:
+          linear-gradient(180deg, rgba(255, 250, 236, 0.035), transparent 160px),
+          rgba(8, 10, 10, 0.74);
+      }
+
+      .titlebar {
+        display: grid;
+        grid-template-columns: 82px minmax(0, 1fr) auto;
+        align-items: center;
+        gap: 0.75rem;
+        border-bottom: 1px solid rgba(255, 250, 236, 0.08);
+        background:
+          linear-gradient(180deg, rgba(255, 250, 236, 0.055), rgba(255, 250, 236, 0.018)),
+          rgba(12, 14, 14, 0.92);
+        padding: 0 0.8rem;
+        user-select: none;
+      }
+
+      .traffic {
+        display: flex;
+        gap: 0.45rem;
+        align-items: center;
+      }
+
+      .traffic span {
+        width: 0.72rem;
+        height: 0.72rem;
+        border-radius: 50%;
+        box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.18);
+      }
+
+      .traffic span:nth-child(1) {
+        background: #ff5f57;
+      }
+
+      .traffic span:nth-child(2) {
+        background: #ffbd2e;
+      }
+
+      .traffic span:nth-child(3) {
+        background: #28c840;
+      }
+
+      .title-copy {
+        display: flex;
+        align-items: baseline;
+        justify-content: center;
+        gap: 0.5rem;
+        min-width: 0;
+        color: var(--muted);
+        font-size: 0.82rem;
+      }
+
+      .title-copy strong {
+        overflow: hidden;
+        color: var(--text);
+        font-size: 0.86rem;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .title-actions,
+      .segmented,
+      .toolbar,
+      .quick-actions {
+        display: flex;
+        align-items: center;
+        gap: 0.35rem;
+      }
+
+      .app-shell {
+        display: grid;
+        grid-template-columns: 248px minmax(0, 1fr) 322px;
+        min-height: 0;
+        overflow: hidden;
+      }
+
+      .app-shell.sidebar-compact {
+        grid-template-columns: 68px minmax(0, 1fr) 322px;
+      }
+
+      .sidebar,
+      .workspace,
+      .inspector {
+        min-height: 0;
+        overflow: hidden;
+      }
+
+      .sidebar {
+        display: grid;
+        grid-template-rows: auto minmax(0, 1fr) auto;
+        gap: 0.85rem;
+        border-right: 1px solid var(--line);
+        background:
+          linear-gradient(180deg, rgba(216, 179, 111, 0.05), transparent 220px),
+          rgba(16, 19, 18, 0.82);
+        padding: 0.8rem;
+      }
+
+      .brand {
+        display: grid;
+        grid-template-columns: 2.15rem minmax(0, 1fr) 2rem;
+        align-items: center;
+        gap: 0.6rem;
+      }
+
+      .brand-mark,
+      .icon-button,
+      .nav-item,
+      .segmented button,
+      .tool-button,
+      .primary-button,
+      .quiet-button,
+      .pill,
+      .field-button {
+        border: 1px solid var(--line);
+        border-radius: var(--radius);
+        background: rgba(255, 250, 236, 0.04);
+        color: var(--muted);
+      }
+
+      .brand-mark,
+      .icon-button,
+      .tool-button,
+      .field-button {
+        display: grid;
+        place-items: center;
+        width: 2rem;
+        height: 2rem;
+        padding: 0;
+      }
+
+      .brand-mark {
+        width: 2.15rem;
+        height: 2.15rem;
+        border-color: rgba(216, 179, 111, 0.28);
+        background:
+          linear-gradient(145deg, rgba(216, 179, 111, 0.24), rgba(141, 191, 115, 0.08)),
+          rgba(255, 250, 236, 0.045);
+        color: var(--gold);
+      }
+
+      .brand-name {
+        min-width: 0;
+      }
+
+      .brand-name strong,
+      .selected-title,
+      .preview-title,
+      .panel-title h2 {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .brand-name strong {
+        display: block;
+        color: var(--text);
+        font-size: 1rem;
+        line-height: 1;
+      }
+
+      .micro,
+      .brand-name span,
+      .nav-item small,
+      .metric span,
+      .panel-count,
+      .meta,
+      .detail-label,
+      .statusbar {
+        color: var(--faint);
+        font-size: 0.72rem;
+        font-weight: 700;
+        letter-spacing: 0;
+        text-transform: uppercase;
+      }
+
+      .icon-button,
+      .tool-button,
+      .segmented button,
+      .nav-item,
+      .field-button,
+      .primary-button,
+      .quiet-button,
+      .wallpaper-card {
+        transition:
+          border-color 150ms ease,
+          background 150ms ease,
+          color 150ms ease,
+          transform 150ms ease,
+          box-shadow 150ms ease;
+      }
+
+      .icon-button:hover,
+      .tool-button:hover,
+      .field-button:hover,
+      .quiet-button:hover,
+      .segmented button:hover,
+      .nav-item:hover,
+      .wallpaper-card:hover {
+        border-color: var(--line-strong);
+        background: rgba(255, 250, 236, 0.075);
+        color: var(--text);
+      }
+
+      .icon-button:active,
+      .tool-button:active,
+      .field-button:active,
+      .quiet-button:active,
+      .primary-button:active,
+      .wallpaper-card:active {
+        transform: translateY(1px);
+      }
+
+      .sidebar-compact .brand {
+        grid-template-columns: 1fr;
+        justify-items: center;
+      }
+
+      .sidebar-compact .brand-name,
+      .sidebar-compact .source-card,
+      .sidebar-compact .status-card,
+      .sidebar-compact .nav-section-title,
+      .sidebar-compact .nav-copy {
+        display: none;
+      }
+
+      .sidebar-compact .nav-item {
+        grid-template-columns: 1fr;
+        justify-items: center;
+      }
+
+      .nav {
+        display: grid;
+        align-content: start;
+        gap: 1rem;
+        min-height: 0;
+        overflow: auto;
+      }
+
+      .nav-section {
+        display: grid;
+        gap: 0.38rem;
+      }
+
+      .nav-section-title {
+        padding: 0 0.4rem;
+      }
+
+      .nav-item {
+        display: grid;
+        grid-template-columns: 1.25rem minmax(0, 1fr) auto;
+        align-items: center;
+        gap: 0.55rem;
+        min-height: 2.15rem;
+        padding: 0 0.52rem;
+        text-align: left;
+      }
+
+      .nav-item.is-active {
+        border-color: rgba(216, 179, 111, 0.34);
+        background:
+          linear-gradient(90deg, rgba(216, 179, 111, 0.14), transparent),
+          rgba(255, 250, 236, 0.04);
+        color: var(--text);
+      }
+
+      .nav-copy {
+        min-width: 0;
+      }
+
+      .nav-copy strong {
+        display: block;
+        overflow: hidden;
+        color: inherit;
+        font-size: 0.86rem;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .badge {
+        min-width: 1.45rem;
+        border-radius: 999px;
+        background: rgba(255, 250, 236, 0.075);
+        color: var(--muted);
+        padding: 0.12rem 0.4rem;
+        font-size: 0.72rem;
+        font-weight: 800;
+        text-align: center;
+      }
+
+      .source-card,
+      .status-card,
+      .command-bar,
+      .panel,
+      .preview-panel,
+      .detail-card {
+        border: 1px solid var(--line);
+        border-radius: var(--radius);
+        background:
+          linear-gradient(180deg, rgba(255, 250, 236, 0.055), rgba(255, 250, 236, 0.018)),
+          var(--pane);
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.045);
+      }
+
+      .source-card,
+      .status-card {
+        display: grid;
+        gap: 0.45rem;
+        padding: 0.68rem;
+      }
+
+      .source-card strong {
+        overflow: hidden;
+        color: var(--text);
+        font-size: 0.86rem;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .status-card p,
+      .source-card p,
+      .detail-card p {
+        margin: 0;
+        color: var(--muted);
+        font-size: 0.8rem;
+        line-height: 1.45;
+      }
+
+      .progress {
+        height: 0.38rem;
+        overflow: hidden;
+        border-radius: 999px;
+        background: rgba(255, 250, 236, 0.08);
+      }
+
+      .progress span {
+        display: block;
+        width: 74%;
+        height: 100%;
+        border-radius: inherit;
+        background: linear-gradient(90deg, var(--gold), var(--moss));
+      }
+
+      .workspace {
+        display: grid;
+        grid-template-rows: auto minmax(0, 1fr);
+        gap: 0.8rem;
+        padding: 0.8rem;
+        background:
+          radial-gradient(circle at 70% 8%, rgba(216, 179, 111, 0.055), transparent 240px),
+          radial-gradient(circle at 16% 100%, rgba(110, 155, 176, 0.07), transparent 300px),
+          #0c0e0d;
+      }
+
+      .command-bar {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto auto;
+        align-items: center;
+        gap: 0.65rem;
+        padding: 0.45rem;
+      }
+
+      .metrics {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(4.4rem, 1fr));
+        gap: 0.35rem;
+        min-width: 0;
+      }
+
+      .metric {
+        display: grid;
+        gap: 0.1rem;
+        min-width: 0;
+        border-radius: 6px;
+        background: rgba(255, 250, 236, 0.045);
+        padding: 0.45rem 0.55rem;
+      }
+
+      .metric strong {
+        overflow: hidden;
+        color: var(--text);
+        font-size: 0.94rem;
+        line-height: 1;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .segmented {
+        border: 1px solid rgba(255, 250, 236, 0.1);
+        border-radius: var(--radius);
+        background: rgba(7, 9, 9, 0.62);
+        padding: 0.22rem;
+      }
+
+      .segmented button {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.42rem;
+        min-height: 2rem;
+        border-color: transparent;
+        background: transparent;
+        padding: 0 0.62rem;
+        font-size: 0.84rem;
+        font-weight: 750;
+      }
+
+      .segmented button.is-active {
+        border-color: rgba(216, 179, 111, 0.18);
+        background: rgba(216, 179, 111, 0.15);
+        color: var(--text);
+      }
+
+      .main-grid {
+        display: grid;
+        grid-template-columns: minmax(20rem, 0.82fr) minmax(24rem, 1.18fr);
+        gap: 0.8rem;
+        min-height: 0;
+        overflow: hidden;
+      }
+
+      .review-column,
+      .library-column {
+        display: grid;
+        gap: 0.8rem;
+        min-height: 0;
+        overflow: hidden;
+      }
+
+      .review-column {
+        grid-template-rows: auto minmax(0, 1fr);
+      }
+
+      .library-column {
+        grid-template-rows: minmax(15rem, 0.72fr) minmax(14rem, 1fr);
+      }
+
+      .panel,
+      .preview-panel {
+        min-width: 0;
+        min-height: 0;
+        overflow: hidden;
+        padding: 0.78rem;
+      }
+
+      .panel {
+        display: grid;
+        grid-template-rows: auto minmax(0, 1fr);
+      }
+
+      .panel-title {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.65rem;
+        min-width: 0;
+        margin-bottom: 0.68rem;
+      }
+
+      .panel-title h2 {
+        margin: 0;
+        color: var(--text);
+        font-size: 0.94rem;
+      }
+
+      .review-controls {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 0.55rem;
+        align-items: center;
+      }
+
+      .tag-input {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.32rem;
+        min-height: 2.2rem;
+        min-width: 0;
+        border: 1px solid var(--line);
+        border-radius: var(--radius);
+        background: rgba(255, 250, 236, 0.035);
+        padding: 0.28rem;
+      }
+
+      .pill {
+        flex: 0 0 auto;
+        border-color: rgba(216, 179, 111, 0.19);
+        background: rgba(216, 179, 111, 0.12);
+        color: var(--text);
+        padding: 0.25rem 0.45rem;
+        font-size: 0.78rem;
+        font-weight: 750;
+      }
+
+      .tag-input input {
+        flex: 1 1 7rem;
+        min-width: 7rem;
+        height: 1.7rem;
+        border: 0;
+        outline: none;
+        background: transparent;
+        color: var(--text);
+      }
+
+      .queue {
+        display: grid;
+        align-content: start;
+        gap: 0.5rem;
+        min-height: 0;
+        overflow: auto;
+      }
+
+      .queue-item {
+        display: grid;
+        grid-template-columns: 4.1rem minmax(0, 1fr) auto;
+        align-items: center;
+        gap: 0.62rem;
+        min-height: 4.35rem;
+        border: 1px solid transparent;
+        border-radius: var(--radius);
+        background: rgba(255, 250, 236, 0.035);
+        padding: 0.45rem;
+      }
+
+      .queue-item.is-selected {
+        border-color: rgba(216, 179, 111, 0.38);
+        background:
+          linear-gradient(90deg, rgba(216, 179, 111, 0.1), transparent),
+          rgba(255, 250, 236, 0.045);
+      }
+
+      .thumb,
+      .big-preview,
+      .wallpaper-thumb,
+      .strip-thumb {
+        overflow: hidden;
+        border: 1px solid rgba(255, 250, 236, 0.13);
+        border-radius: var(--radius);
+        background:
+          linear-gradient(130deg, rgba(216, 179, 111, 0.86), transparent 34%),
+          linear-gradient(34deg, rgba(110, 155, 176, 0.86), transparent 42%),
+          linear-gradient(160deg, #202a24, #0a0d0c);
+      }
+
+      .thumb {
+        width: 4.1rem;
+        aspect-ratio: 1;
+      }
+
+      .queue-copy,
+      .card-copy,
+      .selected-copy {
+        min-width: 0;
+      }
+
+      .queue-copy strong,
+      .card-copy strong,
+      .selected-title {
+        display: block;
+        color: var(--text);
+        font-size: 0.86rem;
+      }
+
+      .queue-actions {
+        display: flex;
+        gap: 0.35rem;
+      }
+
+      .preview-panel {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 7.5rem;
+        gap: 0.75rem;
+      }
+
+      .big-preview {
+        position: relative;
+        min-height: 0;
+        aspect-ratio: 16 / 10;
+        border-color: rgba(255, 250, 236, 0.18);
+        box-shadow:
+          inset 0 0 0 1px rgba(255, 255, 255, 0.035),
+          0 1.1rem 3rem rgba(0, 0, 0, 0.22);
+      }
+
+      .big-preview::before {
+        position: absolute;
+        inset: 11% 12% auto auto;
+        width: 32%;
+        aspect-ratio: 1;
+        border-radius: 50%;
+        background:
+          linear-gradient(145deg, rgba(255, 250, 236, 0.72), transparent 42%),
+          rgba(141, 191, 115, 0.72);
+        box-shadow:
+          0 1rem 2rem rgba(0, 0, 0, 0.28),
+          inset -0.8rem -0.8rem 1.6rem rgba(0, 0, 0, 0.22);
+        content: "";
+      }
+
+      .preview-side {
+        display: grid;
+        align-content: space-between;
+        gap: 0.6rem;
+        min-width: 0;
+      }
+
+      .selected-copy {
+        display: grid;
+        gap: 0.35rem;
+      }
+
+      .preview-title {
+        margin: 0;
+        color: var(--text);
+        font-size: 1.05rem;
+        line-height: 1.15;
+      }
+
+      .quick-actions {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 0.45rem;
+      }
+
+      .primary-button,
+      .quiet-button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.45rem;
+        min-height: 2.25rem;
+        padding: 0 0.65rem;
+        font-size: 0.84rem;
+        font-weight: 820;
+      }
+
+      .primary-button {
+        border-color: rgba(216, 179, 111, 0.52);
+        background:
+          linear-gradient(180deg, rgba(255, 250, 236, 0.18), rgba(255, 250, 236, 0.02)),
+          var(--gold);
+        color: #17120c;
+      }
+
+      .quiet-button.danger {
+        color: #f0afa9;
+      }
+
+      .library-grid {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 0.58rem;
+        min-height: 0;
+        overflow: auto;
+      }
+
+      .wallpaper-card {
+        display: grid;
+        gap: 0.4rem;
+        min-width: 0;
+        border: 1px solid transparent;
+        border-radius: var(--radius);
+        background: transparent;
+        color: inherit;
+        padding: 0.35rem;
+        text-align: left;
+      }
+
+      .wallpaper-card.is-selected {
+        border-color: rgba(216, 179, 111, 0.42);
+        background: rgba(216, 179, 111, 0.08);
+      }
+
+      .wallpaper-thumb {
+        aspect-ratio: 16 / 10;
+      }
+
+      .wallpaper-card:nth-child(2) .wallpaper-thumb,
+      .queue-item:nth-child(2) .thumb,
+      .strip-thumb:nth-child(2) {
+        background:
+          linear-gradient(120deg, #f0e1bd, transparent 32%),
+          linear-gradient(35deg, #22403a, #0d1110 70%);
+      }
+
+      .wallpaper-card:nth-child(3) .wallpaper-thumb,
+      .queue-item:nth-child(3) .thumb,
+      .strip-thumb:nth-child(3) {
+        background:
+          linear-gradient(116deg, #d9795d, transparent 33%),
+          linear-gradient(212deg, #6e9bb0, transparent 42%),
+          #171a19;
+      }
+
+      .wallpaper-card:nth-child(4) .wallpaper-thumb {
+        background:
+          linear-gradient(145deg, #8dbf73, transparent 29%),
+          linear-gradient(38deg, #202418, #0b0d0d);
+      }
+
+      .wallpaper-card:nth-child(5) .wallpaper-thumb {
+        background:
+          linear-gradient(130deg, #b58cca, transparent 34%),
+          linear-gradient(44deg, #d8b36f, #151018);
+      }
+
+      .wallpaper-card:nth-child(6) .wallpaper-thumb {
+        background:
+          linear-gradient(82deg, #c9eff7, transparent 27%),
+          linear-gradient(155deg, #172329, #050606);
+      }
+
+      .inspector {
+        display: grid;
+        grid-template-rows: auto auto minmax(0, 1fr) auto;
+        gap: 0.75rem;
+        border-left: 1px solid var(--line);
+        background:
+          linear-gradient(180deg, rgba(110, 155, 176, 0.055), transparent 190px),
+          rgba(14, 17, 16, 0.86);
+        padding: 0.8rem;
+      }
+
+      .inspector-head {
+        display: grid;
+        gap: 0.35rem;
+      }
+
+      .inspector-head h2 {
+        margin: 0;
+        color: var(--text);
+        font-size: 1.18rem;
+        line-height: 1.1;
+      }
+
+      .film-strip {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 0.45rem;
+      }
+
+      .strip-thumb {
+        aspect-ratio: 16 / 10;
+      }
+
+      .detail-stack {
+        display: grid;
+        align-content: start;
+        gap: 0.62rem;
+        min-height: 0;
+        overflow: auto;
+      }
+
+      .detail-card {
+        display: grid;
+        gap: 0.58rem;
+        padding: 0.68rem;
+      }
+
+      .palette {
+        display: grid;
+        grid-template-columns: repeat(5, 1fr);
+        gap: 0.35rem;
+      }
+
+      .swatch {
+        aspect-ratio: 1;
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        border-radius: 6px;
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+      }
+
+      .detail-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.45rem;
+      }
+
+      .detail-cell {
+        min-width: 0;
+        border: 1px solid rgba(255, 250, 236, 0.09);
+        border-radius: 7px;
+        background: rgba(255, 250, 236, 0.032);
+        padding: 0.48rem;
+      }
+
+      .detail-cell strong {
+        display: block;
+        overflow: hidden;
+        color: var(--text);
+        font-size: 0.82rem;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .collection-row {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        align-items: center;
+        gap: 0.5rem;
+      }
+
+      .statusbar {
+        display: grid;
+        grid-template-columns: 1fr auto auto;
+        align-items: center;
+        gap: 1rem;
+        min-width: 0;
+        border-top: 1px solid rgba(255, 250, 236, 0.08);
+        background: rgba(9, 11, 11, 0.82);
+        padding: 0 0.75rem;
+        text-transform: none;
+      }
+
+      .statusbar span {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .kbd {
+        border: 1px solid rgba(255, 250, 236, 0.15);
+        border-radius: 5px;
+        background: rgba(255, 250, 236, 0.045);
+        color: var(--muted);
+        padding: 0.1rem 0.35rem;
+        font-size: 0.72rem;
+        font-weight: 800;
+      }
+
+      button:focus-visible,
+      input:focus-visible {
+        outline: 2px solid rgba(216, 179, 111, 0.78);
+        outline-offset: 2px;
+      }
+
+      @media (max-width: 1180px) {
+        .app-shell,
+        .app-shell.sidebar-compact {
+          grid-template-columns: 68px minmax(0, 1fr) 300px;
+        }
+
+        .brand-name,
+        .source-card,
+        .status-card,
+        .nav-section-title,
+        .nav-copy {
+          display: none;
+        }
+
+        .brand,
+        .nav-item {
+          grid-template-columns: 1fr;
+          justify-items: center;
+        }
+
+        .library-grid {
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+        }
+      }
+
+      @media (max-width: 900px) {
+        body {
+          overflow: auto;
+        }
+
+        .window {
+          height: auto;
+          min-height: 100vh;
+          overflow: visible;
+        }
+
+        .app-shell,
+        .app-shell.sidebar-compact {
+          grid-template-columns: 68px minmax(0, 1fr);
+          overflow: visible;
+        }
+
+        .inspector {
+          grid-column: 1 / -1;
+          border-top: 1px solid var(--line);
+          border-left: 0;
+        }
+
+        .main-grid {
+          grid-template-columns: minmax(0, 1fr);
+          overflow: visible;
+        }
+
+        .workspace,
+        .review-column,
+        .library-column,
+        .panel,
+        .preview-panel {
+          overflow: visible;
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        *,
+        *::before,
+        *::after {
+          scroll-behavior: auto !important;
+          transition-duration: 0.01ms !important;
+          animation-duration: 0.01ms !important;
+          animation-iteration-count: 1 !important;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="window">
+      <header class="titlebar">
+        <div class="traffic" aria-hidden="true">
+          <span></span>
+          <span></span>
+          <span></span>
+        </div>
+        <div class="title-copy">
+          <strong>Seren</strong>
+          <span>Wallpaper management</span>
+        </div>
+        <div class="title-actions">
+          <button class="icon-button" type="button" aria-label="Open command palette">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M5 7h14M5 12h10M5 17h6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <section class="app-shell" id="shell">
+        <aside class="sidebar" aria-label="Navigation">
+          <div class="brand">
+            <div class="brand-mark" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+                <path d="M12 3v18M4.2 7.5l15.6 9M19.8 7.5l-15.6 9" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+              </svg>
+            </div>
+            <div class="brand-name">
+              <strong>Seren</strong>
+              <span>Desktop library</span>
+            </div>
+            <button class="icon-button" type="button" id="sidebarToggle" aria-label="Collapse sidebar">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path d="M5 5h14M5 12h9M5 19h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+              </svg>
+            </button>
+          </div>
+
+          <nav class="nav">
+            <section class="nav-section" aria-label="Sources">
+              <div class="nav-section-title micro">Sources</div>
+              <button class="nav-item is-active" type="button">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <path d="M4 7.5h6.8l1.8 2H20v10H4z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" />
+                </svg>
+                <span class="nav-copy"><strong>Wallpaper Drop</strong><small>~/Pictures</small></span>
+                <span class="badge">184</span>
+              </button>
+              <button class="nav-item" type="button">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+                </svg>
+                <span class="nav-copy"><strong>Add source</strong><small>Choose folder</small></span>
+                <span class="badge">New</span>
+              </button>
+            </section>
+
+            <section class="nav-section" aria-label="Workflow">
+              <div class="nav-section-title micro">Workflow</div>
+              <button class="nav-item is-active" type="button">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <path d="M4 5h16v14H4zM8 9h8M8 13h5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+                <span class="nav-copy"><strong>Inbox</strong><small>Review queue</small></span>
+                <span class="badge">8</span>
+              </button>
+              <button class="nav-item" type="button">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <path d="M5 6h14v14H5zM8 3h8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+                <span class="nav-copy"><strong>Library</strong><small>Accepted</small></span>
+                <span class="badge">132</span>
+              </button>
+              <button class="nav-item" type="button">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <path d="M12 7v5l3 2M20 12a8 8 0 1 1-2.3-5.7" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+                <span class="nav-copy"><strong>History</strong><small>Applied</small></span>
+                <span class="badge">21</span>
+              </button>
+            </section>
+
+            <section class="nav-section" aria-label="Collections">
+              <div class="nav-section-title micro">Collections</div>
+              <button class="nav-item" type="button">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <path d="m6 15 3-3 2 2 5-7M4 20h16" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+                <span class="nav-copy"><strong>Calm work</strong><small>Low contrast</small></span>
+                <span class="badge">42</span>
+              </button>
+              <button class="nav-item" type="button">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <path d="M7 4h10l-2 7h4l-8 9 2-7H8z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" />
+                </svg>
+                <span class="nav-copy"><strong>High energy</strong><small>Vivid sets</small></span>
+                <span class="badge">19</span>
+              </button>
+            </section>
+
+            <div class="source-card">
+              <span class="micro">Current source</span>
+              <strong>Wallpaper Drop</strong>
+              <p>27 scanned, 8 waiting, 2 duplicates.</p>
+              <div class="progress" aria-hidden="true"><span></span></div>
+            </div>
+          </nav>
+
+          <div class="status-card">
+            <span class="micro">Import status</span>
+            <p>Ready. Last scan finished 4 minutes ago.</p>
+          </div>
+        </aside>
+
+        <section class="workspace" aria-label="Workspace">
+          <header class="command-bar">
+            <div class="metrics" aria-label="Library metrics">
+              <div class="metric"><span>Inbox</span><strong>8</strong></div>
+              <div class="metric"><span>Library</span><strong>132</strong></div>
+              <div class="metric"><span>Used</span><strong>21</strong></div>
+              <div class="metric"><span>Source</span><strong>184</strong></div>
+            </div>
+
+            <div class="segmented" aria-label="Workflow tabs">
+              <button class="is-active" type="button" data-view="inbox">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <path d="M4 5h16v14H4zM8 9h8M8 13h5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+                Inbox
+              </button>
+              <button type="button" data-view="library">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <path d="M5 6h14v14H5zM8 3h8" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+                Library
+              </button>
+              <button type="button" data-view="history">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <path d="M12 7v5l3 2M20 12a8 8 0 1 1-2.3-5.7" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+                History
+              </button>
+            </div>
+
+            <div class="toolbar" aria-label="Library actions">
+              <button class="tool-button" type="button" aria-label="Rescan source">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <path d="M20 12a8 8 0 0 1-13.7 5.6M4 12A8 8 0 0 1 17.7 6.4M20 5v6h-6M4 19v-6h6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+              </button>
+              <button class="tool-button" type="button" aria-label="Filter wallpapers">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <path d="M4 6h16M7 12h10M10 18h4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+                </svg>
+              </button>
+            </div>
+          </header>
+
+          <div class="main-grid">
+            <section class="review-column" aria-label="Review workflow">
+              <div class="panel">
+                <div class="panel-title">
+                  <h2>Review controls</h2>
+                  <span class="panel-count">Shared for accepted items</span>
+                </div>
+                <div class="review-controls">
+                  <label class="tag-input" aria-label="Atmosphere tags">
+                    <span class="pill">calm</span>
+                    <span class="pill">moss</span>
+                    <input value="" placeholder="Add atmosphere tag" />
+                  </label>
+                  <button class="field-button" type="button" aria-label="Add collection">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                      <path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+                    </svg>
+                  </button>
+                </div>
+              </div>
+
+              <div class="panel">
+                <div class="panel-title">
+                  <h2>Inbox</h2>
+                  <span class="panel-count">8 waiting</span>
+                </div>
+                <div class="queue">
+                  <article class="queue-item is-selected">
+                    <div class="thumb"></div>
+                    <div class="queue-copy">
+                      <strong>Glass comet over moss</strong>
+                      <span class="meta">3840x2400 - ready</span>
+                    </div>
+                    <div class="queue-actions">
+                      <button class="tool-button" type="button" aria-label="Accept Glass comet over moss">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                          <path d="M5 12.5 10 17 19 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                        </svg>
+                      </button>
+                      <button class="tool-button" type="button" aria-label="Reject Glass comet over moss">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                          <path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" />
+                        </svg>
+                      </button>
+                    </div>
+                  </article>
+                  <article class="queue-item">
+                    <div class="thumb"></div>
+                    <div class="queue-copy">
+                      <strong>Paper moon study</strong>
+                      <span class="meta">3840x2160 - needs tags</span>
+                    </div>
+                    <div class="queue-actions">
+                      <button class="tool-button" type="button" aria-label="Accept Paper moon study">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                          <path d="M5 12.5 10 17 19 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                        </svg>
+                      </button>
+                      <button class="tool-button" type="button" aria-label="Reject Paper moon study">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                          <path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" />
+                        </svg>
+                      </button>
+                    </div>
+                  </article>
+                  <article class="queue-item">
+                    <div class="thumb"></div>
+                    <div class="queue-copy">
+                      <strong>Solar desk pulse</strong>
+                      <span class="meta">4096x2304 - duplicate low</span>
+                    </div>
+                    <div class="queue-actions">
+                      <button class="tool-button" type="button" aria-label="Accept Solar desk pulse">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                          <path d="M5 12.5 10 17 19 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                        </svg>
+                      </button>
+                      <button class="tool-button" type="button" aria-label="Reject Solar desk pulse">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                          <path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" />
+                        </svg>
+                      </button>
+                    </div>
+                  </article>
+                </div>
+              </div>
+            </section>
+
+            <section class="library-column" aria-label="Preview and library">
+              <div class="preview-panel">
+                <div class="big-preview" aria-label="Selected wallpaper preview"></div>
+                <div class="preview-side">
+                  <div class="selected-copy">
+                    <span class="micro">Selected</span>
+                    <h2 class="preview-title">Glass comet over moss</h2>
+                    <span class="meta">Accepted? no - last used never</span>
+                  </div>
+                  <div class="quick-actions">
+                    <button class="primary-button" type="button">
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                        <path d="M5 12.5 10 17 19 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                      </svg>
+                      Accept
+                    </button>
+                    <button class="quiet-button danger" type="button">
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                        <path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" />
+                      </svg>
+                      Reject
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="panel">
+                <div class="panel-title">
+                  <h2>Library</h2>
+                  <span class="panel-count">Virtualized grid surface</span>
+                </div>
+                <div class="library-grid">
+                  <button class="wallpaper-card is-selected" type="button">
+                    <span class="wallpaper-thumb"></span>
+                    <span class="card-copy"><strong>Glass comet</strong><span class="meta">calm, moss</span></span>
+                  </button>
+                  <button class="wallpaper-card" type="button">
+                    <span class="wallpaper-thumb"></span>
+                    <span class="card-copy"><strong>Paper moon</strong><span class="meta">warm, focus</span></span>
+                  </button>
+                  <button class="wallpaper-card" type="button">
+                    <span class="wallpaper-thumb"></span>
+                    <span class="card-copy"><strong>Solar pulse</strong><span class="meta">energy, coral</span></span>
+                  </button>
+                  <button class="wallpaper-card" type="button">
+                    <span class="wallpaper-thumb"></span>
+                    <span class="card-copy"><strong>Phosphor line</strong><span class="meta">minimal</span></span>
+                  </button>
+                  <button class="wallpaper-card" type="button">
+                    <span class="wallpaper-thumb"></span>
+                    <span class="card-copy"><strong>Festival glass</strong><span class="meta">night, neon</span></span>
+                  </button>
+                  <button class="wallpaper-card" type="button">
+                    <span class="wallpaper-thumb"></span>
+                    <span class="card-copy"><strong>Blue archive</strong><span class="meta">cool, airy</span></span>
+                  </button>
+                  <button class="wallpaper-card" type="button">
+                    <span class="wallpaper-thumb"></span>
+                    <span class="card-copy"><strong>Quiet stone</strong><span class="meta">neutral</span></span>
+                  </button>
+                  <button class="wallpaper-card" type="button">
+                    <span class="wallpaper-thumb"></span>
+                    <span class="card-copy"><strong>Deep garden</strong><span class="meta">green, dark</span></span>
+                  </button>
+                </div>
+              </div>
+            </section>
+          </div>
+        </section>
+
+        <aside class="inspector" aria-label="Wallpaper inspector">
+          <header class="inspector-head">
+            <span class="micro">Inspector</span>
+            <h2>Glass comet over moss</h2>
+            <span class="meta">/Pictures/Wallpaper Drop/glass-comet-over-moss.jpg</span>
+          </header>
+
+          <div class="film-strip" aria-label="Recent wallpaper previews">
+            <div class="strip-thumb"></div>
+            <div class="strip-thumb"></div>
+            <div class="strip-thumb"></div>
+          </div>
+
+          <div class="detail-stack">
+            <section class="detail-card">
+              <span class="detail-label">Dominant colors</span>
+              <div class="palette">
+                <span class="swatch" style="background: #d8b36f"></span>
+                <span class="swatch" style="background: #8dbf73"></span>
+                <span class="swatch" style="background: #6e9bb0"></span>
+                <span class="swatch" style="background: #202a24"></span>
+                <span class="swatch" style="background: #0a0d0c"></span>
+              </div>
+            </section>
+
+            <section class="detail-card">
+              <span class="detail-label">File details</span>
+              <div class="detail-grid">
+                <div class="detail-cell"><span class="detail-label">Status</span><strong>Inbox</strong></div>
+                <div class="detail-cell"><span class="detail-label">Size</span><strong>3840x2400</strong></div>
+                <div class="detail-cell"><span class="detail-label">Ratio</span><strong>16:10</strong></div>
+                <div class="detail-cell"><span class="detail-label">Used</span><strong>0</strong></div>
+              </div>
+            </section>
+
+            <section class="detail-card">
+              <span class="detail-label">Tags</span>
+              <div class="quick-actions" style="grid-template-columns: repeat(3, auto); justify-content: start">
+                <span class="pill">calm</span>
+                <span class="pill">moss</span>
+                <span class="pill">chrome</span>
+              </div>
+            </section>
+
+            <section class="detail-card">
+              <div class="collection-row">
+                <div>
+                  <span class="detail-label">Suggested collection</span>
+                  <p>Calm work matches 3 of 5 color and tag signals.</p>
+                </div>
+                <button class="field-button" type="button" aria-label="Add to Calm work">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                    <path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+                  </svg>
+                </button>
+              </div>
+            </section>
+          </div>
+
+          <div class="quick-actions">
+            <button class="quiet-button" type="button">Apply later</button>
+            <button class="primary-button" type="button">Apply now</button>
+          </div>
+        </aside>
+      </section>
+
+      <footer class="statusbar">
+        <span>Ready - source scan complete - 8 wallpapers need review</span>
+        <span><kbd class="kbd">Cmd</kbd> <kbd class="kbd">B</kbd> sidebar</span>
+        <span><kbd class="kbd">Space</kbd> preview</span>
+      </footer>
+    </main>
+
+    <script>
+      const shell = document.querySelector("#shell");
+      const sidebarToggle = document.querySelector("#sidebarToggle");
+      const tabButtons = [...document.querySelectorAll("[data-view]")];
+      const cards = [...document.querySelectorAll(".wallpaper-card")];
+      const queueItems = [...document.querySelectorAll(".queue-item")];
+
+      sidebarToggle.addEventListener("click", () => {
+        shell.classList.toggle("sidebar-compact");
+        sidebarToggle.setAttribute(
+          "aria-label",
+          shell.classList.contains("sidebar-compact") ? "Expand sidebar" : "Collapse sidebar",
+        );
+      });
+
+      tabButtons.forEach((button) => {
+        button.addEventListener("click", () => {
+          tabButtons.forEach((item) => item.classList.remove("is-active"));
+          button.classList.add("is-active");
+        });
+      });
+
+      cards.forEach((card) => {
+        card.addEventListener("click", () => {
+          cards.forEach((item) => item.classList.remove("is-selected"));
+          card.classList.add("is-selected");
+        });
+      });
+
+      queueItems.forEach((item) => {
+        item.addEventListener("click", () => {
+          queueItems.forEach((entry) => entry.classList.remove("is-selected"));
+          item.classList.add("is-selected");
+        });
+      });
+    </script>
+  </body>
+</html>

@@ -1,0 +1,1469 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Seren Integrated Chrome Draft</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #080909;
+        --chrome: rgba(15, 18, 17, 0.94);
+        --chrome-soft: rgba(255, 250, 236, 0.055);
+        --panel: rgba(18, 22, 20, 0.9);
+        --panel-2: rgba(25, 29, 26, 0.9);
+        --line: rgba(255, 250, 236, 0.12);
+        --line-strong: rgba(255, 250, 236, 0.22);
+        --text: #fff6dc;
+        --muted: rgba(255, 246, 220, 0.62);
+        --faint: rgba(255, 246, 220, 0.38);
+        --gold: #d7b06b;
+        --leaf: #99bd78;
+        --blue: #6f9daf;
+        --coral: #d97458;
+        --rose: #c9879c;
+        --titlebar: 44px;
+        --statusbar: 28px;
+        --radius: 8px;
+        font-family:
+          "Avenir Next",
+          "Segoe UI",
+          ui-sans-serif,
+          system-ui,
+          -apple-system,
+          BlinkMacSystemFont,
+          sans-serif;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        min-width: 320px;
+        min-height: 100%;
+      }
+
+      body {
+        margin: 0;
+        overflow: hidden;
+        background:
+          radial-gradient(circle at 9% 16%, rgba(215, 176, 107, 0.15), transparent 18rem),
+          radial-gradient(circle at 92% 4%, rgba(111, 157, 175, 0.18), transparent 22rem),
+          radial-gradient(circle at 55% 120%, rgba(217, 116, 88, 0.13), transparent 24rem),
+          linear-gradient(145deg, #070808, #0f1210 54%, #080909);
+        color: var(--text);
+      }
+
+      button,
+      input {
+        font: inherit;
+      }
+
+      button {
+        cursor: pointer;
+      }
+
+      svg {
+        display: block;
+      }
+
+      .window {
+        display: grid;
+        grid-template-rows: var(--titlebar) minmax(0, 1fr) var(--statusbar);
+        width: 100vw;
+        height: 100vh;
+        min-height: 650px;
+        overflow: hidden;
+        background:
+          linear-gradient(180deg, rgba(255, 250, 236, 0.045), transparent 10rem),
+          rgba(7, 8, 8, 0.76);
+      }
+
+      .titlebar {
+        display: grid;
+        grid-template-columns: auto minmax(18rem, 0.88fr) auto minmax(18rem, 1fr) auto;
+        align-items: center;
+        gap: 0.55rem;
+        min-width: 0;
+        border-bottom: 1px solid rgba(255, 250, 236, 0.09);
+        background:
+          linear-gradient(180deg, rgba(255, 250, 236, 0.07), rgba(255, 250, 236, 0.018)),
+          var(--chrome);
+        padding: 0 0.65rem;
+        user-select: none;
+      }
+
+      .traffic-cluster {
+        display: flex;
+        align-items: center;
+        gap: 0.58rem;
+        min-width: 0;
+        border: 1px solid rgba(255, 250, 236, 0.08);
+        border-radius: 999px;
+        background:
+          linear-gradient(90deg, rgba(255, 250, 236, 0.07), transparent),
+          rgba(0, 0, 0, 0.16);
+        padding: 0.42rem 0.62rem;
+      }
+
+      .traffic {
+        display: flex;
+        align-items: center;
+        gap: 0.45rem;
+        flex: 0 0 auto;
+      }
+
+      .traffic span {
+        width: 0.72rem;
+        height: 0.72rem;
+        border-radius: 50%;
+        box-shadow:
+          inset 0 0 0 1px rgba(0, 0, 0, 0.2),
+          0 0.18rem 0.4rem rgba(0, 0, 0, 0.28);
+      }
+
+      .traffic span:nth-child(1) {
+        background: #ff5f57;
+      }
+
+      .traffic span:nth-child(2) {
+        background: #ffbd2e;
+      }
+
+      .traffic span:nth-child(3) {
+        background: #28c840;
+      }
+
+      .traffic-label {
+        min-width: 0;
+        overflow: hidden;
+        color: var(--muted);
+        font-size: 0.78rem;
+        font-weight: 800;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .source-capsule,
+      .scan-capsule,
+      .command-search,
+      .mini-meter,
+      .mode-tabs,
+      .icon-button,
+      .rail-button,
+      .tool-button,
+      .primary-button,
+      .quiet-button,
+      .chip,
+      .thumb-button,
+      .contact-card,
+      .detail-card {
+        border: 1px solid var(--line);
+        border-radius: var(--radius);
+        background:
+          linear-gradient(180deg, rgba(255, 250, 236, 0.06), rgba(255, 250, 236, 0.018)),
+          rgba(255, 250, 236, 0.035);
+        color: var(--muted);
+      }
+
+      .source-capsule {
+        display: grid;
+        grid-template-columns: 1rem minmax(0, 1fr) auto;
+        align-items: center;
+        gap: 0.46rem;
+        min-width: 0;
+        min-height: 2rem;
+        border-radius: 999px;
+        padding: 0 0.68rem;
+      }
+
+      .source-capsule strong,
+      .selected-title,
+      .card-title,
+      .detail-card strong {
+        overflow: hidden;
+        color: var(--text);
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .source-capsule strong {
+        font-size: 0.82rem;
+      }
+
+      .source-capsule span,
+      .micro,
+      .meta,
+      .metric span,
+      .detail-label,
+      .statusbar,
+      .rail-label {
+        color: var(--faint);
+        font-size: 0.7rem;
+        font-weight: 780;
+        letter-spacing: 0;
+        text-transform: uppercase;
+      }
+
+      .scan-capsule {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        min-height: 2rem;
+        border-radius: 999px;
+        padding: 0 0.68rem;
+      }
+
+      .pulse {
+        width: 0.48rem;
+        height: 0.48rem;
+        border-radius: 50%;
+        background: var(--leaf);
+        box-shadow: 0 0 0 0.28rem rgba(153, 189, 120, 0.1);
+      }
+
+      .scan-capsule strong {
+        color: var(--text);
+        font-size: 0.78rem;
+      }
+
+      .mode-tabs {
+        display: flex;
+        align-items: center;
+        gap: 0.2rem;
+        justify-self: center;
+        min-width: 0;
+        border-radius: 999px;
+        padding: 0.2rem;
+      }
+
+      .mode-tabs button {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.36rem;
+        min-height: 1.7rem;
+        border: 0;
+        border-radius: 999px;
+        background: transparent;
+        color: var(--muted);
+        padding: 0 0.58rem;
+        font-size: 0.78rem;
+        font-weight: 820;
+      }
+
+      .mode-tabs button.is-active {
+        background:
+          linear-gradient(180deg, rgba(255, 250, 236, 0.12), rgba(255, 250, 236, 0.025)),
+          rgba(215, 176, 107, 0.16);
+        color: var(--text);
+      }
+
+      .command-search {
+        display: grid;
+        grid-template-columns: 1rem minmax(0, 1fr) auto;
+        align-items: center;
+        gap: 0.45rem;
+        min-width: 0;
+        height: 2rem;
+        border-radius: 999px;
+        padding: 0 0.68rem;
+      }
+
+      .command-search input {
+        min-width: 0;
+        border: 0;
+        outline: none;
+        background: transparent;
+        color: var(--text);
+        font-size: 0.82rem;
+      }
+
+      .kbd {
+        border: 1px solid rgba(255, 250, 236, 0.13);
+        border-radius: 5px;
+        background: rgba(0, 0, 0, 0.16);
+        color: var(--faint);
+        padding: 0.08rem 0.34rem;
+        font-size: 0.68rem;
+        font-weight: 820;
+      }
+
+      .title-tools {
+        display: flex;
+        align-items: center;
+        justify-content: end;
+        gap: 0.35rem;
+      }
+
+      .icon-button,
+      .rail-button,
+      .tool-button {
+        display: grid;
+        place-items: center;
+        width: 2rem;
+        height: 2rem;
+        padding: 0;
+      }
+
+      .surface {
+        display: grid;
+        grid-template-columns: 78px minmax(0, 1fr) 318px;
+        grid-template-rows: minmax(0, 1fr) 176px;
+        grid-template-areas:
+          "rail stage inspector"
+          "rail contact inspector";
+        gap: 0.72rem;
+        min-height: 0;
+        overflow: hidden;
+        padding: 0.72rem;
+      }
+
+      .rail {
+        grid-area: rail;
+        display: grid;
+        grid-template-rows: auto minmax(0, 1fr) auto;
+        gap: 0.58rem;
+        min-height: 0;
+        border: 1px solid rgba(255, 250, 236, 0.09);
+        border-radius: var(--radius);
+        background:
+          linear-gradient(180deg, rgba(255, 250, 236, 0.055), transparent 11rem),
+          rgba(13, 16, 15, 0.74);
+        padding: 0.5rem;
+      }
+
+      .rail-brand {
+        display: grid;
+        place-items: center;
+        height: 2.55rem;
+        border: 1px solid rgba(215, 176, 107, 0.28);
+        border-radius: var(--radius);
+        background: rgba(215, 176, 107, 0.12);
+        color: var(--gold);
+      }
+
+      .rail-buttons {
+        display: grid;
+        align-content: start;
+        gap: 0.42rem;
+        min-height: 0;
+      }
+
+      .rail-button {
+        width: 100%;
+        height: 3.1rem;
+        grid-template-rows: 1rem auto;
+        gap: 0.24rem;
+      }
+
+      .rail-button.is-active {
+        border-color: rgba(215, 176, 107, 0.38);
+        background:
+          linear-gradient(180deg, rgba(215, 176, 107, 0.18), rgba(215, 176, 107, 0.04)),
+          rgba(255, 250, 236, 0.035);
+        color: var(--text);
+      }
+
+      .rail-label {
+        font-size: 0.58rem;
+      }
+
+      .mini-meter {
+        display: grid;
+        gap: 0.34rem;
+        padding: 0.42rem;
+      }
+
+      .meter-track {
+        height: 3.4rem;
+        overflow: hidden;
+        border-radius: 999px;
+        background: rgba(255, 250, 236, 0.07);
+      }
+
+      .meter-fill {
+        display: block;
+        width: 100%;
+        height: 72%;
+        margin-top: 28%;
+        border-radius: inherit;
+        background: linear-gradient(180deg, var(--gold), var(--leaf));
+      }
+
+      .stage {
+        grid-area: stage;
+        display: grid;
+        grid-template-rows: auto minmax(0, 1fr);
+        gap: 0.65rem;
+        min-width: 0;
+        min-height: 0;
+      }
+
+      .stage-topline {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        align-items: center;
+        gap: 0.75rem;
+        min-width: 0;
+      }
+
+      .stage-title {
+        min-width: 0;
+      }
+
+      .stage-title h1 {
+        margin: 0;
+        overflow: hidden;
+        color: var(--text);
+        font-size: clamp(1.25rem, 2.3vw, 2.15rem);
+        line-height: 1;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .stage-title p {
+        margin: 0.22rem 0 0;
+        color: var(--muted);
+        font-size: 0.82rem;
+      }
+
+      .stage-actions {
+        display: flex;
+        align-items: center;
+        gap: 0.4rem;
+      }
+
+      .primary-button,
+      .quiet-button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.42rem;
+        min-height: 2rem;
+        padding: 0 0.72rem;
+        font-size: 0.82rem;
+        font-weight: 850;
+      }
+
+      .primary-button {
+        border-color: rgba(215, 176, 107, 0.48);
+        background:
+          linear-gradient(180deg, rgba(255, 250, 236, 0.18), rgba(255, 250, 236, 0.03)),
+          var(--gold);
+        color: #181209;
+      }
+
+      .canvas {
+        position: relative;
+        display: grid;
+        grid-template-columns: 172px minmax(0, 1fr);
+        gap: 0.7rem;
+        min-height: 0;
+        overflow: hidden;
+        border: 1px solid var(--line);
+        border-radius: var(--radius);
+        background:
+          radial-gradient(circle at 80% 10%, rgba(111, 157, 175, 0.08), transparent 16rem),
+          linear-gradient(180deg, rgba(255, 250, 236, 0.04), transparent 12rem),
+          var(--panel);
+        padding: 0.7rem;
+      }
+
+      .inbox-strip {
+        display: grid;
+        grid-template-rows: auto minmax(0, 1fr);
+        gap: 0.48rem;
+        min-height: 0;
+      }
+
+      .strip-head,
+      .contact-head,
+      .inspector-head,
+      .detail-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.6rem;
+        min-width: 0;
+      }
+
+      .strip-list {
+        display: grid;
+        align-content: start;
+        gap: 0.44rem;
+        min-height: 0;
+        overflow: auto;
+      }
+
+      .thumb-button {
+        display: grid;
+        grid-template-columns: 3.4rem minmax(0, 1fr);
+        align-items: center;
+        gap: 0.5rem;
+        min-height: 4.2rem;
+        padding: 0.42rem;
+        text-align: left;
+      }
+
+      .thumb-button.is-active {
+        border-color: rgba(215, 176, 107, 0.42);
+        background:
+          linear-gradient(90deg, rgba(215, 176, 107, 0.13), transparent),
+          rgba(255, 250, 236, 0.04);
+      }
+
+      .thumb,
+      .preview-art,
+      .contact-thumb,
+      .mini-preview {
+        overflow: hidden;
+        border: 1px solid rgba(255, 250, 236, 0.13);
+        border-radius: var(--radius);
+        background:
+          linear-gradient(128deg, rgba(215, 176, 107, 0.86), transparent 34%),
+          linear-gradient(36deg, rgba(111, 157, 175, 0.86), transparent 42%),
+          linear-gradient(160deg, #202923, #0a0d0c);
+      }
+
+      .thumb {
+        width: 3.4rem;
+        aspect-ratio: 1;
+      }
+
+      .thumb-copy,
+      .contact-copy {
+        min-width: 0;
+      }
+
+      .thumb-copy strong,
+      .contact-copy strong {
+        display: block;
+        overflow: hidden;
+        color: var(--text);
+        font-size: 0.78rem;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .preview-deck {
+        display: grid;
+        grid-template-rows: minmax(0, 1fr) auto;
+        gap: 0.62rem;
+        min-width: 0;
+        min-height: 0;
+      }
+
+      .preview-art {
+        position: relative;
+        min-height: 0;
+        border-color: rgba(255, 250, 236, 0.18);
+        box-shadow:
+          inset 0 0 0 1px rgba(255, 255, 255, 0.035),
+          0 1.4rem 3rem rgba(0, 0, 0, 0.24);
+      }
+
+      .preview-art::before {
+        position: absolute;
+        inset: 11% 12% auto auto;
+        width: 28%;
+        aspect-ratio: 1;
+        border: 1px solid rgba(255, 250, 236, 0.2);
+        border-radius: 50%;
+        background:
+          linear-gradient(145deg, rgba(255, 250, 236, 0.78), transparent 42%),
+          rgba(153, 189, 120, 0.72);
+        box-shadow:
+          0 1rem 2.3rem rgba(0, 0, 0, 0.32),
+          inset -0.9rem -0.9rem 1.8rem rgba(0, 0, 0, 0.23);
+        content: "";
+      }
+
+      .preview-art::after {
+        position: absolute;
+        inset: auto 8% 9% 9%;
+        height: 9%;
+        border-radius: 999px;
+        background: linear-gradient(90deg, transparent, rgba(255, 250, 236, 0.34), transparent);
+        filter: blur(14px);
+        content: "";
+      }
+
+      .preview-meta {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 0.65rem;
+        align-items: center;
+        min-width: 0;
+      }
+
+      .selected-title {
+        display: block;
+        font-size: 1rem;
+      }
+
+      .tag-row,
+      .quick-actions {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 0.38rem;
+      }
+
+      .chip {
+        border-radius: 999px;
+        padding: 0.22rem 0.5rem;
+        font-size: 0.72rem;
+        font-weight: 820;
+      }
+
+      .contact-sheet {
+        grid-area: contact;
+        display: grid;
+        grid-template-rows: auto minmax(0, 1fr);
+        gap: 0.55rem;
+        min-width: 0;
+        min-height: 0;
+        border: 1px solid var(--line);
+        border-radius: var(--radius);
+        background:
+          linear-gradient(180deg, rgba(255, 250, 236, 0.045), rgba(255, 250, 236, 0.018)),
+          rgba(15, 18, 17, 0.76);
+        padding: 0.62rem;
+      }
+
+      .contact-grid {
+        display: grid;
+        grid-template-columns: repeat(6, minmax(0, 1fr));
+        gap: 0.46rem;
+        min-height: 0;
+        overflow: auto;
+      }
+
+      .contact-card {
+        display: grid;
+        gap: 0.32rem;
+        min-width: 0;
+        border-color: transparent;
+        background: transparent;
+        padding: 0.28rem;
+        text-align: left;
+      }
+
+      .contact-card.is-active {
+        border-color: rgba(215, 176, 107, 0.38);
+        background: rgba(215, 176, 107, 0.08);
+      }
+
+      .contact-thumb {
+        aspect-ratio: 16 / 10;
+      }
+
+      .contact-card:nth-child(2) .contact-thumb,
+      .thumb-button:nth-child(2) .thumb,
+      .mini-preview:nth-child(2) {
+        background:
+          linear-gradient(120deg, #f0e1bd, transparent 32%),
+          linear-gradient(35deg, #22403a, #0d1110 70%);
+      }
+
+      .contact-card:nth-child(3) .contact-thumb,
+      .thumb-button:nth-child(3) .thumb,
+      .mini-preview:nth-child(3) {
+        background:
+          linear-gradient(116deg, #d97458, transparent 33%),
+          linear-gradient(212deg, #6f9daf, transparent 42%),
+          #171a19;
+      }
+
+      .contact-card:nth-child(4) .contact-thumb {
+        background:
+          linear-gradient(145deg, #99bd78, transparent 29%),
+          linear-gradient(38deg, #202418, #0b0d0d);
+      }
+
+      .contact-card:nth-child(5) .contact-thumb {
+        background:
+          linear-gradient(130deg, #c9879c, transparent 34%),
+          linear-gradient(44deg, #d7b06b, #151018);
+      }
+
+      .contact-card:nth-child(6) .contact-thumb {
+        background:
+          linear-gradient(82deg, #c9eff7, transparent 27%),
+          linear-gradient(155deg, #172329, #050606);
+      }
+
+      .inspector {
+        grid-area: inspector;
+        display: grid;
+        grid-template-rows: auto auto minmax(0, 1fr) auto;
+        gap: 0.62rem;
+        min-width: 0;
+        min-height: 0;
+        border: 1px solid var(--line);
+        border-radius: var(--radius);
+        background:
+          radial-gradient(circle at 80% 0%, rgba(111, 157, 175, 0.08), transparent 13rem),
+          linear-gradient(180deg, rgba(255, 250, 236, 0.045), transparent 12rem),
+          rgba(14, 17, 16, 0.8);
+        padding: 0.68rem;
+      }
+
+      .inspector-title {
+        min-width: 0;
+      }
+
+      .inspector-title h2 {
+        margin: 0;
+        overflow: hidden;
+        color: var(--text);
+        font-size: 1.05rem;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .mini-preview-row {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 0.38rem;
+      }
+
+      .mini-preview {
+        aspect-ratio: 16 / 10;
+      }
+
+      .detail-stack {
+        display: grid;
+        align-content: start;
+        gap: 0.5rem;
+        min-height: 0;
+        overflow: auto;
+      }
+
+      .detail-card {
+        display: grid;
+        gap: 0.5rem;
+        padding: 0.58rem;
+      }
+
+      .palette {
+        display: grid;
+        grid-template-columns: repeat(5, 1fr);
+        gap: 0.32rem;
+      }
+
+      .swatch {
+        aspect-ratio: 1;
+        border: 1px solid rgba(255, 250, 236, 0.14);
+        border-radius: 6px;
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+      }
+
+      .detail-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.38rem;
+      }
+
+      .detail-cell {
+        min-width: 0;
+        border: 1px solid rgba(255, 250, 236, 0.09);
+        border-radius: 7px;
+        background: rgba(255, 250, 236, 0.03);
+        padding: 0.42rem;
+      }
+
+      .detail-cell strong {
+        display: block;
+        font-size: 0.8rem;
+      }
+
+      .collection-suggestion {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        align-items: center;
+        gap: 0.5rem;
+      }
+
+      .collection-suggestion p {
+        margin: 0;
+        color: var(--muted);
+        font-size: 0.78rem;
+        line-height: 1.4;
+      }
+
+      .inspector-actions {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 0.42rem;
+      }
+
+      .statusbar {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto auto;
+        align-items: center;
+        gap: 1rem;
+        min-width: 0;
+        border-top: 1px solid rgba(255, 250, 236, 0.08);
+        background: rgba(8, 9, 9, 0.88);
+        padding: 0 0.68rem;
+        text-transform: none;
+      }
+
+      .statusbar span {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .icon-button,
+      .rail-button,
+      .tool-button,
+      .primary-button,
+      .quiet-button,
+      .thumb-button,
+      .contact-card,
+      .mode-tabs button {
+        transition:
+          border-color 150ms ease,
+          background 150ms ease,
+          color 150ms ease,
+          transform 150ms ease,
+          box-shadow 150ms ease;
+      }
+
+      .icon-button:hover,
+      .rail-button:hover,
+      .tool-button:hover,
+      .quiet-button:hover,
+      .thumb-button:hover,
+      .contact-card:hover,
+      .mode-tabs button:hover {
+        border-color: var(--line-strong);
+        background-color: rgba(255, 250, 236, 0.075);
+        color: var(--text);
+      }
+
+      .icon-button:active,
+      .rail-button:active,
+      .tool-button:active,
+      .primary-button:active,
+      .quiet-button:active,
+      .thumb-button:active,
+      .contact-card:active {
+        transform: translateY(1px);
+      }
+
+      button:focus-visible,
+      input:focus-visible {
+        outline: 2px solid rgba(215, 176, 107, 0.78);
+        outline-offset: 2px;
+      }
+
+      @media (min-width: 1321px) {
+        .source-capsule {
+          max-width: 320px;
+        }
+
+        .command-search {
+          max-width: 460px;
+        }
+      }
+
+      @media (max-width: 1320px) {
+        .titlebar {
+          grid-template-columns: auto minmax(12rem, 1fr) auto minmax(11rem, 0.72fr) auto;
+        }
+
+        .command-search {
+          grid-template-columns: 1rem minmax(0, 1fr);
+        }
+
+        .command-search .kbd {
+          display: none;
+        }
+
+        .surface {
+          grid-template-columns: 68px minmax(0, 1fr) 288px;
+        }
+
+        .contact-grid {
+          grid-template-columns: repeat(5, minmax(0, 1fr));
+        }
+      }
+
+      @media (max-width: 1160px) {
+        .titlebar {
+          grid-template-columns: auto minmax(10rem, 1fr) auto auto;
+        }
+
+        .command-search {
+          display: none;
+        }
+
+        .surface {
+          grid-template-columns: 64px minmax(0, 1fr) 264px;
+        }
+
+        .contact-grid {
+          grid-template-columns: repeat(4, minmax(0, 1fr));
+        }
+
+        .rail {
+          padding: 0.42rem;
+        }
+
+        .rail-button {
+          height: 2.8rem;
+        }
+
+        .stage-title p,
+        .scan-capsule .micro {
+          display: none;
+        }
+
+        .canvas {
+          grid-template-columns: 148px minmax(0, 1fr);
+        }
+
+        .thumb-button {
+          grid-template-columns: 2.8rem minmax(0, 1fr);
+          min-height: 3.65rem;
+        }
+
+        .thumb {
+          width: 2.8rem;
+        }
+
+        .mini-preview-row {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+
+        .mini-preview-row .mini-preview:nth-child(3) {
+          display: none;
+        }
+      }
+
+      @media (max-width: 960px) {
+        body {
+          overflow: auto;
+        }
+
+        .window {
+          height: auto;
+          min-height: 100vh;
+          overflow: visible;
+        }
+
+        .surface {
+          grid-template-columns: 68px minmax(0, 1fr);
+          grid-template-rows: auto auto auto;
+          grid-template-areas:
+            "rail stage"
+            "rail contact"
+            "inspector inspector";
+          overflow: visible;
+        }
+
+        .titlebar {
+          grid-template-columns: auto minmax(9rem, 1fr) auto;
+        }
+
+        .scan-capsule {
+          display: none;
+        }
+
+        .title-tools {
+          justify-self: end;
+        }
+
+        .mode-tabs button {
+          padding: 0 0.46rem;
+        }
+
+        .canvas {
+          grid-template-columns: minmax(0, 1fr);
+        }
+
+        .inbox-strip {
+          grid-template-rows: auto auto;
+        }
+
+        .strip-list {
+          display: flex;
+          overflow-x: auto;
+          overflow-y: hidden;
+          padding-bottom: 0.15rem;
+        }
+
+        .thumb-button {
+          flex: 0 0 10.5rem;
+        }
+
+        .contact-grid {
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+        }
+
+        .inspector {
+          grid-template-columns: minmax(0, 1fr);
+        }
+
+        .mini-preview-row {
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+        }
+
+        .mini-preview-row .mini-preview:nth-child(3) {
+          display: block;
+        }
+
+        .stage,
+        .canvas,
+        .preview-deck,
+        .contact-sheet,
+        .inspector {
+          overflow: visible;
+        }
+      }
+
+      @media (max-width: 760px) {
+        :root {
+          --titlebar: auto;
+        }
+
+        body {
+          min-width: 360px;
+        }
+
+        .window {
+          grid-template-rows: auto minmax(0, 1fr) auto;
+        }
+
+        .titlebar {
+          grid-template-columns: auto minmax(0, 1fr) auto;
+          gap: 0.45rem;
+          padding: 0.5rem;
+        }
+
+        .traffic-cluster {
+          padding: 0.38rem 0.5rem;
+        }
+
+        .traffic-label {
+          display: none;
+        }
+
+        .source-capsule {
+          min-height: 1.9rem;
+          padding: 0 0.55rem;
+        }
+
+        .source-capsule span {
+          display: none;
+        }
+
+        .mode-tabs {
+          grid-column: 1 / -1;
+          justify-self: stretch;
+          justify-content: center;
+          width: 100%;
+        }
+
+        .title-tools {
+          display: contents;
+        }
+
+        .title-tools > .icon-button {
+          grid-column: 3;
+          grid-row: 1;
+          justify-self: end;
+        }
+
+        .surface {
+          display: block;
+          padding: 0.55rem;
+        }
+
+        .rail {
+          position: sticky;
+          top: 0;
+          z-index: 5;
+          display: flex;
+          align-items: center;
+          gap: 0.4rem;
+          margin-bottom: 0.55rem;
+          overflow-x: auto;
+        }
+
+        .rail-brand,
+        .rail-button {
+          flex: 0 0 3rem;
+          height: 2.7rem;
+        }
+
+        .rail-buttons {
+          display: flex;
+          gap: 0.4rem;
+        }
+
+        .mini-meter {
+          display: none;
+        }
+
+        .stage,
+        .contact-sheet,
+        .inspector {
+          margin-bottom: 0.55rem;
+        }
+
+        .stage-topline,
+        .preview-meta {
+          grid-template-columns: minmax(0, 1fr);
+        }
+
+        .stage-actions {
+          justify-content: stretch;
+        }
+
+        .stage-actions > button,
+        .inspector-actions > button {
+          flex: 1 1 0;
+        }
+
+        .preview-art {
+          min-height: 16rem;
+        }
+
+        .contact-grid {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+
+        .statusbar {
+          grid-template-columns: minmax(0, 1fr);
+          gap: 0.25rem;
+          padding: 0.4rem 0.6rem;
+        }
+
+        .statusbar span:nth-child(n + 2) {
+          display: none;
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        *,
+        *::before,
+        *::after {
+          scroll-behavior: auto !important;
+          transition-duration: 0.01ms !important;
+          animation-duration: 0.01ms !important;
+          animation-iteration-count: 1 !important;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="window">
+      <header class="titlebar">
+        <div class="traffic-cluster">
+          <div class="traffic" aria-hidden="true">
+            <span></span>
+            <span></span>
+            <span></span>
+          </div>
+          <span class="traffic-label">Seren</span>
+        </div>
+
+        <button class="source-capsule" type="button">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M4 7.5h6.8l1.8 2H20v10H4z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" />
+          </svg>
+          <strong>Wallpaper Drop</strong>
+          <span>184</span>
+        </button>
+
+        <div class="scan-capsule" aria-label="Scan status">
+          <span class="pulse"></span>
+          <strong>Scan complete</strong>
+          <span class="micro">8 waiting</span>
+        </div>
+
+        <label class="command-search">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="m21 21-4.3-4.3M10.8 18a7.2 7.2 0 1 1 0-14.4 7.2 7.2 0 0 1 0 14.4Z" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+          </svg>
+          <input value="" placeholder="Search wallpapers, tags, collections" />
+          <kbd class="kbd">Cmd K</kbd>
+        </label>
+
+        <div class="title-tools">
+          <div class="mode-tabs" aria-label="Workspace mode">
+            <button class="is-active" type="button">Inbox</button>
+            <button type="button">Library</button>
+            <button type="button">History</button>
+          </div>
+          <button class="icon-button" type="button" aria-label="Rescan source">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M20 12a8 8 0 0 1-13.7 5.6M4 12A8 8 0 0 1 17.7 6.4M20 5v6h-6M4 19v-6h6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <section class="surface">
+        <aside class="rail" aria-label="Primary navigation">
+          <div class="rail-brand" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+              <path d="M12 3v18M4.2 7.5l15.6 9M19.8 7.5l-15.6 9" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+            </svg>
+          </div>
+          <nav class="rail-buttons">
+            <button class="rail-button is-active" type="button" aria-label="Inbox">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path d="M4 5h16v14H4zM8 9h8M8 13h5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+              <span class="rail-label">Inbox</span>
+            </button>
+            <button class="rail-button" type="button" aria-label="Library">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path d="M5 6h14v14H5zM8 3h8" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+              <span class="rail-label">Library</span>
+            </button>
+            <button class="rail-button" type="button" aria-label="Collections">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path d="m6 15 3-3 2 2 5-7M4 20h16" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+              <span class="rail-label">Sets</span>
+            </button>
+            <button class="rail-button" type="button" aria-label="History">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path d="M12 7v5l3 2M20 12a8 8 0 1 1-2.3-5.7" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+              <span class="rail-label">Used</span>
+            </button>
+          </nav>
+          <div class="mini-meter" aria-label="Review progress">
+            <div class="meter-track"><span class="meter-fill"></span></div>
+            <span class="rail-label">74%</span>
+          </div>
+        </aside>
+
+        <section class="stage" aria-label="Wallpaper review stage">
+          <div class="stage-topline">
+            <div class="stage-title">
+              <h1>Review the next desktop mood</h1>
+              <p>Fast source triage, large preview, color-aware collections.</p>
+            </div>
+            <div class="stage-actions">
+              <button class="quiet-button" type="button">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" />
+                </svg>
+                Reject
+              </button>
+              <button class="primary-button" type="button">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <path d="M5 12.5 10 17 19 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+                Accept
+              </button>
+            </div>
+          </div>
+
+          <div class="canvas">
+            <section class="inbox-strip" aria-label="Inbox queue">
+              <div class="strip-head">
+                <span class="micro">Queue</span>
+                <span class="meta">8</span>
+              </div>
+              <div class="strip-list">
+                <button class="thumb-button is-active" type="button">
+                  <span class="thumb"></span>
+                  <span class="thumb-copy">
+                    <strong>Glass comet</strong>
+                    <span class="meta">ready</span>
+                  </span>
+                </button>
+                <button class="thumb-button" type="button">
+                  <span class="thumb"></span>
+                  <span class="thumb-copy">
+                    <strong>Paper moon</strong>
+                    <span class="meta">tag</span>
+                  </span>
+                </button>
+                <button class="thumb-button" type="button">
+                  <span class="thumb"></span>
+                  <span class="thumb-copy">
+                    <strong>Solar pulse</strong>
+                    <span class="meta">safe</span>
+                  </span>
+                </button>
+                <button class="thumb-button" type="button">
+                  <span class="thumb"></span>
+                  <span class="thumb-copy">
+                    <strong>Blue archive</strong>
+                    <span class="meta">new</span>
+                  </span>
+                </button>
+              </div>
+            </section>
+
+            <section class="preview-deck" aria-label="Selected wallpaper">
+              <div class="preview-art"></div>
+              <div class="preview-meta">
+                <div>
+                  <span class="selected-title">Glass comet over moss</span>
+                  <span class="meta">3840x2400 - inbox - never used</span>
+                </div>
+                <div class="tag-row">
+                  <span class="chip">calm</span>
+                  <span class="chip">moss</span>
+                  <span class="chip">chrome</span>
+                </div>
+              </div>
+            </section>
+          </div>
+        </section>
+
+        <section class="contact-sheet" aria-label="Library contact sheet">
+          <div class="contact-head">
+            <div>
+              <span class="micro">Library contact sheet</span>
+              <span class="meta">132 accepted wallpapers</span>
+            </div>
+            <div class="quick-actions">
+              <button class="tool-button" type="button" aria-label="Grid view">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" />
+                </svg>
+              </button>
+              <button class="tool-button" type="button" aria-label="Filter library">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <path d="M4 6h16M7 12h10M10 18h4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+                </svg>
+              </button>
+            </div>
+          </div>
+          <div class="contact-grid">
+            <button class="contact-card is-active" type="button">
+              <span class="contact-thumb"></span>
+              <span class="contact-copy"><strong>Glass comet</strong><span class="meta">calm</span></span>
+            </button>
+            <button class="contact-card" type="button">
+              <span class="contact-thumb"></span>
+              <span class="contact-copy"><strong>Paper moon</strong><span class="meta">warm</span></span>
+            </button>
+            <button class="contact-card" type="button">
+              <span class="contact-thumb"></span>
+              <span class="contact-copy"><strong>Solar pulse</strong><span class="meta">energy</span></span>
+            </button>
+            <button class="contact-card" type="button">
+              <span class="contact-thumb"></span>
+              <span class="contact-copy"><strong>Phosphor</strong><span class="meta">minimal</span></span>
+            </button>
+            <button class="contact-card" type="button">
+              <span class="contact-thumb"></span>
+              <span class="contact-copy"><strong>Festival</strong><span class="meta">night</span></span>
+            </button>
+            <button class="contact-card" type="button">
+              <span class="contact-thumb"></span>
+              <span class="contact-copy"><strong>Blue air</strong><span class="meta">cool</span></span>
+            </button>
+          </div>
+        </section>
+
+        <aside class="inspector" aria-label="Wallpaper inspector">
+          <header class="inspector-head">
+            <div class="inspector-title">
+              <span class="micro">Inspector shelf</span>
+              <h2>Glass comet over moss</h2>
+              <span class="meta">/Pictures/Wallpaper Drop/glass-comet-over-moss.jpg</span>
+            </div>
+            <button class="tool-button" type="button" aria-label="Open original file">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path d="M14 4h6v6M20 4l-9 9M20 14v5H5V4h5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+            </button>
+          </header>
+
+          <div class="mini-preview-row" aria-label="Nearby wallpapers">
+            <div class="mini-preview"></div>
+            <div class="mini-preview"></div>
+            <div class="mini-preview"></div>
+          </div>
+
+          <div class="detail-stack">
+            <section class="detail-card">
+              <div class="detail-head">
+                <span class="detail-label">Dominant colors</span>
+                <span class="meta">5</span>
+              </div>
+              <div class="palette">
+                <span class="swatch" style="background: #d7b06b"></span>
+                <span class="swatch" style="background: #99bd78"></span>
+                <span class="swatch" style="background: #6f9daf"></span>
+                <span class="swatch" style="background: #202923"></span>
+                <span class="swatch" style="background: #0a0d0c"></span>
+              </div>
+            </section>
+
+            <section class="detail-card">
+              <span class="detail-label">File details</span>
+              <div class="detail-grid">
+                <div class="detail-cell"><span class="detail-label">Status</span><strong>Inbox</strong></div>
+                <div class="detail-cell"><span class="detail-label">Size</span><strong>3840x2400</strong></div>
+                <div class="detail-cell"><span class="detail-label">Ratio</span><strong>16:10</strong></div>
+                <div class="detail-cell"><span class="detail-label">Used</span><strong>0</strong></div>
+              </div>
+            </section>
+
+            <section class="detail-card">
+              <span class="detail-label">Collection suggestion</span>
+              <div class="collection-suggestion">
+                <p>Calm work matches color temperature, tags, and never-used state.</p>
+                <button class="tool-button" type="button" aria-label="Add to Calm work">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                    <path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+                  </svg>
+                </button>
+              </div>
+            </section>
+          </div>
+
+          <div class="inspector-actions">
+            <button class="quiet-button" type="button">Apply later</button>
+            <button class="primary-button" type="button">Apply now</button>
+          </div>
+        </aside>
+      </section>
+
+      <footer class="statusbar">
+        <span>Ready - review queue active - source chrome is part of the draggable titlebar</span>
+        <span><kbd class="kbd">Cmd</kbd> <kbd class="kbd">K</kbd> search</span>
+        <span><kbd class="kbd">Space</kbd> preview</span>
+      </footer>
+    </main>
+
+    <script>
+      const modeButtons = [...document.querySelectorAll(".mode-tabs button")];
+      const railButtons = [...document.querySelectorAll(".rail-button")];
+      const thumbs = [...document.querySelectorAll(".thumb-button")];
+      const cards = [...document.querySelectorAll(".contact-card")];
+
+      const singleSelect = (items, activeClass = "is-active") => {
+        items.forEach((item) => {
+          item.addEventListener("click", () => {
+            items.forEach((entry) => entry.classList.remove(activeClass));
+            item.classList.add(activeClass);
+          });
+        });
+      };
+
+      singleSelect(modeButtons);
+      singleSelect(railButtons);
+      singleSelect(thumbs);
+      singleSelect(cards);
+    </script>
+  </body>
+</html>
