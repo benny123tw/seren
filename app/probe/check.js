@@ -1,0 +1,797 @@
+// 在真的視窗裡走一遍圖牆，每一步都檢查並截圖。由 check.sh 放進去跑，不屬於正式版。
+window.addEventListener('DOMContentLoaded', async () => {
+  const cfg = window.SEREN_CHECK
+  const call = (c, a) => window.__TAURI_INTERNALS__.invoke(c, a)
+  const say = (line) => call('say', { line })
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms))
+  const $ = (s) => document.querySelector(s)
+  const $$ = (s) => [...document.querySelectorAll(s)]
+  const shot = async (name) => (await wait(350), call('snapshot', { out: `${cfg.out}/${name}.png` }))
+  let bad = 0
+  const ok = (what, yes, more = '') => {
+    if (!yes) bad++
+    return say(`${yes ? '好　' : '壞了'} ${what} ${more}`)
+  }
+  const until = async (what, f, ms = 20000) => {
+    const t = performance.now()
+    while (!(await f())) {
+      if (performance.now() - t > ms) throw new Error(`等不到：${what}`)
+      await wait(30)
+    }
+    return Math.round(performance.now() - t)
+  }
+  const wall = () => $('.wall')
+  const point = (type, el, x, y, more = {}) => el.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, pointerId: 1, button: 0, ...more }))
+  const middle = (el) => {
+    const r = el.getBoundingClientRect()
+    return [r.x + r.width / 2, r.y + r.height / 2]
+  }
+  const click = (x, y) => (point('pointerdown', wall(), x, y), point('pointerup', wall(), x, y))
+  const key = (k, more = {}) => window.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true, ...more }))
+  const type = (v) => {
+    const i = $('.search input')
+    i.value = v
+    i.dispatchEvent(new Event('input', { bubbles: true }))
+  }
+  const zoom = async (v) => {
+    const i = $('input[type=range]')
+    i.value = v
+    i.dispatchEvent(new Event('input', { bubbles: true }))
+    await wait(500)
+  }
+  /** 畫面上看得到的圖。 */
+  const seen = () => $$('.tile').filter((t) => ((r) => r.bottom > 70 && r.top < innerHeight - 150)(t.getBoundingClientRect()))
+  const errors = []
+  window.addEventListener('error', (e) => errors.push(e.message))
+  window.addEventListener('unhandledrejection', (e) => errors.push(String(e.reason?.message ?? e.reason)))
+  // Vue 的警告只有開發模式才有
+  const warn = console.warn
+  console.warn = (...a) => (errors.push(a.map(String).join(' ').slice(0, 300)), warn(...a))
+  // pointer capture 只認真的滑鼠
+  Element.prototype.setPointerCapture = () => {}
+
+  const run = {
+    async tour() {
+      await until('第一次的畫面', () => $('.start h1'))
+      await until('桌面上的圖收進來', () => $('.start h1').textContent.includes('已經在圖庫裡'))
+      ok('三個螢幕都畫出來', $$('.stage .mini').length === 3 && $$('.stage .mini').every((m) => m.style.backgroundImage))
+      ok('還沒有圖牆，不畫捲動框', $('.view').hidden)
+      await until('猜到放桌布的地方', () => $$('.places b').length === 1)
+      await shot('1-第一次開')
+
+      call('add', { paths: [cfg.pics] })
+      await until('開始讀圖', () => $('.line')?.textContent.includes('正在讀取'))
+      await wait(1200)
+      ok('邊讀邊看', $$('.tile').length > 20, `${$$('.tile').length} 張在畫面上，${$('.line .num').textContent}`)
+      ok('新的在最上面', wall().scrollTop === 0)
+      await shot('2-讀圖中')
+      ;[...$$('.console button.soft')].find((b) => b.textContent.trim() === '暫停').click()
+      await wait(700)
+      const n = $('.line .num').textContent
+      await wait(700)
+      ok('暫停就不再增加', n === $('.line .num').textContent, n)
+      ;[...$$('.console button.soft')].find((b) => b.textContent.trim() === '繼續').click()
+      const t = performance.now()
+      await until('讀完', () => $('.sorter'), 60000)
+      await say(`　　 剩下的花了 ${((performance.now() - t) / 1000).toFixed(1)} 秒，${$('.toast')?.textContent.trim()}`)
+      ok('張數對', $('.line .num').textContent === `${cfg.total.toLocaleString()} 張`, $('.line .num').textContent)
+
+      await wait(500)
+      ok('全部的圖都載得到', seen().length > 10 && seen().every((i) => i.complete && i.naturalWidth), `${seen().length} 張`)
+      wall().scrollTop = wall().scrollHeight * 0.45
+      await wait(500)
+      ok('捲過去也都載得到', seen().every((i) => i.complete && i.naturalWidth), `${seen().length} 張`)
+      ok('搜尋沒有壓到紅綠燈', $('.search').getBoundingClientRect().left > innerWidth / 2)
+      await shot('3-圖庫')
+
+      // 上面都是程式改 scrollTop，手勢走的是另一條路，要分開查
+      const y0 = wall().scrollTop
+      await call('fling', { x: innerWidth / 2, y: innerHeight / 2 - 40, peak: -3000, ms: 600 })
+      await wait(200)
+      ok('觸控板捲得動', wall().scrollTop > y0 + 200, `捲了 ${Math.round(wall().scrollTop - y0)}`)
+      const y1 = wall().scrollTop
+      await call('fling', { x: innerWidth / 2, y: innerHeight - 30, peak: -3000, ms: 600 })
+      await wait(200)
+      ok('停在主控台上也捲得動', wall().scrollTop > y1 + 200, `捲了 ${Math.round(wall().scrollTop - y1)}`)
+
+      const mid = document.elementFromPoint(innerWidth / 2, innerHeight / 2 - 40)?.id
+      await zoom(0)
+      const still = $(`#${mid}`)?.getBoundingClientRect()
+      ok('縮到最小時，正在看的那附近還在畫面上', still && still.top > 0 && still.bottom < innerHeight, `${seen().length} 張同時看得到`)
+      await shot('4-縮到最小')
+      await zoom(4)
+      ok('放到最大會換清楚的縮圖', seen().every((i) => i.naturalHeight >= 320 || i.naturalHeight >= i.getBoundingClientRect().height * 0.9), `縮圖高 ${[...new Set(seen().map((i) => i.naturalHeight))]}`)
+      await shot('5-放到最大')
+      await zoom(2)
+
+      // 選一張、換螢幕、掛上去、復原
+      const tile = seen()[8]
+      const [x, y] = middle(tile)
+      point('pointermove', wall(), x, y)
+      ok('滑過去看得到檔名', !$('.name').hidden && $('.name').textContent.includes('×'))
+      click(x, y)
+      await until('主控台換成這張', () => $('.console .main'))
+      ok('選到的就是點的那張', $('.sheet').getAttribute('aria-activedescendant') === tile.id && $('.console .line b').textContent === tile.alt, tile.alt)
+      $$('.minis .mini')[1].click()
+      await until('算出裁切', () => $('.console .main').textContent.includes('超寬') && /裁|糊/.test($('.console .line').textContent))
+      await shot('6-選了一張')
+      const was = $$('.minis .mini')[1].style.backgroundImage
+      key('Enter')
+      await until('掛好', () => $('.toast')?.textContent.includes('換好了'))
+      await until('小螢幕跟著換', () => $$('.minis .mini')[1].style.backgroundImage !== was)
+      await until('圖上標出螢幕', () => $$('.use').length > 0)
+      await shot('7-掛好了')
+      $('.toast button').click()
+      await until('復原', () => $$('.minis .mini')[1].style.backgroundImage === was)
+      ok('掛上去和復原', true)
+
+      // 方向鍵
+      const p0 = $('.sheet').getAttribute('aria-activedescendant')
+      key('ArrowDown')
+      key('ArrowUp')
+      key('ArrowRight')
+      key('ArrowLeft')
+      ok('右左走一圈回到原位', !!p0 && $('.sheet').getAttribute('aria-activedescendant') !== null)
+      for (let i = 0; i < 12; i++) key('ArrowDown')
+      await wait(200)
+      const r = $('.ring').getBoundingClientRect()
+      ok('一直往下，選取的還在看得到的地方', r.top >= 59 && r.bottom <= innerHeight - 140, `${Math.round(r.top)} 到 ${Math.round(r.bottom)}`)
+      key('Escape')
+      await wait(50)
+      ok('Esc 取消選取', $('.ring').hidden)
+
+      // 拖到螢幕上
+      wall().scrollTop += 200
+      await wait(300)
+      const from = middle(seen()[5])
+      const to = middle($$('.minis .mini')[2])
+      const old = $$('.minis .mini')[2].style.backgroundImage
+      point('pointerdown', wall(), ...from)
+      point('pointermove', wall(), from[0] + 20, from[1] + 20)
+      point('pointermove', wall(), to[0], to[1])
+      await wait(250)
+      ok('拖過去會預覽', $('.ghost') && $$('.minis .mini')[2].classList.contains('on') && $$('.minis .mini')[2].style.backgroundImage !== old)
+      await shot('8-拖到螢幕上')
+      point('pointerup', wall(), to[0], to[1])
+      await until('放開就掛', () => $('.toast')?.textContent.includes('直立'))
+      ok('放開後影子不見', (await wait(100), !$('.ghost')))
+
+      // 色帶
+      const s = $('.strip').getBoundingClientRect()
+      point('pointermove', $('.strip'), s.x + s.width * 0.8, s.y + 10)
+      await wait(100)
+      ok('滑過色帶看得到圖', !!$('.peek'))
+      await shot('9-色帶')
+      const top = wall().scrollTop
+      point('pointerdown', $('.strip'), s.x + s.width * 0.9, s.y + 10)
+      point('pointerup', $('.strip'), s.x + s.width * 0.9, s.y + 10)
+      point('pointerleave', $('.strip'), 0, 0)
+      await wait(400)
+      ok('點色帶就捲過去', wall().scrollTop > top + 500)
+
+      // 找圖
+      $('.search input').focus()
+      await until('找圖的面板', () => $('.finder'))
+      $$('.hues button')[8].click()
+      await until('只剩藍的', () => $('.finder .num').textContent !== `${cfg.total.toLocaleString()} 張`)
+      const blue = $('.finder .num').textContent
+      $$('.suits button')[1].click()
+      await until('再加適合超寬螢幕', () => $('.finder .num').textContent !== blue)
+      ok('條件越多越少', parseInt($('.finder .num').textContent) < parseInt(blue), `${blue} → ${$('.finder .num').textContent}`)
+      ok('換了條件就從頭看', wall().scrollTop === 0)
+      await shot('10-找圖')
+      type('沒有這個檔名')
+      await until('找不到的畫面', () => $('.none'))
+      await shot('11-找不到')
+      $('.none button').click()
+      await until('清掉後全部回來', () => $('.finder .num').textContent === `${cfg.total.toLocaleString()} 張`)
+      point('pointerdown', $('.finder').previousElementSibling.previousElementSibling, 5, 5)
+      await wait(100)
+      ok('點外面就關', !$('.finder'))
+
+      $('.sorter').click()
+      await wait(100)
+      $$('.sorts button')[1].click()
+      await wait(500)
+      ok('依色相排', $('.sorter').textContent.includes('色相'))
+      await shot('12-依色相')
+    },
+
+    /** 每次螢幕更新時內容有沒有跟著動。只算連續停兩格以上的。 */
+    async speed() {
+      await until('圖牆', () => $$('.tile').length > 20)
+      const flat = async (name, size, peak) => {
+        await zoom(size)
+        wall().scrollTop = wall().scrollHeight * 0.3
+        await wait(600)
+        await call('track', { height: $('.sheet').offsetHeight })
+        const dt = []
+        let on = true
+        let last = 0
+        const tick = (t) => {
+          if (last) dt.push(t - last)
+          last = t
+          if (on) requestAnimationFrame(tick)
+        }
+        requestAnimationFrame(tick)
+        const a = { x: innerWidth / 2, y: innerHeight / 2 - 40, ms: 1500 }
+        await call('fling', { ...a, peak: -peak })
+        await call('fling', { ...a, peak })
+        await call('fling', { ...a, peak: -peak })
+        on = false
+        const p = (await call('track', { height: null })).filter((s) => s[1] !== null)
+        let moving = 0, stalls = 0, n = 0, worst = 0, held = 0
+        for (let i = 3; i < p.length - 3; i++) {
+          if (Math.abs(p[i - 1][1] - p[i - 3][1]) + Math.abs(p[i + 3][1] - p[i][1]) < 12) { n = held = 0; continue }
+          moving++
+          if (Math.abs(p[i][1] - p[i - 1][1]) < 0.5) { if (++n === 2) stalls++; held += p[i][0] - p[i - 1][0]; worst = Math.max(worst, held) } else n = held = 0
+        }
+        dt.sort((x, y) => x - y)
+        const late = seen().filter((i) => !i.complete).length
+        ok(name, moving > 60 && stalls <= 2, `在動 ${moving} 格，明顯停頓 ${stalls} 次，最久 ${(worst * 1000).toFixed(0)} ms；網頁一格 ${dt[dt.length >> 1].toFixed(1)} ms，最慢 ${dt.at(-1).toFixed(0)} ms；停下來時還沒好的圖 ${late} 張`)
+      }
+      for (const [d, v] of [[0, 2800], [2, 7000], [4, 9000]]) await flat(`捲動，大小 ${d + 1}`, d, v)
+      const t = []
+      for (const d of [0, 1, 2, 3, 4, 3, 2, 1, 0]) {
+        const i = $('input[type=range]')
+        i.value = d
+        const a = performance.now()
+        i.dispatchEvent(new Event('input', { bubbles: true }))
+        await new Promise((r) => requestAnimationFrame(() => setTimeout(r)))
+        t.push(performance.now() - a)
+        await wait(300)
+      }
+      ok('換大小', Math.max(...t) < 100, `最慢 ${Math.max(...t).toFixed(0)} ms`)
+      // 停著的時候不該一直在算
+      await wait(1000)
+      let frames = 0
+      const raf = window.requestAnimationFrame
+      window.requestAnimationFrame = (f) => (frames++, raf(f))
+      await wait(1000)
+      window.requestAnimationFrame = raf
+      ok('停著就不耗電', frames === 0, `${frames} 格`)
+    },
+
+    async look() {
+      await until('打開', () => $('.start h1') || $$('.tile').length)
+      if ($('.start h1')) {
+        await call('add', { paths: [cfg.pics] })
+        await until('讀完', () => $('.sorter'), 50000)
+      }
+      await until('圖牆', () => $$('.tile').length > 5)
+      await zoom(2)
+      wall().scrollTop = wall().scrollHeight * (cfg.at ?? 0.45)
+      await wait(400)
+      await shot(cfg.name)
+      if (cfg.albums) {
+        const press = (text) => $$('button').find((b) => b.offsetWidth && b.textContent.trim().startsWith(text)).click()
+        press('合輯')
+        await until('清單', () => $$('.belt img').length > 5)
+        await wait(400)
+        await shot(`${cfg.name}-清單`)
+        $$('.belt')[1].click()
+        await until('合輯頁', () => $('.title') && seen().length)
+        await wait(400)
+        $$('.plan button')[3].click()
+        await wait(300)
+        await shot(`${cfg.name}-合輯`)
+        press('圖庫')
+        await wait(400)
+        for (const n of [2, 4, 5, 7]) {
+          const [x, y] = middle(seen()[n])
+          point('pointerdown', wall(), x, y, { metaKey: true, ctrlKey: true })
+          point('pointerup', wall(), x, y)
+        }
+        await wait(100)
+        press('加入合輯')
+        await shot(`${cfg.name}-加入`)
+        key('Escape')
+        await wait(50)
+        // 視窗最窄的時候
+        await call('size', { w: 780, h: 560 })
+        await wait(500)
+        await shot(`${cfg.name}-窄-選四張`)
+        key('Escape')
+        click(...middle(seen()[3]))
+        await until('選了一張', () => $('.console .main'))
+        await wait(200)
+        await shot(`${cfg.name}-窄-選一張`)
+        const fits = [...$$('.bar > *'), ...$$('.console .line > *')].filter((e) => e.offsetWidth)
+        ok('最窄時沒有東西超出去', fits.every((e) => e.getBoundingClientRect().right <= innerWidth && e.getBoundingClientRect().left >= 0) && $('.console .line').scrollWidth <= $('.console .line').clientWidth)
+        press('合輯')
+        await until('清單', () => $$('.belt').length > 1)
+        $$('.belt')[1].click()
+        await until('合輯頁', () => $('.title') && seen().length)
+        await shot(`${cfg.name}-窄-合輯`)
+        press('圖庫')
+      }
+      if (cfg.finder) {
+        $('.search input').focus()
+        await wait(300)
+        await shot(`${cfg.name}-找圖`)
+        key('Escape')
+      }
+      if (cfg.big) {
+        // 一倍的螢幕用縮圖就夠清楚，裝成 Retina 才看得到大張的要等多久
+        Object.defineProperty(window, 'devicePixelRatio', { value: 2 })
+        click(...middle(seen()[2]))
+        key(' ')
+        for (let i = 0; i < 5; i++) {
+          await until('大圖', () => $('.photo img')?.complete && $$('.fact').every((f) => f.lastChild.textContent))
+          const ms = await until('清楚的大圖', () => $('.photo .sharp.ready'), 5000).catch(() => null)
+          await say(`　　 ${$('.side h1').textContent}：${$('.fact').lastChild.textContent}，${ms === null ? '只有縮圖' : `等 ${ms} ms，高 ${$('.photo .sharp').naturalHeight}`}`)
+          if (!i) await shot(`${cfg.name}-大圖`)
+          key('ArrowRight')
+          await wait(50)
+        }
+      }
+    },
+
+    /** 看大圖。要先用同一個 OUT 跑過 tour。 */
+    async detail() {
+      await until('圖牆', () => $$('.tile').length > 20)
+      await zoom(2)
+      wall().scrollTop = wall().scrollHeight * 0.45
+      await wait(400)
+      // 寬的圖掛到直的螢幕上才有得裁
+      const tile = seen().find((t) => t.naturalWidth > t.naturalHeight * 1.5)
+      click(...middle(tile))
+      await until('主控台', () => $('.console .main'))
+      const soft = $$('.console .soft').map((b) => b.textContent.trim())
+      ok('主控台有看大圖和試看', soft.some((t) => t.startsWith('看大圖')) && soft.some((t) => t.startsWith('試看')), soft.join('、'))
+      key(' ')
+      await until('大圖', () => $('.photo img')?.complete && $$('.fact').every((f) => f.lastChild.textContent) && $$('.near button').length === 4)
+      ok('圖庫的主控台收起來了', $$('.console').filter((c) => c.offsetWidth).length === 1)
+      await say(`　　 ${$$('.fact').map((f) => f.textContent.trim()).join('｜')}`)
+      const inside = () => {
+        const [a, b] = [$('.frame').getBoundingClientRect(), $('.photo').getBoundingClientRect()]
+        return a.left >= b.left - 1 && a.right <= b.right + 1 && a.top >= b.top - 1 && a.bottom <= b.bottom + 1
+      }
+      const left = () => $('.frame').getBoundingClientRect().left
+      const edge = () => $('.photo').getBoundingClientRect().left
+      for (const [n, a] of [[0, 1.6], [1, 3440 / 1440], [2, 1200 / 1920]]) {
+        $$('.choice')[n].click()
+        await wait(60)
+        const r = $('.frame').getBoundingClientRect()
+        ok(`裁切框和螢幕 ${n + 1} 同比例`, Math.abs(r.width / r.height / a - 1) < 0.01 && inside(), $('.frame').textContent.trim())
+      }
+      await shot('20-大圖')
+
+      const f = $('.frame')
+      f.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })) // 上次跑到一半停下來的話，位置會留著
+      await wait(60)
+      const x0 = left()
+      const [x, y] = middle(f)
+      point('pointerdown', f, x, y)
+      point('pointermove', f, x - 60, y + 30)
+      await wait(60)
+      ok('框跟著滑鼠走', Math.abs(left() - (x0 - 60)) < 1.5)
+      point('pointermove', f, x - 5000, y)
+      await wait(60)
+      ok('拖過頭停在邊上', Math.abs(left() - edge()) < 1.5)
+      point('pointerup', f, x - 5000, y)
+      await shot('21-拖了裁切')
+      const name = $('.side h1').textContent
+      key('ArrowRight')
+      await until('下一張', () => $('.side h1').textContent !== name && $$('.near button').length === 4)
+      key('ArrowLeft')
+      await until('回到剛剛那張', () => $('.side h1').textContent === name && $$('.near button').length === 4)
+      await wait(100)
+      ok('記得拖過的位置', Math.abs(left() - edge()) < 1.5)
+      const used = $$('.fact')[3].textContent
+      key('Enter')
+      await until('掛好', () => $('.toast')?.textContent.includes('直立'))
+      await until('次數跟著變', () => $$('.fact')[3].textContent !== used)
+      f.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
+      await wait(60)
+      ok('點兩下回到中間', Math.abs(left() - x0) < 1.5)
+
+      const was = $('.sheet').getAttribute('aria-activedescendant')
+      $$('.near button')[0].click()
+      await until('換成相近的那張', () => $('.side h1').textContent !== name)
+      for (let i = 0; i < 40; i++) key('ArrowRight')
+      await wait(300)
+      key('Escape')
+      await until('回到圖牆', () => !$('.detail'))
+      const now = $('.sheet').getAttribute('aria-activedescendant')
+      const r = $(`#${now}`)?.getBoundingClientRect()
+      ok('色帶還在', $('.strip').offsetWidth > 100 && $('.strip canvas').width > 100)
+      ok('回來時停在最後看的那張', now !== was && r && r.top > 50 && r.bottom < innerHeight - 130)
+      key(' ')
+      await until('再打開', () => $$('.swatches button').length > 2)
+      $$('.swatches button')[0].click()
+      await until('照色票找圖', () => !$('.detail') && $('.token') && seen().length)
+      ok('照色票找圖', true, $('.token').textContent.trim())
+      $('.token').click()
+      await wait(400)
+      const some = seen()[3]
+      const [sx, sy] = middle(some)
+      some.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, clientX: sx, clientY: sy }))
+      await until('點兩下也能打開', () => $('.side h1') && some.alt.startsWith($('.side h1').textContent))
+      $('.back').click()
+      await until('按鈕也能回去', () => !$('.detail'))
+    },
+
+    /** 試看。主視窗和面板都會跑這支，靠視窗名字分工。最後會自己結束 app。 */
+    async try() {
+      const hung = async (n) => (await call('screens'))[n].hash
+      const visible = (label) => call('plugin:window|is_visible', { label })
+      if (me === 'try') {
+        const film = () => $$('.film button')
+        await until('面板', () => film().length === 9)
+        const screen = $('.trial b').textContent.slice(1, -2)
+        const n = ['內建顯示器', '34 吋超寬螢幕', '24 吋直立螢幕'].indexOf(screen)
+        await until('主視窗收起來', async () => !(await visible('main')) && (await visible('try')))
+        ok(`在${screen}試看，主視窗收起來了`, n >= 0)
+        const acc = () => getComputedStyle(document.documentElement).getPropertyValue('--acc')
+        const [first, color] = [await hung(n), acc()]
+        await shot(`30-試看-${n + 1}`)
+        ok('焦點不在按鈕上，↩ 才會是留下這張', document.activeElement === $('.trial'))
+        for (let i = 0; i < 6; i++) key('ArrowRight')
+        await wait(700)
+        const last = await hung(n)
+        ok('連按六下，桌布換到最後那張', last !== first && film()[4].style.backgroundImage.includes(last), $('.trial .dim').textContent)
+        film()[1].click()
+        await wait(500)
+        ok('點底片也能換', film()[4].style.backgroundImage.includes(await hung(n)))
+        key('ArrowRight')
+        if (n === 0) {
+          await wait(500)
+          ok('試主螢幕時，面板的顏色跟著圖', acc() !== color)
+          if (!bad) await say('　　 試到一半直接結束 app')
+          return bad ? undefined : call('terminate')
+        }
+        // 剛按下一張就馬上結束：還原不能又被換成下一張，留下的要是眼前這張
+        return key(n === 1 ? 'Escape' : 'Enter')
+      }
+      await until('圖牆', () => $$('.tile').length > 20)
+      const go = async (n) => {
+        $$('.minis .mini')[n].click()
+        const was = await hung(n)
+        call('plugin:event|emit', { event: 'menu', payload: 'try' })
+        await until('主視窗收起來', async () => !(await visible('main')))
+        await until('主視窗回來', () => visible('main'), 40000)
+        await wait(500)
+        return was
+      }
+      wall().scrollTop = wall().scrollHeight * 0.3
+      await wait(400)
+      click(...middle(seen()[6]))
+      const from = $('.sheet').getAttribute('aria-activedescendant')
+      const was = await go(1)
+      ok('按 Esc 就換回原本的', (await hung(1)) === was && !$('.toast'))
+      ok('回來時選的是最後看的那張', $('.sheet').getAttribute('aria-activedescendant') !== from && !$('.ring').hidden)
+      const old = await go(2)
+      const kept = await hung(2)
+      ok('按 Enter 就留下眼前那張', kept !== old && $('.toast')?.textContent.includes('直立'), $('.toast')?.textContent.trim())
+      await shot('31-留下之後')
+      $('.toast button').click()
+      await until('復原一次就回到試看之前', async () => (await hung(2)) === old)
+      ok('復原一次就回到試看之前', true)
+      await go(0)
+    },
+
+    /** 合輯：選好幾張、開新的、改排程、排順序、復原。要先跑過 tour。 */
+    async albums() {
+      await until('圖牆', () => $$('.tile').length > 20)
+      // 上次跑剩的合輯和圖都可能還在
+      for (const a of await call('album_all')) await call('album_delete', { album: a.id })
+      call('plugin:event|emit', { event: 'desk', payload: null })
+      await wait(700)
+      const total = (await call('open')).tiles.length.toLocaleString()
+      const menu = (id) => call('plugin:event|emit', { event: 'menu', payload: id })
+      const button = (text, where = 'button') => $$(where).find((b) => b.offsetWidth && b.textContent.trim().startsWith(text))
+      const press = async (text, where) => (await until(`按鈕「${text}」`, () => button(text, where)), button(text, where).click())
+      const toast = (text) => until(`說「${text}」`, () => $('.toast')?.textContent.includes(text), 5000)
+      const undo = async () => ($('.toast button').click(), await until('復原完', () => !$('.toast'), 5000), await wait(150))
+      const all = () => call('album_all')
+      const line = () => $$('.console .line')[0].textContent.trim()
+      const cmd = (el) => {
+        const [x, y] = middle(el)
+        point('pointerdown', wall(), x, y, { metaKey: true, ctrlKey: true })
+        point('pointerup', wall(), x, y)
+      }
+      const order = () => seen().map((t) => [t.id, ...middle(t)]).sort((a, b) => a[2] - b[2] || a[1] - b[1]).map((t) => +t[0].slice(1))
+
+      await press('合輯', '.nav button')
+      await until('合輯清單', () => $('.fresh'))
+      ok('還沒有合輯', !$('.belt') && line() === '還沒有合輯' && !$('.search'), line())
+      await shot('40-還沒有合輯')
+      await press('圖庫', '.nav button')
+
+      // 選好幾張
+      wall().scrollTop = wall().scrollHeight * 0.4
+      await wait(500)
+      const home = wall().scrollTop
+      const five = [2, 4, 5, 7, 9].map((n) => seen()[n])
+      for (const t of five) cmd(t)
+      await wait(100)
+      ok('選了五張，都打勾', $$('.check').length === 5 && line().startsWith('已選 5 張') && $('.ring').hidden, line())
+      await shot('41-選了五張')
+      cmd(five[4])
+      await wait(50)
+      ok('再點一次就取消', $$('.check').length === 4 && line().startsWith('已選 4 張'))
+      menu('all')
+      await until('全選', () => line().startsWith(`已選 ${total} 張`))
+      ok('全選時只畫看得到的勾', $$('.check').length === $$('.tile').length, `${$$('.check').length} 個`)
+      wall().scrollTop += 900
+      await wait(400)
+      ok('捲到別處也有勾', $$('.check').length === $$('.tile').length)
+      wall().scrollTop = home
+      await wait(300)
+      key('Escape')
+      await wait(50)
+      ok('Esc 全部取消', !$$('.check').length && $('.sorter'))
+
+      // 直接輪播
+      $$('.minis .mini')[1].click()
+      const was = (await call('screens'))[1]
+      for (const n of [2, 4, 5, 7, 9]) cmd(seen()[n])
+      const ids = [2, 4, 5, 7, 9].map((n) => +seen()[n].id.slice(1))
+      await press('在34 吋超寬螢幕輪播這 5 張', '.console button')
+      await toast('開始輪播這 5 張')
+      let now = (await call('screens'))[1]
+      ok('在選定的螢幕開始輪播', now.album !== null && ids.includes(now.image) && !$$('.check').length)
+      await undo()
+      now = (await call('screens'))[1]
+      ok('復原後合輯不見，桌布也回來', !(await all()).length && now.album === null && now.hash === was.hash)
+      for (const n of [2, 4, 5, 7, 9]) cmd(seen()[n])
+      key('Enter')
+      await toast('開始輪播這 5 張')
+      const first = (await all())[0]
+      ok('照選的順序放', String(first.images) === String(ids), first.name)
+
+      // 加入合輯的小視窗
+      const more = seen()[12]
+      click(...middle(more))
+      menu('into')
+      await until('小視窗', () => $('.into'))
+      ok('焦點在第一個合輯上', document.activeElement === $('.into button'))
+      await shot('42-加入合輯')
+      $('.into button').click()
+      await toast('1 張加進「未命名 1」了')
+      ok('加在最後面', (await all())[0].images.at(-1) === +more.id.slice(1))
+      menu('into')
+      await until('小視窗', () => $('.into'))
+      $('.into button').click()
+      await toast('本來就在')
+      ok('已經有的不重複', (await all())[0].images.length === 6 && !$('.toast button'))
+      menu('into')
+      await until('小視窗', () => $('.into'))
+      key('Escape')
+      await until('Esc 關掉小視窗', () => !$('.into'))
+      ok('Esc 只關小視窗，選取還在', !$('.ring').hidden)
+      // 用選好的開新的
+      for (const n of [14, 15, 16, 17, 18, 19, 20, 21]) cmd(seen()[n])
+      menu('new')
+      await until('合輯頁', () => $('.title'))
+      await until('等著取名字', () => document.activeElement === $('.title'))
+      const typed = (v) => {
+        $('.title').value = v
+        $('.title').dispatchEvent(new Event('input', { bubbles: true }))
+        $('.title').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+      }
+      $('.title').value = '夜裡'
+      $('.title').dispatchEvent(new Event('input', { bubbles: true }))
+      call('plugin:event|emit', { event: 'desk', payload: null })
+      await wait(700)
+      ok('打字打到一半，畫面更新也不會蓋掉', $('.title').value === '夜裡' && document.activeElement === $('.title'))
+      typed('  夜裡的城市  ')
+      await until('改好名字', async () => (await all()).some((a) => a.name === '夜裡的城市'))
+      ok('選好的九張開成新合輯，名字改好了', (await all())[1].images.length === 9 && document.activeElement === wall(), $('.title').value)
+      await until('圖都到了', () => seen().length === 9 && seen().every((i) => i.complete))
+      ok('標題沒有壓到圖', $('.plan').getBoundingClientRect().bottom < Math.min(...seen().map((t) => t.getBoundingClientRect().top)))
+      ok('色帶只剩這些', line().includes('色帶只剩這個合輯的 9 張') && $('.view').hidden, line())
+      await wait(200)
+      await shot('43-合輯頁')
+
+      // 句子
+      const plan = async () => (await all())[1].plan
+      ok('新合輯的預設', $('.plan').textContent.trim() === '每天早上 換一張，不照順序，晚上只挑暗的，還沒掛到螢幕上。', $('.plan').textContent.trim())
+      await press('不照順序', '.plan button')
+      await until('照順序', async () => !(await plan()).shuffle && button('照我排的順序', '.plan button'))
+      await press('晚上只挑暗的', '.plan button')
+      await until('不分白天晚上', async () => !(await plan()).night_dark && button('不分白天晚上', '.plan button'))
+      await press('每天早上', '.plan button')
+      await until('選單', () => $$('.menu button').length === 3)
+      await shot('44-多久換一次')
+      await press('每小時', '.menu button')
+      await until('每小時', async () => (await plan()).every === 'hour' && button('每小時', '.plan button'))
+      ok('選了就關起來', !$('.menu'))
+      await press('還沒掛到螢幕上', '.plan button')
+      await until('螢幕選單', () => $$('.menu button').length === 3)
+      await press('內建顯示器', '.menu button')
+      await toast('內建顯示器開始輪播「夜裡的城市」')
+      await press('34 吋超寬螢幕', '.menu button')
+      await toast('34 吋超寬螢幕開始輪播')
+      await press('24 吋直立螢幕', '.menu button')
+      await until('每一個螢幕', () => button('每一個螢幕', '.plan button'))
+      const id = (await all())[1].id
+      ok('三個螢幕都掛著，圖上標出來', (await call('screens')).every((s) => s.album === id) && $$('.use').some((u) => u.textContent === '現在這張'), $$('.use').map((u) => u.textContent).join())
+      await shot('45-每一個螢幕')
+      const kept = (await call('screens'))[2].hash
+      await press('24 吋直立螢幕', '.menu button')
+      await toast('24 吋直立螢幕停在現在這張')
+      ok('拿下來的留著現在那張', (await call('screens'))[2].album === null && (await call('screens'))[2].hash === kept)
+      await wait(50)
+      point('pointerdown', $('.menu').previousElementSibling, 5, 5)
+      await until('點外面就關', () => !$('.menu'))
+      await press('暫停輪播', '.head button')
+      await until('暫停', async () => (await plan()).paused && button('開始輪播', '.head button'))
+      await press('開始輪播', '.head button')
+      await until('繼續', async () => !(await plan()).paused && button('暫停輪播', '.head button'))
+
+      // 排順序
+      const o0 = (await all())[1].images
+      ok('畫面上照合輯的順序', String(order()) === String(o0))
+      const [a, z] = [$(`#t${o0[6]}`), $(`#t${o0[1]}`)].map((e) => e.getBoundingClientRect())
+      point('pointerdown', wall(), a.x + a.width / 2, a.y + a.height / 2)
+      point('pointermove', wall(), a.x + a.width / 2 + 20, a.y + a.height / 2)
+      point('pointermove', wall(), z.x + 10, z.y + z.height / 2)
+      await wait(100)
+      const s = $('.slot').getBoundingClientRect()
+      ok('看得到會插在哪裡', !$('.slot').hidden && Math.abs(s.x + 2 - z.x) < 6 && Math.abs(s.height - z.height) < 1)
+      await shot('46-排順序')
+      point('pointerup', wall(), z.x + 10, z.y + z.height / 2)
+      await toast('順序排好了')
+      const o1 = (await all())[1].images
+      ok('第七張排到第二', String(o1) === String([o0[0], o0[6], o0[1], o0[2], o0[3], o0[4], o0[5], o0[7], o0[8]]) && $('.slot').hidden)
+      await undo()
+      await until('順序回來', () => String(order()) === String(o0), 3000)
+
+      // 拿掉、復原
+      cmd(seen()[0])
+      cmd(seen()[1])
+      await wait(50)
+      await shot('47-在合輯裡選兩張')
+      key('Backspace')
+      await toast('2 張從「夜裡的城市」拿掉了')
+      ok('拿掉兩張', (await all())[1].images.length === 7 && seen().length === 7 && !$$('.check').length)
+      await undo()
+      ok('復原後位置也一樣', String((await all())[1].images) === String(o0))
+
+      // 看大圖只在合輯裡翻
+      click(...middle(seen()[0]))
+      key(' ')
+      await until('大圖', () => $('.side h1'))
+      ok('返回的按鈕寫著合輯的名字', $('.back').textContent === '夜裡的城市')
+      const names = new Set()
+      for (let i = 0; i < 9; i++) {
+        names.add($('.side h1').textContent)
+        key('ArrowRight')
+        await wait(20)
+      }
+      ok('翻九張就繞一圈', names.size === 9)
+      menu('into')
+      await until('在大圖也能加入合輯', () => $('.into.high'))
+      await shot('48-大圖加入合輯')
+      key('Escape')
+      await wait(50)
+      key('Escape')
+      await until('回到合輯', () => !$('.detail') && $('.title'))
+
+      // 清單
+      key('Escape')
+      await wait(50)
+      key('Escape')
+      await until('清單', () => $$('.belt').length === 2)
+      await until('清單的圖', () => $$('.belt img').every((i) => i.complete && i.naturalWidth))
+      const texts = $$('.about').map((b) => [...b.children].map((c) => c.textContent).join('｜'))
+      ok('清單寫著在哪裡輪播', texts[0] === '未命名 1｜6 張｜' && texts[1] === '夜裡的城市｜9 張｜正在內建顯示器和34 吋超寬螢幕輪播', texts.join('、'))
+      ok('色帶標出放進合輯的', line() === '高的線是已經放進合輯的' && !$$('.mark').length && $('.view').hidden)
+      await shot('49-合輯清單')
+      $$('.belt')[0].dispatchEvent(new PointerEvent('pointerenter'))
+      await until('滑過去只標這個', () => line() === '「未命名 1」在圖庫裡的位置')
+      $$('.belt')[0].dispatchEvent(new PointerEvent('pointerleave'))
+
+      // 從外面拖檔案進來
+      const drop = (type, at) => call('plugin:event|emit', { event: `tauri://drag-${type}`, payload: { paths: [`${cfg.out}/桌布`], position: { x: at[0] * devicePixelRatio, y: at[1] * devicePixelRatio } } })
+      await drop('enter', middle($$('.belt')[0]))
+      await until('說會放進哪裡', () => $('.drop')?.textContent === '放開就放進「未命名 1」')
+      await drop('over', middle($('.fresh')))
+      await until('空白的地方是開新的', () => $('.drop')?.textContent === '放開就開一個新合輯')
+      await drop('drop', middle($$('.belt')[0]))
+      await toast('加進「未命名 1」了')
+      ok('拖進來的圖放進合輯', (await all())[0].images.length > 6 && !$('.drop'), $('.toast').textContent)
+      await undo()
+      await drop('drop', middle($('.fresh')))
+      await until('打開新的合輯', () => $('.title')?.value === '未命名 2')
+      ok('開了一個新合輯裝它們', (await all())[2].images.length >= 3)
+      await until('讀完', () => !line().includes('正在讀取'))
+
+      // 刪掉、復原
+      await press('刪除合輯', '.head button')
+      await toast('「未命名 2」刪掉了')
+      ok('回到清單', $$('.belt').length === 2)
+      await undo()
+      await until('又回來了', () => $$('.belt').length === 3)
+      $$('.belt')[1].click()
+      await until('打開正在輪播的', () => $('.title')?.value === '夜裡的城市')
+      const before = (await call('screens')).map((s) => s.hash)
+      await press('刪除合輯', '.head button')
+      await toast('「夜裡的城市」刪掉了')
+      let after = await call('screens')
+      ok('刪掉正在輪播的，桌布留著', after.every((s) => s.album === null) && String(after.map((s) => s.hash)) === String(before))
+      await undo()
+      after = await call('screens')
+      ok('復原後接著輪播', after[0].album === id && after[1].album === id && String(after.map((s) => s.hash)) === String(before))
+
+      // 空的
+      await press('新增空合輯')
+      await until('空的合輯頁', () => $('.none') && document.activeElement === $('.title'))
+      ok('空的不能掛', button('在', '.head button.main').disabled)
+      await shot('50-空合輯')
+      await press('到圖庫選圖')
+      await until('回到圖庫', () => $('.search'))
+      await wait(300)
+      ok('圖庫停在剛才看的地方', Math.abs(wall().scrollTop - home) < 2 && !$('.view').hidden, `${Math.round(wall().scrollTop)}`)
+
+      // 關視窗只是收起來
+      const visible = () => call('plugin:window|is_visible', { label: 'main' })
+      call('plugin:window|close', { label: 'main' })
+      await until('視窗收起來', async () => !(await visible()))
+      await wait(200)
+      call('reopen')
+      await until('點 Dock 圖示又回來', visible)
+      ok('關視窗只是收起來，還能再打開', true)
+    },
+
+    /** 沒開著的時候錯過了，打開就補換一張，只換掛著合輯的。check.sh 會先把上次換的時間改早。 */
+    async turn() {
+      // 每次打開，假的桌面都從桌布資料夾的這三張開始
+      const { tiles } = await call('open')
+      const was = ['1.', '2.', '3.'].map((n) => tiles.find((t) => t.name.startsWith(n)).hash)
+      await until('補換一張', async () => (await call('screens'))[0].hash !== was[0], 8000)
+      await wait(800)
+      const s = await call('screens')
+      ok('打開就補換，兩個螢幕換成同一輪的圖', s[0].album !== null && s[1].album === s[0].album && s[1].hash !== was[1])
+      ok('沒掛合輯的不動', s[2].album === null && s[2].hash === was[2])
+      await until('介面也跟著換', () => $$('.minis .mini')[0].style.backgroundImage.includes(s[0].hash))
+      ok('介面也跟著換', true)
+    },
+
+    /** 主視窗全螢幕時試看，再用關視窗的方式結束。會切換空間，所以不和 try 一起跑。 */
+    async full() {
+      const is = (what, label) => call(`plugin:window|is_${what}`, { label })
+      if (me === 'try') {
+        await until('主視窗離開全螢幕並收起來', async () => !(await is('visible', 'main')) && !(await is('fullscreen', 'main')))
+        await wait(800)
+        ok('面板看得到', await is('visible', 'try'))
+        key('ArrowRight')
+        await wait(500)
+        return void call('plugin:window|close', { label: 'try' })
+      }
+      await until('圖牆', () => $$('.tile').length > 20)
+      await call('full', { on: true })
+      await until('全螢幕', () => is('fullscreen', 'main'))
+      await wait(1500) // 切到新的空間，常駐會補上掛著的合輯
+      const was = (await call('screens')).map((s) => s.hash).join()
+      click(...middle(seen()[6]))
+      call('plugin:event|emit', { event: 'menu', payload: 'try' })
+      await until('主視窗收起來', async () => !(await is('visible', 'main')))
+      await until('關掉面板就回到全螢幕', async () => (await is('visible', 'main')) && (await is('fullscreen', 'main')))
+      await wait(800)
+      ok('關掉面板就回到全螢幕，桌布也換回來', (await call('screens')).map((s) => s.hash).join() === was)
+      // 進全螢幕的動畫還沒走完時，macOS 會當作沒聽到，所以隔一陣子再說一次
+      let n = 0
+      await until('離開全螢幕', async () => {
+        if (n++ % 60 === 0) await call('full', { on: false })
+        return !(await is('fullscreen', 'main'))
+      })
+      await wait(800)
+    },
+  }
+  const me = window.__TAURI_INTERNALS__.metadata.currentWindow.label
+  if (me === 'try' && cfg.run !== 'try' && cfg.run !== 'full') return
+  try {
+    await run[cfg.run]()
+  } catch (e) {
+    bad++
+    await say(`壞了 ${e.message}`)
+    await shot(`${cfg.run}-出錯-${me}`).catch(() => {})
+  }
+  ok('網頁沒有錯誤', !errors.length, errors.join('；'))
+  if (me === 'try' && !bad) return // 換主視窗繼續
+  await wait(50)
+  await call('quit', { code: bad ? 1 : 0 })
+})
