@@ -2,7 +2,7 @@ import { open } from '@tauri-apps/plugin-dialog'
 import { computed, ref, shallowRef, watch } from 'vue'
 import { api, mac, type Lost, type Pile } from './api'
 import { act, undo } from './desk'
-import { load, notice, say, tidy } from './shelf'
+import { load, notice, others, say, tidy } from './shelf'
 
 export type Tab = 'twins' | 'small' | 'lost'
 export const BIN = mac ? '垃圾桶' : '資源回收筒'
@@ -92,11 +92,11 @@ export function toggle(id: number) {
 }
 
 export async function toss() {
-  const all = piles.value
+  const [all, was] = [piles.value, others()]
   const r = await act(() => api.toss(all), undefined, load)
   if (!r) return
   const bad = r.failed ? `${n(r.failed)} 張沒辦法丟，${r.why?.message}` : ''
-  say([r.done && `${n(r.done)} 張移到${BIN}了`, bad].filter(Boolean).join('；'), r.done > 0)
+  say([r.done && `${n(r.done)} 張移到${BIN}了`, bad].filter(Boolean).join('；'), r.done > 0 && was === others())
   if (!r.done) return
   forgetTrail()
   done()

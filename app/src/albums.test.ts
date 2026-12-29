@@ -16,7 +16,7 @@ vi.mock('./shelf', async () => {
   const screens = ref<object[]>([])
   const refresh = async () => (screens.value = Object.entries(desk.on).map(([id, album]) => ({ id, name: id, album })))
   await refresh()
-  return { screens, refresh, albums: ref([{ id: 1, name: '夜裡', plan: { paused: false } }]), say: vi.fn(), sorry: vi.fn() }
+  return { screens, refresh, albums: ref([{ id: 1, name: '夜裡', plan: { paused: false } }]), say: vi.fn(), sorry: vi.fn(), others: () => 0 }
 })
 
 const { spin } = await import('./albums')

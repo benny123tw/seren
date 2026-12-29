@@ -1,6 +1,6 @@
-import { shallowRef } from 'vue'
+import { computed, shallowRef } from 'vue'
 import { api, type Focus, type Settings } from './api'
-import { load, notice, refresh, say, screens, sorry } from './shelf'
+import { load, notice, others, refresh, say, screen, screens, sorry } from './shelf'
 
 let line: Promise<unknown> = Promise.resolve()
 /** 一件做完才做下一件：下一件要看做完之後的螢幕和合輯。 */
@@ -10,10 +10,11 @@ export function act<T>(work: () => Promise<T>, done?: (r: T) => string, after = 
   return mine
 }
 async function run<T>(work: () => Promise<T>, done: ((r: T) => string) | undefined, after: () => Promise<void>) {
+  const was = others()
   try {
     const r = await work()
     await after()
-    if (done) say(done(r), true)
+    if (done) say(done(r), was === others())
     return r
   } catch (e) {
     await after()
@@ -32,7 +33,7 @@ export const undo = (after = load) => act(async () => ((await api.undo()) ? (not
 
 export const settings = shallowRef<Settings | null>(null)
 export const lookSettings = async () => (settings.value = await api.settings())
-export const configure = (change: Partial<Settings>) =>
-  act(async () => {
-    await api.configure({ ...(await lookSettings()), ...change }).finally(lookSettings)
-  })
+/** 所有輪播都停著，選單列的圖示和「更多」可以開關。 */
+export const halted = computed(() => !!settings.value?.paused)
+export const configure = (change: Partial<Settings>) => act(() => api.configure(change).finally(lookSettings))
+export const halt = (on: boolean) => act(() => api.halt(screen.value?.id ?? '', on).finally(lookSettings))

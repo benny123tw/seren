@@ -1,14 +1,15 @@
-use crate::shelf::{Fail, Shelf, Step, hold};
+use crate::shelf::{Change, Fail, Screen, Shelf, Step, Tile, hold};
 use jiff::ZonedDateTime;
 use seren_core::{
     Error, Result,
+    engine::Engine,
     resident::{self, Note, Pace},
-    rotate::Schedule,
+    rotate::{Every, Schedule},
     store::Target,
 };
 use serde::{Deserialize, Serialize};
 use std::{
-    collections::HashSet,
+    collections::{HashMap, HashSet},
     path::{Path, PathBuf},
     sync::mpsc::Receiver,
 };
@@ -41,6 +42,30 @@ pub struct Filled {
     pub new: bool,
 }
 
+/// 只改有給的，和 `Change` 一樣。
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct Plan {
+    pub every: Option<Every>,
+    pub shuffle: Option<bool>,
+    pub night_dark: Option<bool>,
+    pub paused: Option<bool>,
+}
+
+#[derive(Debug, PartialEq, Serialize)]
+pub struct Spin {
+    pub name: String,
+    pub paused: bool,
+}
+
+#[derive(Debug, Serialize)]
+pub struct Glance {
+    pub screens: Vec<Screen>,
+    pub tiles: Vec<Tile>,
+    pub spins: HashMap<i64, Spin>,
+    pub paused: bool,
+}
+
 impl Shelf {
     pub fn albums(&self) -> Result<Vec<Album>> {
         let here: HashSet<i64> = self.images.read().unwrap().iter().map(|i| i.id).collect();
@@ -63,7 +88,7 @@ impl Shelf {
         let id = self.create(images)?;
         let mut steps = vec![Step::New(id)];
         if let Some(d) = display {
-            match self.hang_album(d, id) {
+            match self.hang_album(&mut hold(&self.engine), d, id) {
                 Ok(s) => steps.push(s),
                 Err(e) => {
                     self.store.delete_album(id)?;
@@ -90,9 +115,16 @@ impl Shelf {
         }
     }
 
-    pub fn plan_album(&self, id: i64, plan: Schedule) -> Result<()> {
+    pub fn plan_album(&self, id: i64, p: Plan) -> Result<()> {
         self.settle(id);
-        self.store.set_schedule(id, plan)
+        let _one = hold(&self.engine);
+        let was = self.store.album(id)?.schedule;
+        self.store.set_schedule(id, Schedule {
+            every: p.every.unwrap_or(was.every),
+            shuffle: p.shuffle.unwrap_or(was.shuffle),
+            night_dark: p.night_dark.unwrap_or(was.night_dark),
+            paused: p.paused.unwrap_or(was.paused),
+        })
     }
 
     pub fn fill_album(&self, id: i64, images: &[i64]) -> Result<usize> {
@@ -140,8 +172,8 @@ impl Shelf {
         Ok(())
     }
 
-    fn hang_album(&self, display: &str, id: i64) -> Result<Step> {
-        let before = hold(&self.engine).hang_album(&*self.desk, display, id, &ZonedDateTime::now())?;
+    fn hang_album(&self, e: &mut Engine, display: &str, id: i64) -> Result<Step> {
+        let before = e.hang_album(&*self.desk, display, id, &ZonedDateTime::now())?;
         if let Some(w) = self.store.wall(display)? {
             self.take_in(&[w.image])?;
         }
@@ -151,8 +183,56 @@ impl Shelf {
     pub fn next(&self, display: &str) -> Result<()> {
         let mut last = hold(&self.undo);
         let Some(Target::Album(a)) = self.store.wall(display)?.map(|w| w.target) else { return Err(Error::NotFound("這個螢幕上的合輯".into())) };
-        *last = vec![self.hang_album(display, a)?];
+        *last = vec![self.hang_album(&mut hold(&self.engine), display, a)?];
         Ok(())
+    }
+
+    /// 選單列的小視窗要的東西。
+    pub fn glance(&self) -> Result<Glance> {
+        let screens = self.screens()?;
+        let tiles = self.some(&screens.iter().filter_map(|s| s.image).collect::<Vec<_>>());
+        let on = |a: &Album| screens.iter().any(|s| s.album == Some(a.id));
+        let spins = self.albums()?.into_iter().filter(on).map(|a| (a.id, Spin { name: a.name, paused: a.plan.paused })).collect();
+        Ok(Glance { screens, tiles, spins, paused: self.settings()?.paused })
+    }
+
+    /// 暫停是全部一起停。繼續的時候，這個螢幕掛的合輯如果自己也停著，一起打開。
+    pub fn halt(&self, display: &str, on: bool) -> Result<()> {
+        self.configure(Change { paused: Some(on), ..Default::default() })?;
+        let Some(Target::Album(a)) = self.store.wall(display)?.map(|w| w.target).filter(|_| !on) else { return Ok(()) };
+        if self.store.album(a)?.schedule.paused { self.plan_album(a, Plan { paused: Some(false), ..Default::default() }) } else { Ok(()) }
+    }
+
+    /// 輪播以後都不挑這張。`display` 正輪到它的話，順便換下一張。
+    pub fn ban(&self, image: i64, on: bool, display: Option<&str>) -> Result<()> {
+        let mut last = hold(&self.undo);
+        // 中間要是剛好輪到換圖，會多換一張，或又挑到這張
+        let mut e = hold(&self.engine);
+        let set = |on| self.store.set_hidden(image, on).and_then(|_| self.take_in(&[image]));
+        let was = self.store.image(image)?.hidden;
+        set(on)?;
+        let mut steps = vec![Step::Ban(image, was)];
+        let wall = display.map_or(Ok(None), |d| self.store.wall(d))?.filter(|w| w.image == image);
+        if let Some((d, Target::Album(a))) = wall.map(|w| (w.display, w.target)) {
+            match self.hang_album(&mut e, &d, a) {
+                Ok(s) => steps.push(s),
+                Err(e) => {
+                    set(was)?;
+                    return Err(e);
+                }
+            }
+        }
+        *last = steps;
+        Ok(())
+    }
+
+    /// 復原剛才的 `ban`。之後要是又做了別的事，就只讓它再出現，不去動那件事。
+    pub fn unban(&self, image: i64) -> Result<()> {
+        let mut last = hold(&self.undo);
+        if matches!(last.first(), Some(Step::Ban(i, false)) if *i == image) {
+            return self.revert(&mut last).map(drop);
+        }
+        self.store.set_hidden(image, false).and_then(|_| self.take_in(&[image])).map(drop)
     }
 
     pub fn spin_album(&self, id: i64, displays: &[String]) -> Result<()> {
@@ -162,7 +242,7 @@ impl Shelf {
         let mut steps = vec![];
         let mut go = || -> Result<()> {
             for d in displays.iter().filter(|d| !has(d)) {
-                steps.push(self.hang_album(d, id)?);
+                steps.push(self.hang_album(&mut hold(&self.engine), d, id)?);
             }
             for d in self.desk.displays()?.iter().filter(|d| has(&d.id) && !displays.contains(&d.id)) {
                 steps.extend(hold(&self.engine).release(&*self.desk, &d.id)?.map(Step::Wall));
@@ -220,7 +300,7 @@ impl Shelf {
 mod tests {
     use super::*;
     use crate::shelf::{End, tests::{Bench, bench}};
-    use seren_core::{desktop::Desktop, rotate::Every};
+    use seren_core::desktop::Desktop;
     use std::{fs, sync::{Mutex, mpsc::channel}, time::Duration};
 
     fn four() -> (Bench, [i64; 4]) {
@@ -271,6 +351,77 @@ mod tests {
         assert!(!b.shelf.undo().unwrap());
         let names: Vec<_> = b.shelf.albums().unwrap().into_iter().map(|a| a.name).collect();
         assert_eq!(names, ["未命名 1", "冬天"]);
+    }
+
+    #[test]
+    fn a_banned_picture_never_comes_up_again_until_it_is_let_back() {
+        let (b, [x, y, z, _]) = four();
+        let a = b.shelf.new_album(&[x, y, z], Some("右")).unwrap();
+        let showing = || b.shelf.screens().unwrap()[1].image.unwrap();
+        let bad = showing();
+        let was = b.files();
+        b.shelf.ban(bad, true, Some("右")).unwrap();
+        assert!(showing() != bad && b.shelf.detail(bad).unwrap().banned);
+        assert_eq!(b.images(a).len(), 3, "圖還在合輯裡");
+        for _ in 0..8 {
+            b.shelf.next("右").unwrap();
+            assert_ne!(showing(), bad);
+        }
+        b.shelf.ban(bad, false, None).unwrap();
+        assert!(!b.shelf.detail(bad).unwrap().banned);
+        assert!((0..6).any(|_| (b.shelf.next("右").unwrap(), showing() == bad).1));
+
+        let (now, file) = (showing(), b.files());
+        b.shelf.ban(now, true, Some("右")).unwrap();
+        assert!(b.shelf.undo().unwrap());
+        assert_eq!((b.files(), b.shelf.detail(now).unwrap().banned), (file, false));
+        assert_eq!(b.files()[0], was[0], "別的螢幕都沒動");
+
+        let one = b.shelf.new_album(&[x], Some("右")).unwrap();
+        assert!(!b.shelf.screens().unwrap()[1].more);
+        assert_eq!(b.shelf.ban(x, true, Some("右")).unwrap_err().code(), "empty");
+        assert!(!b.shelf.detail(x).unwrap().banned, "沒有別張可以換，就當作沒按");
+        b.shelf.fill_album(one, &[y]).unwrap();
+        assert!(b.shelf.screens().unwrap()[1].more);
+        b.shelf.thin_album(one, &[x]).unwrap();
+        assert!(b.shelf.screens().unwrap()[1].more, "掛著的已經不在合輯裡，剩下那張還是可以換");
+    }
+
+    #[test]
+    fn letting_a_picture_back_leaves_what_happened_since_alone() {
+        let (b, [x, y, z, w]) = four();
+        b.shelf.new_album(&[x, y], Some("右")).unwrap();
+        let bad = b.shelf.screens().unwrap()[1].image.unwrap();
+        b.shelf.ban(bad, true, Some("右")).unwrap();
+        let other = b.shelf.new_album(&[z, w], None).unwrap();
+        let files = b.files();
+        b.shelf.unban(bad).unwrap();
+        assert!(!b.shelf.detail(bad).unwrap().banned);
+        assert_eq!((b.images(other).len(), b.files()), (2, files));
+        assert!(b.shelf.undo().unwrap(), "後來做的那件事還能復原");
+        assert_eq!(b.shelf.albums().unwrap().len(), 1);
+        b.shelf.ban(bad, true, None).unwrap();
+        b.shelf.ban(bad, false, None).unwrap();
+        b.shelf.unban(bad).unwrap();
+        assert!(!b.shelf.detail(bad).unwrap().banned, "別的視窗已經讓它出現了，不要又收回去");
+    }
+
+    #[test]
+    fn pausing_stops_everything_and_going_on_starts_this_screen() {
+        let (b, [x, y, z, w]) = four();
+        let (a, c) = (b.shelf.new_album(&[x, y], Some("左")).unwrap(), b.shelf.new_album(&[z, w], Some("右")).unwrap());
+        let paused = || {
+            let g = b.shelf.glance().unwrap();
+            (g.paused, g.spins[&a].paused, g.spins[&c].paused)
+        };
+        assert_eq!((paused(), b.shelf.glance().unwrap().tiles.len()), ((false, false, false), 2));
+        b.shelf.halt("左", true).unwrap();
+        assert_eq!(paused(), (true, false, false));
+        for id in [a, c] {
+            b.shelf.plan_album(id, Plan { paused: Some(true), ..Default::default() }).unwrap();
+        }
+        b.shelf.halt("左", false).unwrap();
+        assert_eq!(paused(), (false, false, true));
     }
 
     #[test]
@@ -406,7 +557,9 @@ mod tests {
     fn rotation_goes_on_by_itself_and_tells_the_window() {
         let (b, all) = four();
         let a = b.shelf.new_album(&all, Some("左")).unwrap();
-        b.shelf.plan_album(a, Schedule { every: Every::Hour, shuffle: false, night_dark: false, paused: true }).unwrap();
+        b.shelf.plan_album(a, Plan { every: Some(Every::Hour), shuffle: Some(false), night_dark: Some(false), paused: None }).unwrap();
+        b.shelf.plan_album(a, Plan { paused: Some(true), ..Default::default() }).unwrap();
+        assert_eq!(b.shelf.store.album(a).unwrap().schedule, Schedule { every: Every::Hour, shuffle: false, night_dark: false, paused: true }, "沒提到的不動");
         let was = b.files();
         let (tx, rx) = channel();
         let heard = Mutex::new(vec![]);
@@ -417,7 +570,7 @@ mod tests {
             tx.send(Note::Changed).unwrap();
             std::thread::sleep(Duration::from_millis(300));
             assert_eq!(b.files(), was, "暫停中不換");
-            b.shelf.plan_album(a, Schedule { every: Every::Hour, shuffle: false, night_dark: false, paused: false }).unwrap();
+            b.shelf.plan_album(a, Plan { paused: Some(false), ..Default::default() }).unwrap();
             tx.send(Note::Changed).unwrap();
             for _ in 0..50 {
                 std::thread::sleep(Duration::from_millis(100));

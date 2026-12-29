@@ -58,6 +58,10 @@ watch(
   },
   { immediate: true },
 )
+function allow() {
+  const { id, name } = props.tile
+  return act(() => api.ban(id, false, null), () => `輪播又會出現「${name}」了`)
+}
 const facts = computed(() => {
   const d = info.value
   return [
@@ -142,6 +146,7 @@ const minis = computed(() =>
       <div v-for="[k, v] in facts" :key="k" class="fact row">
         <span class="dim">{{ k }}</span><span class="grow cut num" :title="k === '位置' ? (v ?? '') : ''">{{ v }}</span>
       </div>
+      <div v-if="info?.banned" class="fact row"><span class="dim">輪播</span><span class="grow">不會出現</span><button class="pick" @click="allow">讓它再出現</button></div>
       <template v-if="near.length">
         <p class="dim" style="margin: 14px 0 7px">顏色相近的</p>
         <div class="near">

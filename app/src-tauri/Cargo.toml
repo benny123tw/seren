@@ -20,13 +20,18 @@ seren-core = { path = "../../core" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # 試看的面板在 mac 上要透明，才看得到後面的桌面
-tauri = { version = "2.13", features = ["macos-private-api"] }
+tauri = { version = "2.13", features = ["macos-private-api", "tray-icon"] }
 tauri-plugin-dialog = "2"
 tauri-plugin-opener = "2"
 
 [target.'cfg(target_os = "macos")'.dependencies]
+block2 = "0.6"
 objc2 = "0.6"
 objc2-foundation = "0.3"
+
+# Windows 關掉視窗後還在系統匣，再打開一次時要叫出原本那個
+[target.'cfg(windows)'.dependencies]
+tauri-plugin-single-instance = "2.5"
 
 [dev-dependencies]
 image = { version = "0.25", default-features = false, features = ["jpeg"] }

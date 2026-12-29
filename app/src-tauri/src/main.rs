@@ -5,23 +5,22 @@ use seren_core::{
     events::{Event, Events, on_battery},
     login::QUIET,
     resident::Note,
-    rotate::Schedule,
     search::{Filter, Sort},
     store::Settings,
     watch::Watch,
 };
-use albums::{Album, Goal};
+use albums::{Album, Goal, Plan};
 use serde::Serialize;
-use shelf::{Can, Desk, Detail, Fail, Fit, Found, Guess, Job, Place, Screen, Shelf, Tile};
+use shelf::{Can, Change, Desk, Detail, Fail, Fit, Found, Guess, Job, Place, Screen, Shelf, Tile};
 use tidy::{Pile, Tidy, Tossed, What};
 use std::{
     cell::RefCell,
     path::PathBuf,
     sync::{Arc, mpsc::{Receiver, Sender, channel}},
 };
-use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WebviewWindow, WebviewWindowBuilder, http, webview::PageLoadEvent};
+use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WebviewWindow, WebviewWindowBuilder, WindowEvent, http, webview::PageLoadEvent};
 #[cfg(target_os = "macos")]
-use tauri::WindowEvent;
+use tauri::ActivationPolicy;
 
 mod albums;
 #[cfg(target_os = "macos")]
@@ -31,6 +30,7 @@ mod prefs;
 mod probe;
 mod shelf;
 mod tidy;
+mod tray;
 mod trial;
 
 struct Home {
@@ -58,7 +58,7 @@ fn at<'a>(h: &'a State<House>) -> Reply<&'a Home> {
     h.as_ref().map_err(Clone::clone)
 }
 
-/// 主視窗和設定視窗都開著時，一邊改了東西，另一邊要重讀。
+/// 不只一個視窗時，一邊改了東西，另一邊要重讀。
 fn tell(w: &WebviewWindow) {
     if w.webview_windows().len() > 1 {
         let _ = w.emit("shelf", w.label());
@@ -95,26 +95,29 @@ fn fits(h: State<House>, image: i64) -> Reply<Vec<Fit>> {
 }
 
 #[tauri::command(async)]
-fn hang(h: State<House>, display: String, image: i64) -> Reply<()> {
+fn hang(w: WebviewWindow, h: State<House>, display: String, image: i64) -> Reply<()> {
     let h = at(&h)?;
     h.shelf.hang(&display, image)?;
     h.changed();
+    tell(&w);
     Ok(())
 }
 
 #[tauri::command(async)]
-fn hang_all(h: State<House>, image: i64, span: Option<Focus>) -> Reply<()> {
+fn hang_all(w: WebviewWindow, h: State<House>, image: i64, span: Option<Focus>) -> Reply<()> {
     let h = at(&h)?;
     let done = h.shelf.hang_all(image, span);
     h.changed();
+    tell(&w);
     Ok(done?)
 }
 
 #[tauri::command(async)]
-fn next(h: State<House>, display: String) -> Reply<()> {
+fn next(w: WebviewWindow, h: State<House>, display: String) -> Reply<()> {
     let h = at(&h)?;
     h.shelf.next(&display)?;
     h.changed();
+    tell(&w);
     Ok(())
 }
 
@@ -124,7 +127,7 @@ fn settings(h: State<House>) -> Reply<Settings> {
 }
 
 #[tauri::command(async)]
-fn configure(w: WebviewWindow, h: State<House>, settings: Settings) -> Reply<()> {
+fn configure(w: WebviewWindow, h: State<House>, settings: Change) -> Reply<()> {
     let h = at(&h)?;
     let done = h.shelf.configure(settings);
     h.changed();
@@ -151,8 +154,10 @@ fn tidy(h: State<House>) -> Reply<Tidy> {
 }
 
 #[tauri::command(async)]
-fn keep_both(h: State<House>, images: Vec<i64>) -> Reply<()> {
-    Ok(at(&h)?.shelf.keep_both(&images)?)
+fn keep_both(w: WebviewWindow, h: State<House>, images: Vec<i64>) -> Reply<()> {
+    at(&h)?.shelf.keep_both(&images)?;
+    tell(&w);
+    Ok(())
 }
 
 #[tauri::command(async)]
@@ -188,57 +193,68 @@ fn album_all(h: State<House>) -> Reply<Vec<Album>> {
 }
 
 #[tauri::command(async)]
-fn album_new(h: State<House>, images: Vec<i64>, display: Option<String>) -> Reply<i64> {
+fn album_new(w: WebviewWindow, h: State<House>, images: Vec<i64>, display: Option<String>) -> Reply<i64> {
     let h = at(&h)?;
     let id = h.shelf.new_album(&images, display.as_deref())?;
     h.changed();
+    tell(&w);
     Ok(id)
 }
 
 #[tauri::command(async)]
-fn album_name(h: State<House>, album: i64, name: String) -> Reply<()> {
-    Ok(at(&h)?.shelf.name_album(album, &name)?)
-}
-
-#[tauri::command(async)]
-fn album_plan(h: State<House>, album: i64, plan: Schedule) -> Reply<()> {
-    let h = at(&h)?;
-    h.shelf.plan_album(album, plan)?;
-    h.changed();
+fn album_name(w: WebviewWindow, h: State<House>, album: i64, name: String) -> Reply<()> {
+    at(&h)?.shelf.name_album(album, &name)?;
+    tell(&w);
     Ok(())
 }
 
 #[tauri::command(async)]
-fn album_add(h: State<House>, album: i64, images: Vec<i64>) -> Reply<usize> {
+fn album_plan(w: WebviewWindow, h: State<House>, album: i64, plan: Plan) -> Reply<()> {
+    let h = at(&h)?;
+    h.shelf.plan_album(album, plan)?;
+    h.changed();
+    tell(&w);
+    Ok(())
+}
+
+#[tauri::command(async)]
+fn album_add(w: WebviewWindow, h: State<House>, album: i64, images: Vec<i64>) -> Reply<usize> {
     let h = at(&h)?;
     let n = h.shelf.fill_album(album, &images)?;
     h.changed();
+    tell(&w);
     Ok(n)
 }
 
 #[tauri::command(async)]
-fn album_remove(h: State<House>, album: i64, images: Vec<i64>) -> Reply<()> {
-    Ok(at(&h)?.shelf.thin_album(album, &images)?)
+fn album_remove(w: WebviewWindow, h: State<House>, album: i64, images: Vec<i64>) -> Reply<()> {
+    at(&h)?.shelf.thin_album(album, &images)?;
+    tell(&w);
+    Ok(())
 }
 
 #[tauri::command(async)]
-fn album_order(h: State<House>, album: i64, order: Vec<i64>) -> Reply<()> {
-    Ok(at(&h)?.shelf.order_album(album, &order)?)
+fn album_order(w: WebviewWindow, h: State<House>, album: i64, order: Vec<i64>) -> Reply<()> {
+    at(&h)?.shelf.order_album(album, &order)?;
+    tell(&w);
+    Ok(())
 }
 
 #[tauri::command(async)]
-fn album_delete(h: State<House>, album: i64) -> Reply<()> {
+fn album_delete(w: WebviewWindow, h: State<House>, album: i64) -> Reply<()> {
     let h = at(&h)?;
     let done = h.shelf.drop_album(album);
     h.changed();
+    tell(&w);
     Ok(done?)
 }
 
 #[tauri::command(async)]
-fn album_spin(h: State<House>, album: i64, displays: Vec<String>) -> Reply<()> {
+fn album_spin(w: WebviewWindow, h: State<House>, album: i64, displays: Vec<String>) -> Reply<()> {
     let h = at(&h)?;
     let done = h.shelf.spin_album(album, &displays);
     h.changed();
+    tell(&w);
     Ok(done?)
 }
 
@@ -347,7 +363,7 @@ fn listen(app: &AppHandle) {
     std::mem::forget(ears);
 }
 
-#[cfg(target_os = "macos")]
+/// 關掉視窗只是收起來，還在選單列（Windows 是系統匣），輪播才會繼續。
 fn linger(w: &WebviewWindow) {
     let me = w.clone();
     w.on_window_event(move |e| {
@@ -359,17 +375,29 @@ fn linger(w: &WebviewWindow) {
     });
 }
 
-/// 登入時打開的，不要擋在使用者面前：mac 只在 Dock，Windows 縮在工作列。
-fn lurk(w: &WebviewWindow) -> tauri::Result<()> {
+/// 登入時打開的只有選單列圖示，主視窗出來了才在 Dock 出現。試看到一半不出來，會擋住桌面。
+fn emerge(app: &AppHandle) -> tauri::Result<()> {
+    if app.try_state::<trial::Trial>().is_some_and(|t| t.on()) {
+        return Ok(());
+    }
     #[cfg(target_os = "macos")]
-    return w.app_handle().hide();
-    #[cfg(not(target_os = "macos"))]
-    return w.minimize().and_then(|_| w.show());
+    app.set_activation_policy(ActivationPolicy::Regular)?;
+    let Some(w) = app.get_webview_window("main") else { return Ok(()) };
+    w.unminimize().and_then(|_| w.show()).and_then(|_| w.set_focus())
 }
 
 fn main() {
     let quiet = std::env::args().any(|a| a == QUIET);
-    let app = tauri::Builder::default()
+    let app = tauri::Builder::default();
+    #[cfg(target_os = "macos")]
+    let app = app.activate_ignoring_other_apps(!quiet);
+    #[cfg(windows)]
+    let app = app.plugin(tauri_plugin_single_instance::init(|app, args, _| {
+        if !args.iter().any(|a| a == QUIET) {
+            let _ = emerge(app);
+        }
+    }));
+    let app = app
         .plugin(tauri_plugin_dialog::init())
         .register_asynchronous_uri_scheme_protocol("thumb", |ctx, req, reply| {
             let app = ctx.app_handle().clone();
@@ -390,19 +418,17 @@ fn main() {
             listen(app);
             #[cfg(target_os = "macos")]
             menu::set(app)?;
+            tray::set(app)?;
             let window = WebviewWindowBuilder::from_config(app, &app.config().app.windows[0])?
+                .focused(!quiet)
                 .on_page_load(move |w, p| {
-                    if p.event() == PageLoadEvent::Finished {
-                        let _ = if quiet { lurk(&w) } else { w.show() };
+                    if p.event() == PageLoadEvent::Finished && !quiet {
+                        let _ = w.show();
                     }
                 });
             #[cfg(all(feature = "probe", target_os = "macos"))]
             let window = probe::script(window);
-            let window = window.build()?;
-            #[cfg(target_os = "macos")]
-            linger(&window);
-            #[cfg(not(target_os = "macos"))]
-            let _ = window;
+            linger(&window.build()?);
             Ok(())
         });
     #[cfg(not(all(feature = "probe", target_os = "macos")))]
@@ -411,6 +437,7 @@ fn main() {
         album_all, album_new, album_name, album_plan, album_add, album_remove, album_order, album_delete, album_spin,
         tidy, keep_both, toss, relink, forget,
         prefs::folders, prefs::narrow, prefs::login_on, prefs::login_set, prefs::prefs,
+        tray::tray_ready, tray::glance, tray::halt, tray::ban, tray::unban, tray::see, tray::leave,
         trial::try_start, trial::try_info, trial::try_ready, trial::try_show, trial::try_end
     ]);
     #[cfg(all(feature = "probe", target_os = "macos"))]
@@ -419,16 +446,20 @@ fn main() {
         album_all, album_new, album_name, album_plan, album_add, album_remove, album_order, album_delete, album_spin,
         tidy, keep_both, toss, relink, forget,
         prefs::folders, prefs::narrow, prefs::login_on, prefs::login_set, prefs::prefs,
+        tray::tray_ready, tray::glance, tray::halt, tray::ban, tray::unban, tray::see, tray::leave,
         trial::try_start, trial::try_info, trial::try_ready, trial::try_show, trial::try_end,
-        probe::snapshot, probe::fling, probe::track, probe::say, probe::quit, probe::full, probe::terminate, probe::reopen, probe::size, probe::press, probe::windows
+        probe::snapshot, probe::fling, probe::track, probe::say, probe::quit, probe::full, probe::terminate, probe::reopen, probe::size, probe::press, probe::windows, probe::poke, probe::stance
     ]);
-    app.build(tauri::generate_context!()).expect("開不起來").run(|app, e| {
+    #[cfg_attr(not(target_os = "macos"), expect(unused_mut))]
+    let mut app = app.build(tauri::generate_context!()).expect("開不起來");
+    #[cfg(target_os = "macos")]
+    if quiet {
+        app.set_activation_policy(ActivationPolicy::Accessory);
+    }
+    app.run(|app, e| {
         #[cfg(target_os = "macos")]
-        if let RunEvent::Reopen { .. } = e
-            && !app.state::<trial::Trial>().on()
-            && let Some(w) = app.get_webview_window("main")
-        {
-            let _ = w.show().and_then(|_| w.set_focus());
+        if let RunEvent::Reopen { .. } = e {
+            let _ = emerge(app);
         }
         if let RunEvent::Exit = e
             && let Ok(h) = &*app.state::<House>()

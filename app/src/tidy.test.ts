@@ -26,7 +26,7 @@ vi.mock('./shelf', async () => {
   const tidy = shallowRef<Tidy>({ twins: [], small: [], frame: null, lost: [], about: {} })
   back.tidy = tidy
   const load = async () => void (tidy.value = { ...tidy.value, twins: back.twins })
-  return { tidy, load, refresh: load, notice: shallowRef(null), screens: shallowRef([]), say: vi.fn(), sorry: vi.fn() }
+  return { tidy, load, refresh: load, notice: shallowRef(null), screens: shallowRef([]), say: vi.fn(), sorry: vi.fn(), others: () => 0 }
 })
 
 const { nextTick } = await import('vue')

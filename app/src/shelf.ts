@@ -72,11 +72,20 @@ export function say(text: string, undo = false) {
   fade = window.setTimeout(() => (notice.value = null), 6000)
 }
 export const sorry = (e: unknown) => say((e as Fail)?.message ?? String(e))
+let elsewhere = 0
+/** 別的視窗做過幾件事。後端只記得最後一件，中間插了別人的，這裡就不能說可以復原。 */
+export const others = () => elsewhere
+export function outdated() {
+  elsewhere++
+  if (notice.value?.undo) notice.value = null
+}
 
 export const scan = shallowRef<Pick<Scan, 'asked' | 'found' | 'done'> | null>(null)
 export const held = ref(false)
 export const arrived = shallowRef<number[]>([])
-export const arriving = computed(() => !!scan.value?.asked && !filtering.value)
+/** 匯入中先只看新來的。要找某一張時改看全部。 */
+export const around = ref(false)
+export const arriving = computed(() => !!scan.value?.asked && !filtering.value && !around.value)
 
 export const list = computed(() => (opened.value ? opened.value.images : arriving.value ? arrived.value : (found.value.hit ?? found.value.all)).flatMap((id) => tiles.value.get(id) ?? []))
 
@@ -100,6 +109,7 @@ export function report(s: Summary) {
 async function onScan(s: Scan) {
   if (s.asked && !scan.value?.asked) {
     arrived.value = []
+    around.value = false
     held.value = false
   }
   for (const t of s.fresh) tiles.value.set(t.id, t)
@@ -112,15 +122,16 @@ async function onScan(s: Scan) {
     if (s.asked && s.fresh.length) await search()
     return
   }
+  const was = others()
   await load()
   scan.value = null
   if ('failed' in s.end) sorry(s.end.failed)
-  else if (s.filled) landed(s.filled)
+  else if (s.filled) landed(s.filled, was)
   else if (s.asked) report(s.end.done)
 }
-function landed({ album: id, count: n, new: fresh }: NonNullable<Scan['filled']>) {
+function landed({ album: id, count: n, new: fresh }: NonNullable<Scan['filled']>, was: number) {
   if (fresh && page.value === 'albums') go('albums', id)
-  say(added(id, n), n > 0)
+  say(added(id, n), n > 0 && was === others())
 }
 
 let asking = 0
@@ -206,11 +217,12 @@ export async function tryOn() {
   }
 }
 async function onTried({ image, kept, fail }: Tried) {
+  const was = others()
   picked.value = image
   trying.value = false
   await refresh()
   if (fail) sorry(fail)
-  else if (kept) say(`${screen.value?.name ?? '桌布'}換好了`, true)
+  else if (kept) say(`${screen.value?.name ?? '桌布'}換好了`, was === others())
 }
 
 export async function start() {

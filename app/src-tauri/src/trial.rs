@@ -10,7 +10,7 @@ use std::{
 };
 use tauri::{AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent};
 
-const PANEL: &str = "try";
+pub const PANEL: &str = "try";
 const SIZE: (f64, f64) = (820.0, 146.0);
 const GAP: f64 = 20.0;
 
@@ -54,7 +54,7 @@ struct Tried {
     fail: Option<Fail>,
 }
 
-fn trouble(e: tauri::Error) -> Fail {
+pub fn trouble(e: tauri::Error) -> Fail {
     Fail { code: "window", message: e.to_string() }
 }
 
@@ -66,6 +66,7 @@ pub fn try_start(app: AppHandle, h: State<House>, trial: State<Trial>, display: 
         return Ok(());
     }
     let display = shelf.display(&display)?;
+    crate::tray::away(&app);
     shelf.try_on(&display.id, image)?;
     *trial.now() = Some(Now { display, image, list, full: false });
     if let Err(e) = panel(&app) {
@@ -73,6 +74,7 @@ pub fn try_start(app: AppHandle, h: State<House>, trial: State<Trial>, display: 
         shelf.try_back()?;
         return Err(trouble(e));
     }
+    crate::tray::away(&app);
     Ok(())
 }
 
@@ -118,8 +120,7 @@ fn leave_full(w: &WebviewWindow) -> tauri::Result<bool> {
     Ok(true)
 }
 
-/// 全螢幕時直接收，會留下一個空的空間。
-#[cfg(target_os = "macos")]
+/// mac 全螢幕時直接收，會留下一個空的空間。
 pub fn tuck(w: &WebviewWindow) {
     let _ = leave_full(w);
     let _ = w.hide();
@@ -174,6 +175,7 @@ fn panel(app: &AppHandle) -> tauri::Result<()> {
         .position(at.x, at.y)
         .decorations(false)
         .resizable(false)
+        .minimizable(false)
         .always_on_top(true)
         .skip_taskbar(true)
         .accept_first_mouse(true)
