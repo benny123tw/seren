@@ -287,6 +287,16 @@ fn asking_for_the_next_one_at_night_never_gives_the_same_picture() {
 }
 
 #[test]
+fn starting_an_album_at_night_keeps_the_dark_picture_that_is_already_up() {
+    let b = bench(&[20, 200, 210]);
+    let mut e = Engine::new(&b.store);
+    let (a, now) = (b.album(Schedule { night_dark: true, ..PLAIN }), at("2026-12-29T22:00"));
+    e.hang(&b.desk, "A", b.ids[0], now.timestamp()).unwrap();
+    e.hang_album(&b.desk, "A", a, &now).unwrap();
+    assert_eq!(b.showing("A"), b.ids[0]);
+}
+
+#[test]
 fn trying_leaves_no_trace_unless_kept() {
     let b = bench(&[50, 60, 70, 80]);
     let mut e = Engine::new(&b.store);

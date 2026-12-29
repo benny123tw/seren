@@ -276,7 +276,8 @@ impl<'a> Engine<'a> {
         let (d, before) = (Self::display(desk, display)?, self.before(desk, display)?);
         let turned = self.store.album(album)?.turned;
         let shared = self.store.walls()?.iter().any(|w| w.display != display && w.target == Target::Album(album));
-        self.turn(desk, album, &[d], now, true)?.remove(0).result?;
+        let again = before.wall.as_ref().is_some_and(|w| w.target == Target::Album(album));
+        self.turn(desk, album, &[d], now, again)?.remove(0).result?;
         if let (true, Some(t)) = (shared, turned) {
             self.store.turned(album, &self.store.round(album)?, t)?;
         }
