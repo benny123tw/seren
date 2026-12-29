@@ -11,11 +11,14 @@ follow(() => screens.value.find((s) => s.main)?.palette ?? [])
 
 const seen = shallowRef<Glance | null>(null)
 const trouble = ref('')
-const banned = ref<string | null>(null)
+const banned = shallowRef<{ id: number; name: string } | null>(null)
 const why = (e: unknown) => (trouble.value = (e as Fail)?.message ?? String(e))
 
+let asking = 0
 async function look() {
+  const mine = ++asking
   const g = await api.glance()
+  if (mine !== asking) return
   seen.value = g
   tiles.value = new Map(g.tiles.map((t) => [t.id, t]))
   screens.value = g.screens
@@ -31,7 +34,7 @@ const now = computed(() => {
 })
 
 let busy = false
-async function act(work: () => Promise<unknown>, gone: string | null = null) {
+async function act(work: () => Promise<unknown>, gone: typeof banned.value = null) {
   if (busy) return
   busy = true
   trouble.value = ''
@@ -46,7 +49,12 @@ async function act(work: () => Promise<unknown>, gone: string | null = null) {
 }
 const next = () => act(() => api.next(screen.value!.id))
 const halt = () => act(() => api.halt(screen.value!.id, !stopped.value))
-const ban = () => (banned.value ? act(api.undo) : act(() => api.ban(tile.value!.id, true, screen.value!.id), tile.value!.name))
+function ban() {
+  const [back, t, s] = [banned.value, tile.value, screen.value]
+  if (back) return act(() => api.unban(back.id))
+  if (t && s) return act(() => api.ban(t.id, true, s.id), t)
+}
+const see = (id: number | null) => api.see(id).catch(why)
 
 const root = useTemplateRef('root')
 const stage = useTemplateRef('stage')
@@ -57,14 +65,17 @@ function fresh() {
   root.value?.focus()
   return look().catch(why)
 }
-onMounted(async () => {
-  window.addEventListener('keydown', (e) => e.key === 'Escape' && win.close())
-  await listen('glance', fresh)
-  await listen('desk', () => look().catch(why))
-  await listen<string>('shelf', (e) => e.payload !== win.label && look().catch(why))
+async function open() {
   await fresh()
   await nextTick()
   await api.trayReady()
+}
+onMounted(async () => {
+  window.addEventListener('keydown', (e) => e.key === 'Escape' && win.close())
+  await listen('glance', open)
+  await listen('desk', () => look().catch(why))
+  await listen<string>('shelf', (e) => e.payload !== win.label && look().catch(why))
+  await open()
   root.value?.focus()
 })
 </script>
@@ -78,17 +89,17 @@ onMounted(async () => {
       <b class="cut">{{ screen.name }}</b>
       <div class="cut" :class="trouble ? 'bad' : 'dim'" :title="now">{{ now }}</div>
       <div class="row" style="gap: 8px; margin: 12px 0 10px">
-        <button class="main" style="flex: 1" :disabled="!spin?.more" @click="next">換下一張</button>
+        <button class="main" style="flex: 1" :disabled="!screen.more" @click="next">換下一張</button>
         <button class="soft" :disabled="!spin && !stopped" title="所有螢幕的輪播" @click="halt">{{ stopped ? '繼續' : '暫停' }}</button>
       </div>
     </template>
     <div v-else class="grow" :class="{ bad: trouble }">{{ trouble }}</div>
     <div class="menu">
-      <button :disabled="!banned && !(tile && spin?.more)" @click="ban">
-        <span class="cut">{{ banned ? `復原，讓「${banned}」再出現` : '這張以後別再出現' }}</span>
+      <button :disabled="!banned && !(tile && screen?.more)" @click="ban">
+        <span class="cut">{{ banned ? `復原，讓「${banned.name}」再出現` : '這張以後別再出現' }}</span>
       </button>
-      <button :disabled="!tile" @click="api.see(tile!.id)"><span>在圖庫裡看這張</span></button>
-      <button @click="api.see(null)"><span>打開 Seren</span></button>
+      <button :disabled="!tile" @click="see(tile!.id)"><span>在圖庫裡看這張</span></button>
+      <button @click="see(null)"><span>打開 Seren</span></button>
       <button @click="api.leave()"><span>結束 Seren</span></button>
     </div>
   </div>

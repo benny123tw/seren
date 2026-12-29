@@ -6,7 +6,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useTem
 import { api, mac, thumb, type Goal, type Tile } from './api'
 import { follow } from './color'
 import Console from './Console.vue'
-import { configure, halted, hang, lookSettings, undo } from './desk'
+import { halt, halted, hang, lookSettings, undo } from './desk'
 import { back, untidy } from './tidy'
 import Desktop from './Desktop.vue'
 import Detail from './Detail.vue'
@@ -18,7 +18,7 @@ import Head from './Head.vue'
 import Into from './Into.vue'
 import Settings from './Settings.vue'
 import Tidy from './Tidy.vue'
-import { add, album, albums, arriving, big, broken, browse, choose, chosen, clearFilter, drag, empty, filtering, found, go, list, load, loaded, many, notice, opened, page, picked, say, screen, screens, search, SIZES, size, sorry, start, step, tiles, toggle, trying, tryOn, type Page } from './shelf'
+import { add, album, albums, arriving, big, broken, browse, choose, chosen, clearFilter, drag, empty, filtering, found, go, list, load, loaded, many, notice, opened, outdated, page, picked, say, screen, screens, search, SIZES, size, sorry, start, step, tiles, toggle, trying, tryOn, type Page } from './shelf'
 import { Wall } from './wall'
 
 follow(() => screens.value.find((s) => s.main)?.palette ?? [])
@@ -186,7 +186,7 @@ const acts: Record<string, () => void> = {
   albums: () => turn('albums'),
   desk: () => turn('desk'),
   tidy: () => turn('tidy'),
-  halt: () => configure({ paused: !halted.value }),
+  halt: () => halt(!halted.value),
   settings: () => (mac ? void api.prefs().catch(sorry) : go('settings')),
   into: () => (chosen.value.length ? (filing.value = true) : say('先選一張圖')),
   all: () => {
@@ -263,6 +263,8 @@ function key(e: KeyboardEvent) {
 async function see(id: number) {
   go('library')
   clearFilter()
+  // 條件一變會自己找一次，讓它先找，才不會蓋掉下面這次
+  await nextTick()
   await search()
   picked.value = id
   await nextTick()
@@ -289,7 +291,13 @@ onMounted(async () => {
   if (!mac) box.value!.addEventListener('wheel', roll, { passive: false })
   offs.push(await listen<string>('menu', (e) => !trying.value && acts[e.payload]?.()))
   offs.push(await listen<number>('see', (e) => !trying.value && see(e.payload).catch(sorry)))
-  offs.push(await listen<string>('shelf', (e) => e.payload !== win.label && Promise.all([load(), lookSettings()]).catch(sorry)))
+  offs.push(
+    await listen<string>('shelf', (e) => {
+      if (e.payload === win.label) return
+      outdated()
+      Promise.all([load(), lookSettings()]).catch(sorry)
+    }),
+  )
   offs.push(
     await getCurrentWebview().onDragDropEvent(({ payload: p }) => {
       dropping.value = p.type === 'enter' || p.type === 'over' ? landing(p.position) : null

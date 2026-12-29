@@ -26,7 +26,6 @@ const hint = computed(() => {
 })
 
 const image = (s?: Screen) => (s?.image == null ? undefined : tiles.value.get(s.image))
-const spinning = computed(() => albums.value.find((a) => a.id === screen.value?.album))
 function now(s: Screen) {
   const a = albums.value.find((a) => a.id === s.album)
   if (a) return `合輯「${a.name}」，${a.plan.paused || halted.value ? '已暫停' : `${EVERY.find((e) => e[0] === a.plan.every)![1]}換一張`}`
@@ -201,7 +200,7 @@ function set(yes: boolean) {
         <div class="grow cut">
           <b>{{ screen.name }}</b><span class="dim num" style="margin-left: 10px">{{ screen.px[0] }} × {{ screen.px[1] }}</span><span style="margin-left: 14px">{{ now(screen) }}</span>
         </div>
-        <button v-if="spinning && spinning.images.length > 1" class="soft" @click="next(screen.id)">換下一張</button>
+        <button v-if="screen.more" class="soft" @click="next(screen.id)">換下一張</button>
         <button v-if="image(screen) && !screen.span" class="soft" @click="adjust">調整裁切</button>
       </div>
       <Reel ref="reel" :tiles="reelful" :on="on" @pick="choose" @view="(a, b) => strip?.view(a, b)" />

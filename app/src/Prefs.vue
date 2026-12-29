@@ -6,7 +6,7 @@ import type { Scan } from './api'
 import { follow } from './color'
 import { back, look } from './settings'
 import Settings from './Settings.vue'
-import { browse, lookAround, notice, report, scan, screens, sorry } from './shelf'
+import { browse, lookAround, notice, outdated, report, scan, screens, sorry } from './shelf'
 
 follow(() => screens.value.find((s) => s.main)?.palette ?? [])
 
@@ -25,7 +25,7 @@ onMounted(async () => {
   try {
     await listen<string>('settings-menu', (e) => acts[e.payload]?.())
     await listen<Scan>('scan', (e) => heard(e.payload).catch(sorry))
-    await listen<string>('shelf', (e) => e.payload !== win.label && look().catch(sorry))
+    await listen<string>('shelf', (e) => e.payload !== win.label && (outdated(), look().catch(sorry)))
     await listen('desk', () => lookAround().catch(sorry))
     await Promise.all([look(), lookAround()])
   } catch (e) {

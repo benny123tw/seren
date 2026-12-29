@@ -72,6 +72,8 @@ export function say(text: string, undo = false) {
   fade = window.setTimeout(() => (notice.value = null), 6000)
 }
 export const sorry = (e: unknown) => say((e as Fail)?.message ?? String(e))
+/** 別的視窗做了事，這裡的「復原」會復原到那件事。 */
+export const outdated = () => notice.value?.undo && (notice.value = null)
 
 export const scan = shallowRef<Pick<Scan, 'asked' | 'found' | 'done'> | null>(null)
 export const held = ref(false)

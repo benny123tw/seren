@@ -54,7 +54,7 @@ struct Tried {
     fail: Option<Fail>,
 }
 
-fn trouble(e: tauri::Error) -> Fail {
+pub fn trouble(e: tauri::Error) -> Fail {
     Fail { code: "window", message: e.to_string() }
 }
 
@@ -73,6 +73,7 @@ pub fn try_start(app: AppHandle, h: State<House>, trial: State<Trial>, display: 
         shelf.try_back()?;
         return Err(trouble(e));
     }
+    crate::tray::away(&app);
     Ok(())
 }
 
@@ -173,6 +174,7 @@ fn panel(app: &AppHandle) -> tauri::Result<()> {
         .position(at.x, at.y)
         .decorations(false)
         .resizable(false)
+        .minimizable(false)
         .always_on_top(true)
         .skip_taskbar(true)
         .accept_first_mouse(true)

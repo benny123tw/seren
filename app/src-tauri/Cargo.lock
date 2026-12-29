@@ -3168,6 +3168,7 @@ dependencies = [
 name = "seren-next"
 version = "0.1.0"
 dependencies = [
+ "block2",
  "image",
  "jiff",
  "objc2",

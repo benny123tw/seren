@@ -18,11 +18,12 @@ export type Screen = {
   focus: Focus
   hash: string | null
   palette: Swatch[]
+  more: boolean
 }
 export type Settings = { paused: boolean; battery_pause: boolean; follow_spaces: boolean; lock_screen: boolean; gap: number }
 export type Plan = { every: 'morning' | 'hour' | 'wake'; shuffle: boolean; night_dark: boolean; paused: boolean }
 export type Album = { id: number; name: string; plan: Plan; images: number[] }
-export type Glance = { screens: Screen[]; tiles: Tile[]; spins: Record<number, { name: string; paused: boolean; more: boolean } | undefined>; paused: boolean }
+export type Glance = { screens: Screen[]; tiles: Tile[]; spins: Record<number, { name: string; paused: boolean } | undefined>; paused: boolean }
 export type Goal = 'new' | { old: number }
 export type Folder = { id: number; path: string; min_width: number; online: boolean; count: number }
 export type Sort = 'light' | 'hue' | 'added' | 'used'
@@ -83,7 +84,7 @@ export const api = {
   hangAll: (image: number, span: Focus | null) => invoke<void>('hang_all', { image, span }),
   next: (display: string) => invoke<void>('next', { display }),
   settings: () => invoke<Settings>('settings'),
-  configure: (settings: Settings) => invoke<void>('configure', { settings }),
+  configure: (settings: Partial<Settings>) => invoke<void>('configure', { settings }),
   folders: () => invoke<Folder[]>('folders'),
   narrow: (folder: number, width: number) => invoke<number>('narrow', { folder, width }),
   loginOn: () => invoke<boolean | null>('login_on'),
@@ -94,6 +95,7 @@ export const api = {
   trayReady: () => invoke<void>('tray_ready'),
   halt: (display: string, on: boolean) => invoke<void>('halt', { display, on }),
   ban: (image: number, on: boolean, display: string | null) => invoke<void>('ban', { image, on, display }),
+  unban: (image: number) => invoke<void>('unban', { image }),
   see: (image: number | null) => invoke<void>('see', { image }),
   leave: () => invoke<void>('leave'),
   tidy: () => invoke<Tidy>('tidy'),

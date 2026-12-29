@@ -1,6 +1,6 @@
 import { computed, shallowRef } from 'vue'
 import { api, type Focus, type Settings } from './api'
-import { load, notice, refresh, say, screens, sorry } from './shelf'
+import { load, notice, refresh, say, screen, screens, sorry } from './shelf'
 
 let line: Promise<unknown> = Promise.resolve()
 /** 一件做完才做下一件：下一件要看做完之後的螢幕和合輯。 */
@@ -34,7 +34,5 @@ export const settings = shallowRef<Settings | null>(null)
 export const lookSettings = async () => (settings.value = await api.settings())
 /** 所有輪播都停著，選單列的圖示和「更多」可以開關。 */
 export const halted = computed(() => !!settings.value?.paused)
-export const configure = (change: Partial<Settings>) =>
-  act(async () => {
-    await api.configure({ ...(await lookSettings()), ...change }).finally(lookSettings)
-  })
+export const configure = (change: Partial<Settings>) => act(() => api.configure(change).finally(lookSettings))
+export const halt = (on: boolean) => act(() => api.halt(screen.value?.id ?? '', on).finally(lookSettings))

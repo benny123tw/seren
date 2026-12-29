@@ -12,7 +12,7 @@ use seren_core::{
 };
 use albums::{Album, Goal};
 use serde::Serialize;
-use shelf::{Can, Desk, Detail, Fail, Fit, Found, Guess, Job, Place, Screen, Shelf, Tile};
+use shelf::{Can, Change, Desk, Detail, Fail, Fit, Found, Guess, Job, Place, Screen, Shelf, Tile};
 use tidy::{Pile, Tidy, Tossed, What};
 use std::{
     cell::RefCell,
@@ -126,7 +126,7 @@ fn settings(h: State<House>) -> Reply<Settings> {
 }
 
 #[tauri::command(async)]
-fn configure(w: WebviewWindow, h: State<House>, settings: Settings) -> Reply<()> {
+fn configure(w: WebviewWindow, h: State<House>, settings: Change) -> Reply<()> {
     let h = at(&h)?;
     let done = h.shelf.configure(settings);
     h.changed();
@@ -362,15 +362,14 @@ fn linger(w: &WebviewWindow) {
 }
 
 /// 登入時打開的只有選單列圖示，主視窗出來了才在 Dock 出現。試看到一半不出來，會擋住桌面。
-fn emerge(app: &AppHandle) {
+fn emerge(app: &AppHandle) -> tauri::Result<()> {
     if app.try_state::<trial::Trial>().is_some_and(|t| t.on()) {
-        return;
+        return Ok(());
     }
     #[cfg(target_os = "macos")]
-    let _ = app.set_activation_policy(ActivationPolicy::Regular);
-    if let Some(w) = app.get_webview_window("main") {
-        let _ = w.unminimize().and_then(|_| w.show()).and_then(|_| w.set_focus());
-    }
+    app.set_activation_policy(ActivationPolicy::Regular)?;
+    let Some(w) = app.get_webview_window("main") else { return Ok(()) };
+    w.unminimize().and_then(|_| w.show()).and_then(|_| w.set_focus())
 }
 
 fn main() {
@@ -381,7 +380,7 @@ fn main() {
     #[cfg(windows)]
     let app = app.plugin(tauri_plugin_single_instance::init(|app, args, _| {
         if !args.iter().any(|a| a == QUIET) {
-            emerge(app);
+            let _ = emerge(app);
         }
     }));
     let app = app
@@ -407,6 +406,7 @@ fn main() {
             menu::set(app)?;
             tray::set(app)?;
             let window = WebviewWindowBuilder::from_config(app, &app.config().app.windows[0])?
+                .focused(!quiet)
                 .on_page_load(move |w, p| {
                     if p.event() == PageLoadEvent::Finished && !quiet {
                         let _ = w.show();
@@ -423,7 +423,7 @@ fn main() {
         album_all, album_new, album_name, album_plan, album_add, album_remove, album_order, album_delete, album_spin,
         tidy, keep_both, toss, relink, forget,
         prefs::folders, prefs::narrow, prefs::login_on, prefs::login_set, prefs::prefs,
-        tray::tray_ready, tray::glance, tray::halt, tray::ban, tray::see, tray::leave,
+        tray::tray_ready, tray::glance, tray::halt, tray::ban, tray::unban, tray::see, tray::leave,
         trial::try_start, trial::try_info, trial::try_ready, trial::try_show, trial::try_end
     ]);
     #[cfg(all(feature = "probe", target_os = "macos"))]
@@ -432,7 +432,7 @@ fn main() {
         album_all, album_new, album_name, album_plan, album_add, album_remove, album_order, album_delete, album_spin,
         tidy, keep_both, toss, relink, forget,
         prefs::folders, prefs::narrow, prefs::login_on, prefs::login_set, prefs::prefs,
-        tray::tray_ready, tray::glance, tray::halt, tray::ban, tray::see, tray::leave,
+        tray::tray_ready, tray::glance, tray::halt, tray::ban, tray::unban, tray::see, tray::leave,
         trial::try_start, trial::try_info, trial::try_ready, trial::try_show, trial::try_end,
         probe::snapshot, probe::fling, probe::track, probe::say, probe::quit, probe::full, probe::terminate, probe::reopen, probe::size, probe::press, probe::windows, probe::poke, probe::stance
     ]);
@@ -445,7 +445,7 @@ fn main() {
     app.run(|app, e| {
         #[cfg(target_os = "macos")]
         if let RunEvent::Reopen { .. } = e {
-            emerge(app);
+            let _ = emerge(app);
         }
         if let RunEvent::Exit = e
             && let Ok(h) = &*app.state::<House>()

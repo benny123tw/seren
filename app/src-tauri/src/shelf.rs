@@ -14,7 +14,7 @@ use seren_core::{
     store::{Folder, Gone, Image, Settings, Store, Taken, Target},
     trash::Bin,
 };
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::{
     collections::{HashMap, HashSet},
     fs,
@@ -73,6 +73,19 @@ pub struct Screen {
     pub focus: Focus,
     pub hash: Option<String>,
     pub palette: Vec<Swatch>,
+    /// 掛著的合輯裡，還有別張可以換。
+    pub more: bool,
+}
+
+/// 只改有給的。兩個視窗同時改不同的設定，才不會互相蓋掉。
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct Change {
+    pub paused: Option<bool>,
+    pub battery_pause: Option<bool>,
+    pub follow_spaces: Option<bool>,
+    pub lock_screen: Option<bool>,
+    pub gap: Option<f64>,
 }
 
 #[derive(Debug, Serialize)]
@@ -254,8 +267,9 @@ impl Shelf {
             let e = hold(&self.engine);
             all.iter().map(|d| e.current(&*self.desk, &d.id)).collect()
         };
-        Ok(all
-            .into_iter()
+        let fit: HashSet<i64> = self.images.read().unwrap().iter().filter(|i| !i.hidden).map(|i| i.id).collect();
+        let more = |a, now| Ok::<_, Error>(self.store.album_images(a)?.into_iter().any(|i| Some(i) != now && fit.contains(&i)));
+        all.into_iter()
             .zip(places)
             .zip(files)
             .map(|((d, (place, real)), file)| {
@@ -270,9 +284,10 @@ impl Shelf {
                 };
                 let (hash, palette, focus) = look.map_or((None, vec![], Focus::default()), |(h, p, f)| (Some(h), p, f));
                 let Display { id, name, main, px, .. } = d;
-                Screen { id, name, main, px, place, real, image, album, span, focus, hash, palette }
+                let more = album.map_or(Ok(false), |a| more(a, image))?;
+                Ok(Screen { id, name, main, px, place, real, image, album, span, focus, hash, palette, more })
             })
-            .collect())
+            .collect()
     }
 
     fn shown(&self, file: &Path, hung: Option<i64>) -> Option<(i64, Look)> {
@@ -337,9 +352,17 @@ impl Shelf {
         self.store.settings()
     }
 
-    pub fn configure(&self, s: Settings) -> Result<()> {
+    pub fn configure(&self, c: Change) -> Result<()> {
         let mut e = hold(&self.engine);
-        let moved = e.settings.gap != s.gap;
+        let was = e.settings;
+        let s = Settings {
+            paused: c.paused.unwrap_or(was.paused),
+            battery_pause: c.battery_pause.unwrap_or(was.battery_pause),
+            follow_spaces: c.follow_spaces.unwrap_or(was.follow_spaces),
+            lock_screen: c.lock_screen.unwrap_or(was.lock_screen),
+            gap: c.gap.unwrap_or(was.gap),
+        };
+        let moved = was.gap != s.gap;
         e.configure(s)?;
         let mut spans: Vec<i64> = self.store.walls()?.iter().filter_map(|w| if let Target::Span(i) = w.target { Some(i) } else { None }).collect();
         spans.dedup();
@@ -347,7 +370,10 @@ impl Shelf {
     }
 
     pub fn undo(&self) -> Result<bool> {
-        let mut last = hold(&self.undo);
+        self.revert(&mut hold(&self.undo))
+    }
+
+    pub(crate) fn revert(&self, last: &mut Vec<Step>) -> Result<bool> {
         let (any, mut lost) = (!last.is_empty(), None);
         while let Some(s) = last.last_mut() {
             let done = match s {
@@ -922,10 +948,11 @@ pub(crate) mod tests {
         let look = || (b.desk.current("右").unwrap(), b.shelf.screens().unwrap()[1].real.x);
         let was = look();
         let s = b.shelf.settings().unwrap();
-        b.shelf.configure(Settings { follow_spaces: false, ..s }).unwrap();
+        b.shelf.configure(Change { follow_spaces: Some(false), ..Default::default() }).unwrap();
         assert_eq!(look(), was);
-        b.shelf.configure(Settings { gap: s.gap + 24.0, ..s }).unwrap();
+        b.shelf.configure(Change { gap: Some(s.gap + 24.0), ..Default::default() }).unwrap();
         assert!(look().0 != was.0 && look().1 == was.1 + 24.0);
+        assert_eq!(b.shelf.settings().unwrap(), Settings { follow_spaces: false, gap: s.gap + 24.0, ..s }, "沒提到的不動");
     }
 
     #[test]
