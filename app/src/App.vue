@@ -7,6 +7,8 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useTem
 import { api, mac, thumb, type Goal, type Tile } from './api'
 import { dress } from './color'
 import Console from './Console.vue'
+import { hang, undo } from './desk'
+import Desktop from './Desktop.vue'
 import Detail from './Detail.vue'
 import Finder from './Finder.vue'
 import Screens from './Screens.vue'
@@ -14,7 +16,7 @@ import { create, filing, order, spinChosen, takeOut } from './albums'
 import Albums from './Albums.vue'
 import Head from './Head.vue'
 import Into from './Into.vue'
-import { add, album, albums, arriving, big, broken, choose, chosen, clearFilter, drag, empty, filtering, found, go, hang, list, loaded, many, notice, opened, page, picked, say, screen, screens, SIZES, size, start, step, tiles, toggle, trying, tryOn, undo } from './shelf'
+import { add, album, albums, arriving, big, broken, choose, chosen, clearFilter, drag, empty, filtering, found, go, list, loaded, many, notice, opened, page, picked, say, screen, screens, SIZES, size, start, step, tiles, toggle, trying, tryOn, type Page } from './shelf'
 import { Wall } from './wall'
 
 const night = matchMedia('(prefers-color-scheme: dark)')
@@ -70,7 +72,7 @@ onMounted(async () => {
     picked,
     (id) => {
       wall!.pick(id)
-      if (id !== null && (big.value || trying.value)) wall!.reveal(id)
+      if (id !== null && walled.value && (big.value || trying.value)) wall!.reveal(id)
     },
     { flush: 'sync' },
   )
@@ -180,12 +182,13 @@ async function browse() {
 const typing = () => document.activeElement instanceof HTMLInputElement && document.activeElement.type === 'text'
 const peek = () => (picked.value === null ? say('先選一張圖') : (big.value = !big.value))
 const put = () => (many.value.length ? (opened.value ? say('一次只能掛一張') : spinChosen()) : picked.value === null ? say('先選一張圖') : screen.value && hang(screen.value.id, picked.value))
-const turn = (to: 'library' | 'albums') => (empty.value ? say('先加入放桌布的資料夾') : go(to))
+const turn = (to: Page) => (empty.value ? say('先加入放桌布的資料夾') : go(to))
 const acts: Record<string, () => void> = {
   add: browse,
   new: () => (empty.value ? turn('albums') : create()),
   library: () => turn('library'),
   albums: () => turn('albums'),
+  desk: () => turn('desk'),
   into: () => (chosen.value.length ? (filing.value = true) : say('先選一張圖')),
   all: () => {
     if (typing()) document.execCommand('selectAll')
@@ -204,7 +207,7 @@ const acts: Record<string, () => void> = {
   smaller: () => zoom(-1),
   undo: () => (typing() ? document.execCommand('undo') : undo()),
 }
-const KEYS: Record<string, string> = { n: 'new', l: 'into', a: 'all', 1: 'library', 2: 'albums', o: 'add', f: 'find', '=': 'bigger', '+': 'bigger', '-': 'smaller', t: 'try', z: 'undo' }
+const KEYS: Record<string, string> = { n: 'new', l: 'into', a: 'all', 1: 'library', 2: 'albums', 3: 'desk', o: 'add', f: 'find', '=': 'bigger', '+': 'bigger', '-': 'smaller', t: 'try', z: 'undo' }
 
 const onButton = (e: Event) => e.target instanceof Element && e.target.matches('button:focus-visible')
 
@@ -223,7 +226,7 @@ function key(e: KeyboardEvent) {
     else if (big.value) big.value = false
     else if (chosen.value.length) choose([])
     else if (opened.value) go('albums')
-  } else if (page.value === 'albums' && !opened.value) {
+  } else if (!walled.value && !big.value) {
     return
   } else if ((e.key === 'Backspace' || e.key === 'Delete') && opened.value && !big.value) {
     takeOut()
@@ -246,7 +249,7 @@ function key(e: KeyboardEvent) {
 
 const dropping = shallowRef<{ text: string; goal: Goal | null } | null>(null)
 function landing(at: { x: number; y: number }) {
-  if (page.value === 'library' || empty.value) return { text: '放開就加進圖庫', goal: null }
+  if (page.value !== 'albums' || empty.value) return { text: '放開就加進圖庫', goal: null }
   // Tauri 說是像素，但 mac 上其實是點
   const k = mac ? 1 : devicePixelRatio
   const belt = document.elementFromPoint(at.x / k, at.y / k)?.closest<HTMLElement>('[data-album]')
@@ -275,7 +278,15 @@ onBeforeUnmount(() => offs.forEach((off) => off()))
 const win = getCurrentWindow()
 const large = computed(() => (big.value && picked.value !== null ? tiles.value.get(picked.value) : undefined))
 const stage = useTemplateRef('stage')
-watch(large, (on) => on || box.value?.focus({ preventScroll: true }), { flush: 'post' })
+watch(
+  large,
+  (on) => {
+    if (on) return
+    if (page.value === 'desk') choose([])
+    box.value?.focus({ preventScroll: true })
+  },
+  { flush: 'post' },
+)
 watch(chosen, (ids) => ids.length || (filing.value = false))
 
 const walled = computed(() => page.value === 'library' || !!opened.value)
@@ -308,7 +319,10 @@ async function jump(id: number) {
     </div>
   </div>
 
-  <Albums v-if="loaded && !walled && !empty && !broken" />
+  <template v-if="loaded && !walled && !empty && !broken">
+    <Desktop v-if="page === 'desk'" :inert="!!large" />
+    <Albums v-else />
+  </template>
 
   <div v-if="broken" class="start">
     <h1 class="kai">圖庫打不開</h1>
@@ -340,7 +354,7 @@ async function jump(id: number) {
   <div class="bar row" data-tauri-drag-region @wheel.passive="wheel">
     <span v-if="!mac" class="logo" />
     <template v-if="large">
-      <div class="round glass"><button class="back" @click="big = false"><svg width="8" height="12" viewBox="0 0 8 12"><path d="M7 1L2 6l5 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></svg><span class="cut" style="max-width: 200px">{{ opened?.name ?? '圖庫' }}</span></button></div>
+      <div class="round glass"><button class="back" @click="big = false"><svg width="8" height="12" viewBox="0 0 8 12"><path d="M7 1L2 6l5 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></svg><span class="cut" style="max-width: 200px">{{ opened?.name ?? (page === 'desk' ? '桌面' : '圖庫') }}</span></button></div>
       <span class="grow" data-tauri-drag-region />
       <div class="round glass row">
         <button class="icon" aria-label="上一張" title="上一張" @click="step(-1)"><svg width="8" height="12" viewBox="0 0 8 12"><path d="M7 1L2 6l5 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></svg></button>
@@ -351,6 +365,7 @@ async function jump(id: number) {
       <nav class="nav glass">
         <button :class="{ on: page === 'library' }" :aria-current="page === 'library'" @click="go('library')">圖庫</button>
         <button :class="{ on: page === 'albums' }" :aria-current="page === 'albums'" @click="go('albums')">合輯</button>
+        <button :class="{ on: page === 'desk' }" :aria-current="page === 'desk'" @click="go('desk')">桌面</button>
       </nav>
       <span v-if="mac" class="grow" data-tauri-drag-region />
       <Finder v-if="page === 'library'" ref="finder" />
@@ -366,11 +381,11 @@ async function jump(id: number) {
     </template>
   </div>
 
-  <div v-show="!large"><Console v-if="loaded && !broken" ref="desk" @roll="wheel" @jump="jump" /></div>
+  <div v-show="!large && page !== 'desk'"><Console v-if="loaded && !broken" ref="desk" @roll="wheel" @jump="jump" /></div>
 
   <Into v-if="filing && chosen.length" />
 
-  <div v-if="notice" class="pop toast" role="status">
+  <div v-if="notice" class="pop toast" :class="{ high: page === 'desk' && !large }" role="status">
     <span>{{ notice.text }}</span><button v-if="notice.undo" @click="undo">復原 {{ mac ? '⌘Z' : 'Ctrl+Z' }}</button>
   </div>
   <img v-if="drag" class="ghost" :src="thumb(drag.tile.hash, 320)" alt="" :style="ghost!" />

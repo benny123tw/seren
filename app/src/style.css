@@ -30,6 +30,7 @@ p, h1 { margin: 0; }
 .soft { background: var(--soft); }
 .soft:hover { background: var(--soft2); }
 .soft:disabled { opacity: .5; }
+.soft.on { box-shadow: inset 0 0 0 2px var(--acc); font-weight: 600; }
 .win .soft { background: var(--bg2); box-shadow: inset 0 0 0 1px var(--line); }
 .main { background: var(--acc); color: var(--ai); }
 .mac .main, .win .main { font-weight: 600; }
@@ -175,8 +176,9 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 16p
 .strip { position: absolute; left: 266px; right: 20px; top: 52px; height: 38px; touch-action: none; }
 .strip canvas { display: block; width: 100%; height: 100%; }
 .view { position: absolute; left: 0; top: -4px; bottom: -4px; border: 2px solid var(--ink); border-radius: 4px; box-shadow: 0 0 0 1.5px var(--bg2); pointer-events: none; }
-.mark { position: absolute; top: 100%; margin-top: 3px; transform: translateX(-50%); font-size: 12px; line-height: 14px; white-space: nowrap; pointer-events: none; }
-.mark::before { content: ""; display: block; width: 0; margin: 0 auto 1px; border: 4px solid transparent; border-top: 0; border-bottom: 5px solid var(--ink); }
+.mark { position: absolute; top: 100%; width: 0; margin-top: 3px; font-size: 12px; line-height: 14px; white-space: nowrap; pointer-events: none; }
+.mark span { display: block; width: max-content; }
+.mark::before { content: ""; display: block; width: 0; margin: 0 0 1px -4px; border: 4px solid transparent; border-top: 0; border-bottom: 5px solid var(--ink); }
 .peek { position: absolute; bottom: 52px; height: 104px; border-radius: 6px; box-shadow: 0 0 0 3px var(--bg2), 0 8px 26px rgba(0,0,0,.4); pointer-events: none; transform: translateX(-50%); }
 
 .detail { position: absolute; inset: 0; background: var(--bg); }
@@ -236,11 +238,42 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 16p
 .start > p { font-size: 15px; }
 .stage { position: relative; margin: 40px auto 48px; }
 .stage .mini { border-radius: 5px; }
-.stage span { position: absolute; padding-top: 8px; text-align: center; }
+.tag { position: absolute; padding-top: 10px; }
+.tag > * { display: block; }
+.tag.inside { pointer-events: none; translate: 0 -100%; padding: 24px 12px 8px; border-radius: 0 0 5px 5px; background: linear-gradient(rgba(0,0,0,0), rgba(0,0,0,.66)); }
+.tag.inside > * { color: #fff; }
+.start .tag { text-align: center; }
+
+.desktop { position: absolute; inset: 0; background: var(--bg); }
+.tools { position: absolute; left: 24px; right: 24px; top: 62px; height: 36px; gap: 14px; white-space: nowrap; }
+.win .tools { top: 60px; }
+.tools .seg { flex: none; }
+.tools .seg button { padding: 0 14px; }
+.options { right: 24px; top: 102px; }
+.room { position: absolute; left: 48px; right: 48px; top: 118px; bottom: 236px; display: flex; align-items: center; }
+.win .room { bottom: 224px; }
+.room .stage { flex: none; margin: 0 auto; }
+.room .mini b { font-size: clamp(15px, 5vh, 40px); }
+.shade { position: absolute; border-radius: 8px; background: center / 100% 100% no-repeat; opacity: .34; }
+.win .shade { border-radius: 4px; }
+.spread { position: absolute; touch-action: none; }
+.spread.loose { cursor: grab; }
+.spread.loose:active { cursor: grabbing; }
+.deck { height: 204px; }
+.deck .line { left: 20px; }
+.deck .strip { left: 20px; top: 152px; }
+.reel { position: absolute; left: 0; right: 0; top: 56px; height: 84px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+.reel::-webkit-scrollbar { display: none; }
+.reel > div { position: relative; height: 84px; }
+.reel button { position: absolute; top: 0; height: 84px; background: center / cover no-repeat; }
+.reel button.on::after { content: ""; position: absolute; inset: 0; box-shadow: inset 0 0 0 4px var(--acc), inset 0 0 0 6px #fff; }
+.reel button:focus-visible { outline-offset: -2px; }
+.few { position: absolute; left: 20px; top: 88px; }
 .places { width: 620px; max-width: 100%; margin: 0 auto; text-align: left; }
 .places > div { gap: 14px; height: 56px; border-top: 1px solid var(--line); }
 
 .toast { left: 50%; transform: translateX(-50%); bottom: 150px; min-height: 40px; max-width: 80%; padding: 8px 18px; gap: 16px; display: flex; align-items: center; }
+.toast.high { bottom: 228px; }
 .toast button { font-weight: 600; color: var(--acc); white-space: nowrap; }
 .ghost { position: fixed; height: 112px; border-radius: 6px; box-shadow: 0 0 0 3px #fff, 0 16px 40px rgba(0,0,0,.5); transform: rotate(-2deg); pointer-events: none; }
 .drop { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: var(--veil); font-size: 28px; pointer-events: none; }

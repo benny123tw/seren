@@ -4,6 +4,7 @@ import { mac, thumb } from './api'
 import { lit } from './albums'
 import { albums, arriving, empty, found, opened, page, picked, scan, screens, tiles } from './shelf'
 
+const props = withDefaults(defineProps<{ tall?: number; only?: number[] | null }>(), { tall: 38, only: undefined })
 const emit = defineEmits<{ jump: [id: number] }>()
 const box = useTemplateRef('box')
 const canvas = useTemplateRef('canvas')
@@ -17,6 +18,7 @@ const all = computed(() => {
   return found.value.all.filter((id) => mine.has(id))
 })
 const hit = computed(() => {
+  if (props.only !== undefined) return props.only
   if (opened.value) return null
   if (!browsing.value) return found.value.hit
   const some = albums.value.filter((a) => lit.value === null || a.id === lit.value)
@@ -33,7 +35,7 @@ function draw() {
   const c = canvas.value
   if (!c || !width.value) return
   const W = (c.width = Math.round(width.value * devicePixelRatio))
-  const H = (c.height = Math.round(38 * devicePixelRatio))
+  const H = (c.height = Math.round(props.tall * devicePixelRatio))
   const pen = c.getContext('2d')!
   // 圓角自己裁：交給 CSS 的話，WebKit 重畫時角落會留下上一次的顏色
   pen.beginPath()
@@ -101,7 +103,7 @@ function view(first: number | null, last: number | null) {
   const f = frame.value
   if (!f) return
   const [a, b] = [first === null ? null : at(first), last === null ? null : at(last)]
-  const hide = a === null || b === null || arriving.value || empty.value || page.value !== 'library' || found.value.hit !== null
+  const hide = a === null || b === null || arriving.value || empty.value || (props.only === undefined && (page.value !== 'library' || found.value.hit !== null))
   f.hidden = hide
   if (hide) return
   const w = width.value
@@ -113,6 +115,9 @@ function view(first: number | null, last: number | null) {
 }
 defineExpose({ view })
 
+/** 字盡量置中，靠邊時往裡面挪，箭頭不動。 */
+const inward = (x: number) => ({ transform: `translateX(clamp(${-x - 8}px, -50%, calc(${width.value + 8 - x}px - 100%)))` })
+
 let watcher: ResizeObserver
 onMounted(() => {
   watcher = new ResizeObserver(() => (width.value = box.value!.clientWidth || width.value))
@@ -120,14 +125,14 @@ onMounted(() => {
 })
 onBeforeUnmount(() => watcher.disconnect())
 watch([width, all, hit, share, tiles], draw, { flush: 'post' })
-watch([page, opened], () => view(...shown), { flush: 'post' })
+watch([page, opened, all, width], () => view(...shown), { flush: 'post' })
 </script>
 
 <template>
-  <div ref="box" class="strip" @pointerdown="down" @pointermove="move" @pointerup="held = false" @pointercancel="held = false" @pointerleave="peek = null">
+  <div ref="box" class="strip" :style="{ height: `${tall}px` }" @pointerdown="down" @pointermove="move" @pointerup="held = false" @pointercancel="held = false" @pointerleave="peek = null">
     <canvas ref="canvas" aria-hidden="true" />
     <div ref="frame" class="view" hidden />
-    <span v-for="(m, k) in marks" :key="k" class="mark" :style="{ left: `${Math.min(97, Math.max(2.5, m.left * 100))}%` }">{{ m.text }}</span>
+    <span v-for="(m, k) in marks" :key="k" class="mark" :style="{ left: `${m.left * 100}%` }"><span :style="inward(m.left * width)">{{ m.text }}</span></span>
     <img v-if="image" class="peek" :src="thumb(image.hash, 320)" alt="" :style="{ left: `${peek!.x}px`, background: image.color, aspectRatio: image.w / image.h }" />
   </div>
 </template>

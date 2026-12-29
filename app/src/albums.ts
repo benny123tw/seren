@@ -1,6 +1,7 @@
 import { ref } from 'vue'
 import { api, type Plan, type Screen } from './api'
-import { album, albums, choose, chosen, go, many, opened, refresh, say, screen, screens, sorry } from './shelf'
+import { act } from './desk'
+import { album, albums, choose, chosen, go, many, opened, say, screen, screens } from './shelf'
 
 export const lit = ref<number | null>(null)
 export const filing = ref(false)
@@ -16,25 +17,6 @@ export const EVERY: [Plan['every'], string][] = [
 ]
 export const on = (id: number): Screen[] => screens.value.filter((s) => s.album === id)
 export const names = (list: Screen[]) => (list.length > 1 && list.length === screens.value.length ? '每一個螢幕' : list.map((s) => s.name).join('和'))
-
-let line: Promise<unknown> = Promise.resolve()
-/** 一件做完才做下一件：下一件要看做完之後的螢幕和合輯。 */
-function act<T>(work: () => Promise<T>, done?: (r: T) => string) {
-  const mine = line.then(() => run(work, done))
-  line = mine.catch(() => {})
-  return mine
-}
-async function run<T>(work: () => Promise<T>, done?: (r: T) => string) {
-  try {
-    const r = await work()
-    await refresh()
-    if (done) say(done(r), true)
-    return r
-  } catch (e) {
-    await refresh()
-    sorry(e)
-  }
-}
 
 export async function create() {
   const ids = chosen.value

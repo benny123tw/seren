@@ -4,18 +4,22 @@ export type Tile = { id: number; name: string; hash: string; w: number; h: numbe
 export type Lab = { l: number; a: number; b: number }
 export type Swatch = { color: Lab; share: number }
 export type Focus = { x: number; y: number }
+export type Box = { x: number; y: number; w: number; h: number }
 export type Screen = {
   id: string
   name: string
   main: boolean
   px: [number, number]
-  place: { x: number; y: number; w: number; h: number }
+  place: Box
+  real: Box
   image: number | null
   album: number | null
+  span: boolean
   focus: Focus
   hash: string | null
   palette: Swatch[]
 }
+export type Settings = { paused: boolean; battery_pause: boolean; follow_spaces: boolean; lock_screen: boolean; gap: number }
 export type Plan = { every: 'morning' | 'hour' | 'wake'; shuffle: boolean; night_dark: boolean; paused: boolean }
 export type Album = { id: number; name: string; plan: Plan; images: number[] }
 export type Goal = 'new' | { old: number }
@@ -64,6 +68,10 @@ export const api = {
   screens: () => invoke<Screen[]>('screens'),
   fits: (image: number) => invoke<Fit[]>('fits', { image }),
   hang: (display: string, image: number) => invoke<void>('hang', { display, image }),
+  hangAll: (image: number, span: Focus | null) => invoke<void>('hang_all', { image, span }),
+  next: (display: string) => invoke<void>('next', { display }),
+  settings: () => invoke<Settings>('settings'),
+  configure: (settings: Settings) => invoke<void>('configure', { settings }),
   undo: () => invoke<boolean>('undo'),
   albums: () => invoke<Album[]>('album_all'),
   albumNew: (images: number[], display: string | null) => invoke<number>('album_new', { images, display }),

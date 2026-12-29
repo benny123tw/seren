@@ -3,7 +3,8 @@ import { computed, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch 
 import { filing } from './albums'
 import { api, cropOf, fitOf, largeFor, mac, thumb, tierFor, type Detail, type Focus, type Tile } from './api'
 import { crop, drag, position } from './crop'
-import { fits, hang, only, picked, screen, screens, sorry, target, tiles, tryOn } from './shelf'
+import { act, hang } from './desk'
+import { fits, only, picked, screen, screens, sorry, target, tiles, tryOn } from './shelf'
 
 const props = defineProps<{ tile: Tile }>()
 
@@ -98,7 +99,10 @@ function up() {
   grab = null
   held.value = false
 }
-const save = () => api.focus(props.tile.id, focus.value).catch(sorry)
+const save = () => {
+  const [id, at] = [props.tile.id, focus.value]
+  act(() => api.focus(id, at))
+}
 function center() {
   focus.value = { x: 0.5, y: 0.5 }
   save()

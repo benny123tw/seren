@@ -42,10 +42,11 @@ export function choose(ids: number[]) {
 export const toggle = (id: number) => choose(chosen.value.includes(id) ? chosen.value.filter((i) => i !== id) : [...chosen.value, id])
 
 export const albums = shallowRef<Album[]>([])
-export const page = ref<'library' | 'albums'>('library')
+export type Page = 'library' | 'albums' | 'desk'
+export const page = ref<Page>('library')
 export const album = shallowRef<number | null>(null)
 export const opened = computed(() => albums.value.find((a) => a.id === album.value))
-export function go(to: 'library' | 'albums', id: number | null = null) {
+export function go(to: Page, id: number | null = null) {
   page.value = to
   album.value = id
   big.value = false
@@ -202,26 +203,6 @@ async function onTried({ image, kept, fail }: Tried) {
   await refresh()
   if (fail) sorry(fail)
   else if (kept) say(`${screen.value?.name ?? '桌布'}換好了`, true)
-}
-
-export async function hang(display: string, image: number) {
-  const s = screens.value.find((s) => s.id === display)
-  try {
-    await api.hang(display, image)
-    say(`${s?.name ?? '桌布'}換好了`, true)
-  } catch (e) {
-    sorry(e)
-  }
-  await refresh()
-}
-
-export async function undo() {
-  try {
-    if (await api.undo()) notice.value = null
-  } catch (e) {
-    sorry(e)
-  }
-  await refresh()
 }
 
 export async function start() {

@@ -2,9 +2,10 @@
 import { computed, ref, useTemplateRef } from 'vue'
 import { filing, lit, spinChosen, takeOut } from './albums'
 import { fitOf, mac } from './api'
+import { hang } from './desk'
 import Screens from './Screens.vue'
 import Strip from './Strip.vue'
-import { albums, big, choose, empty, fits, found, hang, held, many, opened, page, pause, picked, scan, screen, SIZES, size, sort, SORTS, target, tiles, tryOn } from './shelf'
+import { albums, big, choose, empty, fits, found, held, many, opened, page, pause, picked, scan, screen, SIZES, size, sort, SORTS, target, tiles, tryOn } from './shelf'
 
 defineEmits<{ jump: [id: number]; roll: [e: WheelEvent] }>()
 const strip = useTemplateRef('strip')
@@ -31,7 +32,7 @@ const go = () => screen.value && tile.value && hang(screen.value.id, tile.value.
 
 <template>
   <div class="console glass" @pointerdown="sorting = false" @wheel.passive="$emit('roll', $event)">
-    <div class="minis"><Screens :width="220" :height="72" @choose="target = $event" /></div>
+    <div class="minis"><Screens mark="target" :width="220" :height="72" @choose="target = $event" /></div>
 
     <div v-if="many.length" class="line row">
       <div class="grow cut">
