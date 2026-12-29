@@ -26,6 +26,18 @@ fn lab() -> Lab {
     Lab { pics, store, _tmp: tmp }
 }
 
+#[test]
+fn a_library_from_the_first_version_still_opens() {
+    let l = lab();
+    l.add(&[l.save("a.png", &photo(1, 400, 300))]);
+    let (dir, was) = (l.store.dir().to_path_buf(), l.store.images().unwrap());
+    let db = rusqlite::Connection::open(dir.join("library.sqlite")).unwrap();
+    db.execute_batch("ALTER TABLE shown RENAME TO old_shown; ALTER TABLE owed RENAME TO old_owed; PRAGMA user_version=1").unwrap();
+    for _ in 0..2 {
+        assert_eq!(Store::open(&dir).unwrap().images().unwrap(), was);
+    }
+}
+
 fn photo(seed: u32, w: u32, h: u32) -> RgbImage {
     let mut r = fastrand::Rng::with_seed(seed as u64);
     let blobs: Vec<_> = (0..8).map(|_| (r.f32(), r.f32(), 0.1 + r.f32() * 0.25, [r.u8(..), r.u8(..), r.u8(..)])).collect();

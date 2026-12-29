@@ -1,10 +1,33 @@
 use crate::{Result, display::Display};
+use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
+
+/// 使用者自己的桌布怎麼擺：填滿、置中、底色。`scale` 是系統自己的編號。
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Style {
+    pub scale: i64,
+    pub clip: bool,
+    pub color: Option<[f64; 4]>,
+}
 
 pub trait Desktop {
     fn displays(&self) -> Result<Vec<Display>>;
     fn current(&self, display: &str) -> Option<PathBuf>;
     fn set(&self, display: &str, file: &Path) -> Result<()>;
+    fn style(&self, _display: &str) -> Option<Style> {
+        None
+    }
+    fn set_styled(&self, display: &str, file: &Path, _style: &Style) -> Result<()> {
+        self.set(display, file)
+    }
+    /// 所有螢幕只能用同一種擺法。
+    fn one_style(&self) -> bool {
+        false
+    }
+    /// 同一個螢幕有好幾個空間，`current` 只問得到現在這個。
+    fn spaces(&self) -> bool {
+        false
+    }
     fn shows(&self, _file: &Path) -> bool {
         true
     }
@@ -26,7 +49,10 @@ mod mac {
     use crate::{Error, display::Rect};
     use dispatch2::run_on_main;
     use objc2::{MainThreadMarker, rc::Retained, runtime::AnyObject};
-    use objc2_app_kit::{NSImageScaling, NSScreen, NSWorkspace, NSWorkspaceDesktopImageAllowClippingKey, NSWorkspaceDesktopImageScalingKey};
+    use objc2_app_kit::{
+        NSColor, NSColorSpace, NSImageScaling, NSScreen, NSWorkspace, NSWorkspaceDesktopImageAllowClippingKey, NSWorkspaceDesktopImageFillColorKey,
+        NSWorkspaceDesktopImageScalingKey,
+    };
     use objc2_core_foundation::{CFRetained, CFString, CFType};
     use objc2_core_graphics::{CGDirectDisplayID, CGDisplayBounds, CGDisplayCopyDisplayMode, CGDisplayIsMain, CGDisplayMode, CGDisplayScreenSize};
     use objc2_foundation::{NSDictionary, NSNumber, NSString, NSURL};
@@ -105,7 +131,29 @@ mod mac {
             })
         }
 
+        fn spaces(&self) -> bool {
+            true
+        }
+
+        fn style(&self, display: &str) -> Option<Style> {
+            run_on_main(|m| {
+                let opts = NSWorkspace::sharedWorkspace().desktopImageOptionsForScreen(&*screen(m, display)?)?;
+                let num = |k: &NSString| opts.objectForKey(k).and_then(|v| v.downcast::<NSNumber>().ok());
+                let (scale, clip) = unsafe { (num(NSWorkspaceDesktopImageScalingKey)?, num(NSWorkspaceDesktopImageAllowClippingKey)) };
+                let color = opts
+                    .objectForKey(unsafe { NSWorkspaceDesktopImageFillColorKey })
+                    .and_then(|v| v.downcast::<NSColor>().ok())
+                    .and_then(|c| c.colorUsingColorSpace(&NSColorSpace::sRGBColorSpace()))
+                    .map(|c| [c.redComponent(), c.greenComponent(), c.blueComponent(), c.alphaComponent()]);
+                Some(Style { scale: scale.as_i64(), clip: clip.is_some_and(|c| c.as_bool()), color })
+            })
+        }
+
         fn set(&self, display: &str, file: &Path) -> Result<()> {
+            self.set_styled(display, file, &Style { scale: NSImageScaling::ScaleProportionallyUpOrDown.0 as i64, clip: true, color: None })
+        }
+
+        fn set_styled(&self, display: &str, file: &Path, style: &Style) -> Result<()> {
             run_on_main(|m| {
                 let screen = screen(m, display).ok_or_else(|| Error::NotFound(format!("螢幕 {display}")))?;
                 // 檔案不在時系統有時照樣說成功，然後畫面變成純色
@@ -113,13 +161,17 @@ mod mac {
                     return Err(Error::Missing(file.into()));
                 }
                 let url = NSURL::fileURLWithPath(&NSString::from_str(&file.to_string_lossy()));
-                let scale = NSNumber::new_usize(NSImageScaling::ScaleProportionallyUpOrDown.0);
-                let clip = NSNumber::new_bool(true);
+                let scale = NSNumber::new_i64(style.scale);
+                let clip = NSNumber::new_bool(style.clip);
+                let color = style.color.map(|[r, g, b, a]| NSColor::colorWithSRGBRed_green_blue_alpha(r, g, b, a));
                 unsafe {
-                    let opts = NSDictionary::<NSString, AnyObject>::from_slices(
-                        &[NSWorkspaceDesktopImageScalingKey, NSWorkspaceDesktopImageAllowClippingKey],
-                        &[scale.as_ref(), clip.as_ref()],
-                    );
+                    let mut keys = vec![NSWorkspaceDesktopImageScalingKey, NSWorkspaceDesktopImageAllowClippingKey];
+                    let mut values: Vec<&AnyObject> = vec![scale.as_ref(), clip.as_ref()];
+                    if let Some(c) = &color {
+                        keys.push(NSWorkspaceDesktopImageFillColorKey);
+                        values.push(c.as_ref());
+                    }
+                    let opts = NSDictionary::<NSString, AnyObject>::from_slices(&keys, &values);
                     NSWorkspace::sharedWorkspace()
                         .setDesktopImageURL_forScreen_options_error(&url, &screen, &opts)
                         .map_err(|e| Error::Desktop(e.localizedDescription().to_string()))
@@ -139,7 +191,7 @@ mod win {
         System::UserProfile::LockScreen,
         Win32::{
             System::Com::{CLSCTX_ALL, CoCreateInstance},
-            UI::Shell::{DWPOS_FILL, DesktopWallpaper, IDesktopWallpaper},
+            UI::Shell::{DESKTOP_WALLPAPER_POSITION, DWPOS_FILL, DesktopWallpaper, IDesktopWallpaper},
         },
         core::HSTRING,
     };
@@ -191,15 +243,28 @@ mod win {
             (!file.is_empty()).then(|| file.into())
         }
 
+        fn one_style(&self) -> bool {
+            true
+        }
+
+        fn style(&self, _display: &str) -> Option<Style> {
+            let at = unsafe { wallpaper().ok()?.GetPosition() }.ok()?;
+            Some(Style { scale: at.0.into(), clip: false, color: None })
+        }
+
         fn set(&self, display: &str, file: &Path) -> Result<()> {
+            self.set_styled(display, file, &Style { scale: DWPOS_FILL.0.into(), clip: false, color: None })
+        }
+
+        fn set_styled(&self, display: &str, file: &Path, style: &Style) -> Result<()> {
             if !file.exists() {
                 return Err(Error::Missing(file.into()));
             }
             let w = wallpaper().map_err(refused)?;
+            let at = DESKTOP_WALLPAPER_POSITION(style.scale as i32);
             unsafe {
-                // 顯示方式是所有螢幕共用的，不能一個填滿、一個置中
-                if w.GetPosition().map_err(refused)? != DWPOS_FILL {
-                    w.SetPosition(DWPOS_FILL).map_err(refused)?;
+                if w.GetPosition().map_err(refused)? != at {
+                    w.SetPosition(at).map_err(refused)?;
                 }
                 w.SetWallpaper(&HSTRING::from(display), &plain(file)).map_err(refused)
             }

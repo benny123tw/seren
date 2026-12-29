@@ -25,7 +25,7 @@ block2 = "0.6"
 dispatch2 = { version = "0.3", features = ["objc2"] }
 libc = "0.2"
 objc2 = "0.6"
-objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSScreen", "NSGraphics", "NSWorkspace", "NSImageCell", "objc2-core-foundation", "NSCell"] }
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSColor", "NSColorSpace", "NSScreen", "NSGraphics", "NSWorkspace", "NSImageCell", "objc2-core-foundation", "NSCell"] }
 objc2-core-foundation = "0.3"
 objc2-core-graphics = "0.3"
 objc2-foundation = { version = "0.3", features = ["block2", "NSFileManager", "NSError", "NSNotification", "NSOperation"] }

@@ -18,6 +18,8 @@ pub enum Error {
     TooBig,
     #[error("找不到檔案：{0}")]
     Missing(PathBuf),
+    #[error("系統沒有說這個螢幕原本的桌布是什麼，換不回去")]
+    Original,
     #[error("找不到這個項目：{0}")]
     NotFound(String),
     #[error("合輯裡沒有可以掛的圖")]
@@ -40,6 +42,7 @@ impl Error {
             Error::Codec => "codec",
             Error::TooBig => "too-big",
             Error::Missing(_) => "missing",
+            Error::Original => "original",
             Error::NotFound(_) => "not-found",
             Error::Empty => "empty",
             Error::Desktop(_) => "desktop",

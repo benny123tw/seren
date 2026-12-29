@@ -272,17 +272,23 @@ impl Shelf {
 
     pub fn undo(&self) -> Result<bool> {
         let mut last = hold(&self.undo);
-        let any = !last.is_empty();
+        let (any, mut lost) = (!last.is_empty(), false);
         while let Some(s) = last.last() {
-            match s {
-                Step::Wall(b) => hold(&self.engine).undo(&*self.desk, b)?,
-                Step::List(a, images) => self.store.set_album_images(*a, images)?,
-                Step::New(a) => _ = self.store.delete_album(*a)?,
-                Step::Gone(g) => self.store.put_album(g)?,
+            let done = match s {
+                Step::Wall(b) => hold(&self.engine).undo(&*self.desk, b),
+                Step::List(a, images) => self.store.set_album_images(*a, images),
+                Step::New(a) => self.store.delete_album(*a).map(drop),
+                Step::Gone(g) => self.store.put_album(g),
+            };
+            match done {
+                Ok(()) => {}
+                // 再按一次也沒用，其他的照樣復原
+                Err(Error::Original) => lost = true,
+                Err(e) => return Err(e),
             }
             last.pop();
         }
-        Ok(any)
+        if lost { Err(Error::Original) } else { Ok(any) }
     }
 
     fn with<T>(&self, id: i64, f: impl FnOnce(&Image) -> T) -> Result<T> {

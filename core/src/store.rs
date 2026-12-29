@@ -166,6 +166,10 @@ CREATE TABLE wall(
 CREATE TABLE setting(id INTEGER PRIMARY KEY CHECK(id=1), data TEXT NOT NULL);
 CREATE TABLE keep_both(a INTEGER NOT NULL, b INTEGER NOT NULL, PRIMARY KEY(a, b)) WITHOUT ROWID;
 ";
+const SCHEMA_2: &str = "
+CREATE TABLE shown(display TEXT NOT NULL, file TEXT NOT NULL, PRIMARY KEY(display, file)) WITHOUT ROWID;
+CREATE TABLE owed(display TEXT PRIMARY KEY, data TEXT NOT NULL);
+";
 
 const COLUMNS: &str = "id,path,folder,hash,bytes,modified,width,height,l,a,b,palette,print,added,missing,used,used_at,focus_x,focus_y,hidden";
 
@@ -231,13 +235,16 @@ impl Store {
         db.busy_timeout(std::time::Duration::from_secs(5))?;
         let version: i32 = db.pragma_query_value(None, "user_version", |r| r.get(0))?;
         match version {
-            0 => {
+            0 | 1 => {
                 let tx = db.transaction()?;
-                tx.execute_batch(SCHEMA)?;
-                tx.pragma_update(None, "user_version", 1)?;
+                if version == 0 {
+                    tx.execute_batch(SCHEMA)?;
+                }
+                tx.execute_batch(SCHEMA_2)?;
+                tx.pragma_update(None, "user_version", 2)?;
                 tx.commit()?;
             }
-            1 => {}
+            2 => {}
             v => return Err(Error::NotFound(format!("這個圖庫是較新版本建立的（{v}）"))),
         }
         let store = Store { db: Mutex::new(db), dir: dir.into() };
@@ -616,6 +623,38 @@ impl Store {
 
     pub fn clear_wall(&self, display: &str) -> Result<()> {
         self.db().execute("DELETE FROM wall WHERE display=?1", [display])?;
+        Ok(())
+    }
+
+    /// Seren 換掉的那張。別的空間可能還掛著它，不能當成使用者換的。
+    pub(crate) fn saw(&self, display: &str, file: &Path) -> Result<()> {
+        self.db().execute("INSERT OR IGNORE INTO shown VALUES(?1,?2)", params![display, file.to_string_lossy()])?;
+        Ok(())
+    }
+    pub(crate) fn shown(&self, display: &str) -> Result<Vec<PathBuf>> {
+        let db = self.db();
+        let mut q = db.prepare("SELECT file FROM shown WHERE display=?1")?;
+        let rows = q.query_map([display], |r| Ok(r.get::<_, String>(0)?.into()))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+    pub(crate) fn forget_shown(&self, display: &str) -> Result<()> {
+        self.db().execute("DELETE FROM shown WHERE display=?1", [display])?;
+        Ok(())
+    }
+
+    /// 該換回去、但還沒換成的螢幕。
+    pub(crate) fn owe(&self, display: &str, data: &str) -> Result<()> {
+        self.db().execute("INSERT OR REPLACE INTO owed VALUES(?1,?2)", [display, data])?;
+        Ok(())
+    }
+    pub(crate) fn owed(&self) -> Result<Vec<String>> {
+        let db = self.db();
+        let mut q = db.prepare("SELECT data FROM owed")?;
+        let rows = q.query_map([], |r| r.get(0))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+    pub(crate) fn paid(&self, display: &str) -> Result<()> {
+        self.db().execute("DELETE FROM owed WHERE display=?1", [display])?;
         Ok(())
     }
 }

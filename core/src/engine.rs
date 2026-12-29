@@ -1,7 +1,7 @@
 use crate::{
     Error, Result,
     color::Tone,
-    desktop::Desktop,
+    desktop::{Desktop, Style},
     display::{self, Display, fit},
     error::At,
     render,
@@ -26,9 +26,13 @@ pub struct Before {
     pub display: String,
     pub wall: Option<Wall>,
     pub file: Option<PathBuf>,
+    /// 使用者自己的桌布怎麼擺。Seren 掛的都是填滿，不用記。
+    #[serde(default)]
+    pub style: Option<Style>,
 }
 
-#[derive(Serialize, Deserialize)]
+/// `files` 是 Seren 換上去的。螢幕上還是其中一張，才需要換回 `before`。
+#[derive(Clone, Serialize, Deserialize)]
 struct Trying {
     before: Before,
     files: Vec<PathBuf>,
@@ -52,13 +56,27 @@ pub struct Engine<'a> {
     pub settings: Settings,
     pub rng: fastrand::Rng,
     trying: Option<Trying>,
-    last: RefCell<HashMap<String, (PathBuf, Instant)>>,
+    last: RefCell<HashMap<String, (PathBuf, Option<Style>, Instant)>>,
     lock_error: RefCell<Option<Error>>,
 }
 
 fn same(a: &Path, b: &Path) -> bool {
     let real = |p: &Path| p.canonicalize().unwrap_or_else(|_| p.into());
     a == b || real(a) == real(b)
+}
+
+impl Trying {
+    fn on(&self, now: &Path) -> bool {
+        self.files.iter().any(|f| same(f, now))
+    }
+    fn json(&self) -> String {
+        serde_json::to_string(self).expect("一定能轉成 JSON")
+    }
+}
+
+/// 再試也不會成功。
+fn hopeless(e: &Error) -> bool {
+    matches!(e, Error::Missing(_) | Error::Original)
 }
 
 /// mac 換完桌布要 0.2 到 0.3 秒才問得到新的，這段時間以自己記的為準。
@@ -86,9 +104,20 @@ impl<'a> Engine<'a> {
         Ok(render::pieces(&i.path, &i.hash, &[(want, d.px)], &self.store.dir().join("walls"))?.remove(0))
     }
 
-    fn set(&self, desk: &dyn Desktop, display: &str, file: &Path) -> Result<()> {
-        desk.set(display, file)?;
-        self.last.borrow_mut().insert(display.into(), (file.into(), Instant::now()));
+    /// 掛著的檔案被改名或搬走了，就照圖庫現在的位置重找。
+    fn hung(&self, desk: &dyn Desktop, w: &Wall, d: &Display) -> PathBuf {
+        if w.file.exists() {
+            return w.file.clone();
+        }
+        self.store.image(w.image).and_then(|i| self.file(desk, &i, d)).unwrap_or_else(|_| w.file.clone())
+    }
+
+    fn set(&self, desk: &dyn Desktop, display: &str, file: &Path, style: Option<&Style>) -> Result<()> {
+        match style {
+            Some(s) => desk.set_styled(display, file, s)?,
+            None => desk.set(display, file)?,
+        }
+        self.last.borrow_mut().insert(display.into(), (file.into(), style.cloned(), Instant::now()));
         Ok(())
     }
 
@@ -103,8 +132,13 @@ impl<'a> Engine<'a> {
     }
 
     fn put(&self, desk: &dyn Desktop, d: &Display, target: Target, i: &Image, file: PathBuf, now: Timestamp) -> Result<()> {
-        self.set(desk, &d.id, &file)?;
+        let old = self.current(desk, &d.id).filter(|f| !same(f, &file));
+        self.set(desk, &d.id, &file, None)?;
         self.lock(desk, d, &file);
+        self.store.paid(&d.id)?;
+        if let Some(f) = old {
+            self.store.saw(&d.id, &f)?;
+        }
         self.store.set_wall(&Wall { display: d.id.clone(), target, image: i.id, file, changed: now })
     }
 
@@ -113,11 +147,23 @@ impl<'a> Engine<'a> {
     }
 
     fn before(&self, desk: &dyn Desktop, display: &str) -> Result<Before> {
-        Ok(Before { display: display.into(), wall: self.store.wall(display)?, file: self.current(desk, display) })
+        if let Some(t) = self.owed(desk, display)? {
+            return Ok(t.before);
+        }
+        let just = self.last.borrow().get(display).filter(|l| l.2.elapsed() < LAG).map(|l| (Some(l.0.clone()), l.1.clone()));
+        let (file, style) = just.unwrap_or_else(|| (desk.current(display), desk.style(display)));
+        Ok(Before { display: display.into(), wall: self.store.wall(display)?, file, style })
+    }
+
+    fn owed(&self, desk: &dyn Desktop, display: &str) -> Result<Option<Trying>> {
+        Ok(self.debts()?.into_iter().find(|t| t.before.display == display && self.current(desk, display).is_some_and(|f| t.on(&f))))
+    }
+    fn debts(&self) -> Result<Vec<Trying>> {
+        Ok(self.store.owed()?.iter().filter_map(|s| serde_json::from_str(s).ok()).collect())
     }
 
     pub fn current(&self, desk: &dyn Desktop, display: &str) -> Option<PathBuf> {
-        let just = self.last.borrow().get(display).filter(|l| l.1.elapsed() < LAG).map(|l| l.0.clone());
+        let just = self.last.borrow().get(display).filter(|l| l.2.elapsed() < LAG).map(|l| l.0.clone());
         just.or_else(|| desk.current(display))
     }
 
@@ -134,23 +180,39 @@ impl<'a> Engine<'a> {
         }
         let (d, i) = (Self::display(desk, display)?, self.store.image(image)?);
         let file = self.file(desk, &i, &d)?;
+        let first = self.trying.is_none();
         let mut t = match self.trying.take() {
             Some(t) => t,
-            None => Trying { before: self.before(desk, display)?, files: vec![] },
+            None => match self.owed(desk, display)? {
+                Some(t) => t,
+                None => Trying { before: self.before(desk, display)?, files: vec![] },
+            },
         };
         if !t.files.contains(&file) {
             t.files.push(file.clone());
         }
-        let noted = write(&self.note(), &serde_json::to_vec(&t).expect("一定能轉成 JSON"));
+        let done = write(&self.note(), t.json().as_bytes()).and_then(|_| self.set(desk, display, &file, None));
+        if first && let Err(e) = done {
+            let _ = self.forget();
+            return Err(e);
+        }
         self.trying = Some(t);
-        noted?;
-        self.set(desk, display, &file)
+        done
     }
 
     pub fn try_back(&mut self, desk: &dyn Desktop) -> Result<()> {
         let Some(t) = self.trying.take() else { return Ok(()) };
-        self.undo(desk, &t.before)?;
-        self.forget()
+        let done = self.give_back(desk, t);
+        self.forget().and(done)
+    }
+
+    /// 換不回去的先記著，螢幕接回來或系統有動靜時再試。
+    fn give_back(&self, desk: &dyn Desktop, t: Trying) -> Result<()> {
+        let done = self.back(desk, &t.before, &t.files);
+        if done.as_ref().is_err_and(|e| !hopeless(e)) {
+            self.store.owe(&t.before.display, &t.json())?;
+        }
+        done
     }
 
     pub fn try_keep(&mut self, desk: &dyn Desktop, image: i64, now: Timestamp) -> Result<Before> {
@@ -163,10 +225,30 @@ impl<'a> Engine<'a> {
 
     pub fn try_recover(&self, desk: &dyn Desktop) -> Result<()> {
         let Some(t) = fs::read(self.note()).ok().and_then(|b| serde_json::from_slice::<Trying>(&b).ok()) else { return Ok(()) };
-        if self.current(desk, &t.before.display).is_some_and(|now| t.files.iter().any(|f| same(f, &now))) {
-            self.undo(desk, &t.before)?;
+        let away = !desk.displays()?.iter().any(|d| d.id == t.before.display);
+        let done = if away || self.current(desk, &t.before.display).is_some_and(|f| t.on(&f)) { self.give_back(desk, t) } else { Ok(()) };
+        self.forget().and(done)
+    }
+
+    fn settle(&self, desk: &dyn Desktop) -> Result<()> {
+        let mut debts = self.debts()?;
+        debts.retain(|t| !self.tried(&t.before.display));
+        if debts.is_empty() {
+            return Ok(());
         }
-        self.forget()
+        let all = desk.displays()?;
+        for t in debts {
+            let id = &t.before.display;
+            let Some(now) = desk.current(id).filter(|_| all.iter().any(|d| d.id == *id)) else { continue };
+            if t.on(&now) {
+                if self.back(desk, &t.before, &t.files).is_err_and(|e| hopeless(&e)) {
+                    self.store.paid(id)?;
+                }
+            } else if !desk.spaces() {
+                self.store.paid(id)?;
+            }
+        }
+        Ok(())
     }
 
     fn note(&self) -> PathBuf {
@@ -207,9 +289,14 @@ impl<'a> Engine<'a> {
 
     pub fn yield_changed(&self, desk: &dyn Desktop) -> Result<()> {
         for w in self.store.walls()? {
-            let ours = matches!(w.target, Target::Album(_)) || self.tried(&w.display) || self.current(desk, &w.display).is_none_or(|f| same(&f, &w.file));
-            if !ours {
+            if matches!(w.target, Target::Album(_)) || self.tried(&w.display) {
+                continue;
+            }
+            let Some(now) = self.current(desk, &w.display).filter(|f| !same(f, &w.file)) else { continue };
+            let other_space = desk.spaces() && self.store.shown(&w.display)?.iter().any(|f| same(f, &now));
+            if !other_space && self.owed(desk, &w.display)?.is_none() {
                 self.store.clear_wall(&w.display)?;
+                self.store.forget_shown(&w.display)?;
             }
         }
         Ok(())
@@ -236,16 +323,33 @@ impl<'a> Engine<'a> {
     }
 
     pub fn undo(&self, desk: &dyn Desktop, b: &Before) -> Result<()> {
-        let ours = b.wall.as_ref().map(|w| &w.file);
-        let theirs = b.file.as_ref().filter(|f| ours.is_none_or(|o| !same(f, o) && f.exists()));
-        let here = desk.displays()?.iter().any(|d| d.id == b.display);
-        if let Some(f) = theirs.or(ours).filter(|_| here) {
-            self.set(desk, &b.display, f)?;
-            if theirs.is_none() && let Ok(d) = Self::display(desk, &b.display) {
-                self.lock(desk, &d, f);
-            }
+        let on: Vec<PathBuf> = self.store.wall(&b.display)?.into_iter().map(|w| w.file).collect();
+        self.back(desk, b, &on)
+    }
+
+    fn back(&self, desk: &dyn Desktop, b: &Before, on: &[PathBuf]) -> Result<()> {
+        let theirs = b.file.as_ref().filter(|f| b.wall.as_ref().is_none_or(|w| !same(f, &w.file) && f.exists()));
+        if theirs.is_none() && b.wall.is_none() {
+            self.store.clear_wall(&b.display)?;
+            return Err(Error::Original);
         }
-        match &b.wall {
+        let mut wall = b.wall.clone();
+        if let Some(d) = desk.displays()?.iter().find(|d| d.id == b.display) {
+            if let Some(w) = &mut wall {
+                w.file = self.hung(desk, w, d);
+            }
+            if let Some(f) = theirs {
+                let shared = desk.one_style() && self.store.walls()?.iter().any(|w| w.display != b.display);
+                self.set(desk, &b.display, f, b.style.as_ref().filter(|_| !shared))?;
+            } else if let Some(w) = &wall {
+                self.set(desk, &b.display, &w.file, None)?;
+                self.lock(desk, d, &w.file);
+            }
+            self.store.paid(&b.display)?;
+        } else if wall.is_none() {
+            self.store.owe(&b.display, &Trying { before: b.clone(), files: on.to_vec() }.json())?;
+        }
+        match &wall {
             Some(w) => self.store.set_wall(w),
             None => self.store.clear_wall(&b.display),
         }
@@ -291,7 +395,7 @@ impl<'a> Engine<'a> {
         fs::create_dir_all(&dir).at(&dir)?;
         fs::copy(&i.path, &copy).at(&copy)?;
         for d in on.iter().filter(|d| !self.tried(d)) {
-            self.set(desk, d, &copy)?;
+            self.set(desk, d, &copy, None)?;
         }
         for mut w in walls {
             w.file = copy.clone();
@@ -313,6 +417,7 @@ impl<'a> Engine<'a> {
 
     pub fn signal(&mut self, desk: &dyn Desktop, s: Signal, hold: bool, now: &ZonedDateTime) -> Result<Vec<Change>> {
         let mut out = vec![];
+        self.settle(desk)?;
         if matches!(s, Signal::Displays | Signal::Space) {
             out.extend(self.restore(desk, now.timestamp())?);
         }
@@ -359,16 +464,15 @@ impl<'a> Engine<'a> {
         }
         let mut out = vec![];
         for mut w in walls {
-            if self.tried(&w.display) || !all.iter().any(|d| d.id == w.display) {
-                continue;
-            }
-            if let (Target::Span(_), Some((_, f))) = (w.target, fresh.iter().find(|f| f.0 == w.display)) {
-                w.file = f.clone();
-            }
+            let Some(d) = all.iter().find(|d| d.id == w.display && !self.tried(&d.id)) else { continue };
+            w.file = match (w.target, fresh.iter().find(|f| f.0 == w.display)) {
+                (Target::Span(_), Some((_, f))) => f.clone(),
+                _ => self.hung(desk, &w, d),
+            };
             if desk.current(&w.display).is_some_and(|c| same(&c, &w.file)) {
                 continue;
             }
-            let result = self.set(desk, &w.display, &w.file).and_then(|_| {
+            let result = self.set(desk, &w.display, &w.file, None).and_then(|_| {
                 w.changed = now;
                 self.store.set_wall(&w)
             });
@@ -386,8 +490,9 @@ impl<'a> Engine<'a> {
                 pool.push(i);
             }
         }
-        if plan.night_dark && is_night(now) && pool.iter().any(|i| i.average.tone() == Tone::Dark) {
-            pool.retain(|i| i.average.tone() == Tone::Dark);
+        let mut light = vec![];
+        if plan.night_dark && is_night(now) {
+            (pool, light) = pool.into_iter().partition(|i| i.average.tone() == Tone::Dark);
         }
         let walls = self.store.walls()?;
         let showing: Vec<i64> = on.iter().filter_map(|d| walls.iter().find(|w| w.display == d.id)).map(|w| w.image).collect();
@@ -395,18 +500,16 @@ impl<'a> Engine<'a> {
         round.seen.retain(|id| order.contains(id));
         for d in on {
             let result = loop {
+                if pool.is_empty() {
+                    pool.append(&mut light);
+                }
                 let ids: Vec<i64> = pool.iter().map(|i| i.id).collect();
                 let taken: Vec<i64> = showing.iter().copied().chain(out.iter().map(|c: &Change| c.image)).collect();
                 let Some(&id) = round.draw(1, &ids, &taken, plan.shuffle, &mut self.rng).first() else { return if out.is_empty() { Err(Error::Empty) } else { Ok(out) } };
                 let at = pool.iter().position(|i| i.id == id).unwrap();
                 match self.file(desk, &pool[at], d) {
                     Ok(f) => break (id, self.put(desk, d, Target::Album(album), &pool[at], f, now.timestamp())),
-                    Err(e) => {
-                        if let Error::Missing(_) = e {
-                            self.store.set_missing(&[id], true)?;
-                        }
-                        pool.remove(at);
-                    }
+                    Err(_) => _ = pool.remove(at),
                 }
             };
             if result.1.is_ok() {
