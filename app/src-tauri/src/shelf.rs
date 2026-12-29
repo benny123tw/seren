@@ -11,7 +11,7 @@ use seren_core::{
     import::{self, Control, Event, Summary},
     render,
     search::{self, Filter, Sort},
-    store::{Folder, Gone, Image, Store, Target},
+    store::{Folder, Gone, Image, Settings, Store, Target},
 };
 use serde::Serialize;
 use std::{
@@ -64,8 +64,11 @@ pub struct Screen {
     pub main: bool,
     pub px: (u32, u32),
     pub place: Rect,
+    /// 照真正的間隔排，橫跨時用。`place` 的間隔是為了好看。
+    pub real: Rect,
     pub image: Option<i64>,
     pub album: Option<i64>,
+    pub span: bool,
     pub focus: Focus,
     pub hash: Option<String>,
     pub palette: Vec<Swatch>,
@@ -140,6 +143,7 @@ pub enum Step {
     List(i64, Vec<i64>),
     New(i64),
     Gone(Gone),
+    Focus(i64, Focus),
 }
 
 pub type Desk = Box<dyn Desktop + Send + Sync>;
@@ -204,7 +208,7 @@ impl Shelf {
 
     pub fn screens(&self) -> Result<Vec<Screen>> {
         let (all, walls) = (self.desk.displays()?, self.store.walls()?);
-        let places = display::layout(&all, AIR);
+        let places = display::layout(&all, AIR).into_iter().zip(display::layout(&all, self.store.settings()?.gap));
         let files: Vec<_> = {
             let e = hold(&self.engine);
             all.iter().map(|d| e.current(&*self.desk, &d.id)).collect()
@@ -213,9 +217,11 @@ impl Shelf {
             .into_iter()
             .zip(places)
             .zip(files)
-            .map(|((d, place), file)| {
+            .map(|((d, (place, real)), file)| {
                 let hung = walls.iter().find(|w| w.display == d.id && Some(&w.file) == file.as_ref()).map(|w| w.image);
-                let album = walls.iter().find(|w| w.display == d.id).and_then(|w| if let Target::Album(a) = w.target { Some(a) } else { None });
+                let target = walls.iter().find(|w| w.display == d.id).map(|w| w.target);
+                let album = if let Some(Target::Album(a)) = target { Some(a) } else { None };
+                let span = hung.is_some() && matches!(target, Some(Target::Span(_)));
                 let mine = file.as_ref().and_then(|f| self.shown(f, hung));
                 let (image, look) = match mine {
                     Some((id, look)) => (Some(id), Some(look)),
@@ -223,7 +229,7 @@ impl Shelf {
                 };
                 let (hash, palette, focus) = look.map_or((None, vec![], Focus::default()), |(h, p, f)| (Some(h), p, f));
                 let Display { id, name, main, px, .. } = d;
-                Screen { id, name, main, px, place, image, album, focus, hash, palette }
+                Screen { id, name, main, px, place, real, image, album, span, focus, hash, palette }
             })
             .collect())
     }
@@ -267,6 +273,38 @@ impl Shelf {
         Ok(())
     }
 
+    pub fn hang_all(&self, image: i64, span: Option<Focus>) -> Result<()> {
+        let mut last = hold(&self.undo);
+        let (e, now) = (hold(&self.engine), Timestamp::now());
+        let was = self.store.image(image)?.focus;
+        let (moved, done) = match span {
+            Some(at) => {
+                self.store.set_focus(image, at)?;
+                (Some(Step::Focus(image, was)), e.hang_span(&*self.desk, image, now))
+            }
+            None => (None, e.hang_all(&*self.desk, image, now)),
+        };
+        if moved.is_some() && done.is_err() {
+            self.store.set_focus(image, was)?;
+        }
+        self.take_in(&[image])?;
+        *last = moved.into_iter().chain(done?.into_iter().map(Step::Wall)).collect();
+        Ok(())
+    }
+
+    pub fn settings(&self) -> Result<Settings> {
+        self.store.settings()
+    }
+
+    pub fn configure(&self, s: Settings) -> Result<()> {
+        let mut e = hold(&self.engine);
+        let moved = e.settings.gap != s.gap;
+        e.configure(s)?;
+        let mut spans: Vec<i64> = self.store.walls()?.iter().filter_map(|w| if let Target::Span(i) = w.target { Some(i) } else { None }).collect();
+        spans.dedup();
+        spans.into_iter().filter(|_| moved).try_for_each(|i| e.refit(&*self.desk, i, Timestamp::now()))
+    }
+
     pub fn undo(&self) -> Result<bool> {
         let mut last = hold(&self.undo);
         let (any, mut lost) = (!last.is_empty(), false);
@@ -276,6 +314,7 @@ impl Shelf {
                 Step::List(a, images) => self.store.set_album_images(*a, images),
                 Step::New(a) => self.store.delete_album(*a).map(drop),
                 Step::Gone(g) => self.store.put_album(g),
+                Step::Focus(i, at) => self.focus(*i, *at),
             };
             match done {
                 Ok(()) => {}
@@ -310,7 +349,7 @@ impl Shelf {
     pub fn focus(&self, image: i64, at: Focus) -> Result<()> {
         self.store.set_focus(image, at)?;
         self.take_in(&[image])?;
-        Ok(())
+        hold(&self.engine).refit(&*self.desk, image, Timestamp::now())
     }
 
     pub fn path(&self, image: i64) -> Result<PathBuf> {
@@ -720,6 +759,51 @@ pub(crate) mod tests {
         assert!(b.shelf.thumb(&url).is_none());
         assert_eq!(b.shelf.path(id).unwrap_err().code(), "missing");
         assert!(b.shelf.detail(-1).is_err());
+    }
+
+    #[test]
+    fn one_picture_covers_every_screen_and_one_undo_takes_it_back() {
+        let b = bench();
+        let was = ["左", "右"].map(|d| {
+            let p = b.save(&format!("別處/{d}.jpg"), [90, 90, 30]);
+            b.desk.set(d, &p).unwrap();
+            Some(p)
+        });
+        b.save("圖/a.jpg", [200, 30, 30]);
+        let job = b.shelf.add(&[b.root.join("圖")], None).unwrap().unwrap();
+        b.scan(job);
+        let a = b.id("a.jpg");
+        let now = || ["左", "右"].map(|d| b.desk.current(d));
+        let at = Focus { x: 0.5, y: 0.0 };
+        for span in [None, Some(at)] {
+            b.shelf.hang_all(a, span).unwrap();
+            let s = b.shelf.screens().unwrap();
+            assert!(s.iter().all(|s| s.image == Some(a) && s.span == span.is_some()));
+            assert_eq!(now()[0] == now()[1], span.is_none());
+            assert_eq!(b.shelf.detail(a).unwrap().focus, span.unwrap_or_default());
+            assert!(b.shelf.undo().unwrap());
+            assert_eq!(now(), was);
+            assert_eq!(b.shelf.detail(a).unwrap().focus, Focus::default());
+        }
+        std::fs::remove_file(b.root.join("圖/a.jpg")).unwrap();
+        assert!(b.shelf.hang_all(a, Some(Focus { x: 0.5, y: 1.0 })).is_err());
+        assert_eq!((now(), b.shelf.detail(a).unwrap().focus), (was, Focus::default()));
+    }
+
+    #[test]
+    fn changing_the_gap_moves_the_screens_and_the_picture_on_them() {
+        let b = bench();
+        b.save("圖/a.jpg", [200, 30, 30]);
+        let job = b.shelf.add(&[b.root.join("圖")], None).unwrap().unwrap();
+        b.scan(job);
+        b.shelf.hang_all(b.id("a.jpg"), Some(Focus::default())).unwrap();
+        let look = || (b.desk.current("右").unwrap(), b.shelf.screens().unwrap()[1].real.x);
+        let was = look();
+        let s = b.shelf.settings().unwrap();
+        b.shelf.configure(Settings { follow_spaces: false, ..s }).unwrap();
+        assert_eq!(look(), was);
+        b.shelf.configure(Settings { gap: s.gap + 24.0, ..s }).unwrap();
+        assert!(look().0 != was.0 && look().1 == was.1 + 24.0);
     }
 
     #[test]

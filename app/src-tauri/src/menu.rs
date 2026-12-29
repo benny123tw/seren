@@ -43,7 +43,7 @@ pub fn set(app: &AppHandle) -> tauri::Result<()> {
                 app,
                 "顯示方式",
                 true,
-                &[&own("library", "圖庫", "Cmd+1")?, &own("albums", "合輯", "Cmd+2")?, &line()?, &own("bigger", "縮圖放大", "Cmd+=")?, &own("smaller", "縮圖縮小", "Cmd+-")?, &line()?, &Std::fullscreen(app, Some("進入全螢幕"))?],
+                &[&own("library", "圖庫", "Cmd+1")?, &own("albums", "合輯", "Cmd+2")?, &own("desk", "桌面", "Cmd+3")?, &line()?, &own("bigger", "縮圖放大", "Cmd+=")?, &own("smaller", "縮圖縮小", "Cmd+-")?, &line()?, &Std::fullscreen(app, Some("進入全螢幕"))?],
             )?,
             &Submenu::with_items(
                 app,

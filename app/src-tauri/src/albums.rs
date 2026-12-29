@@ -148,6 +148,13 @@ impl Shelf {
         Ok(Step::Wall(before))
     }
 
+    pub fn next(&self, display: &str) -> Result<()> {
+        let mut last = hold(&self.undo);
+        let Some(Target::Album(a)) = self.store.wall(display)?.map(|w| w.target) else { return Err(Error::NotFound("這個螢幕上的合輯".into())) };
+        *last = vec![self.hang_album(display, a)?];
+        Ok(())
+    }
+
     pub fn spin_album(&self, id: i64, displays: &[String]) -> Result<()> {
         let mut last = hold(&self.undo);
         let walls = self.store.walls()?;
@@ -359,6 +366,22 @@ mod tests {
             drop(adding);
         });
         assert_eq!(b.images(a), [y, z, w, x], "剛加的跟在原本前一張後面");
+    }
+
+    #[test]
+    fn the_next_picture_only_changes_that_display() {
+        let (b, all) = four();
+        let a = b.shelf.new_album(&all, None).unwrap();
+        b.shelf.spin_album(a, &["左".into(), "右".into()]).unwrap();
+        let now = || ["左", "右"].map(|d| b.desk.current(d).unwrap());
+        let was = now();
+        b.shelf.next("左").unwrap();
+        assert!(now()[0] != was[0] && now()[1] == was[1]);
+        assert!(b.shelf.screens().unwrap().iter().all(|s| s.album == Some(a)));
+        assert!(b.shelf.undo().unwrap());
+        assert_eq!(now(), was);
+        b.shelf.hang("左", all[0]).unwrap();
+        assert_eq!(b.shelf.next("左").unwrap_err().code(), "not-found");
     }
 
     #[test]

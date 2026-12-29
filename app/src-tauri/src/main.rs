@@ -6,7 +6,7 @@ use seren_core::{
     resident::Note,
     rotate::Schedule,
     search::{Filter, Sort},
-    store::Folder,
+    store::{Folder, Settings},
     watch::Watch,
 };
 use albums::{Album, Goal};
@@ -84,6 +84,35 @@ fn hang(h: State<House>, display: String, image: i64) -> Reply<()> {
     h.shelf.hang(&display, image)?;
     h.changed();
     Ok(())
+}
+
+#[tauri::command(async)]
+fn hang_all(h: State<House>, image: i64, span: Option<Focus>) -> Reply<()> {
+    let h = at(&h)?;
+    let done = h.shelf.hang_all(image, span);
+    h.changed();
+    Ok(done?)
+}
+
+#[tauri::command(async)]
+fn next(h: State<House>, display: String) -> Reply<()> {
+    let h = at(&h)?;
+    h.shelf.next(&display)?;
+    h.changed();
+    Ok(())
+}
+
+#[tauri::command(async)]
+fn settings(h: State<House>) -> Reply<Settings> {
+    Ok(at(&h)?.shelf.settings()?)
+}
+
+#[tauri::command(async)]
+fn configure(h: State<House>, settings: Settings) -> Reply<()> {
+    let h = at(&h)?;
+    let done = h.shelf.configure(settings);
+    h.changed();
+    Ok(done?)
 }
 
 #[tauri::command(async)]
@@ -302,13 +331,13 @@ fn main() {
         });
     #[cfg(not(all(feature = "probe", target_os = "macos")))]
     let app = app.invoke_handler(tauri::generate_handler![
-        open, find, screens, fits, hang, undo, detail, focus, reveal, guess, add, pause,
+        open, find, screens, fits, hang, hang_all, next, settings, configure, undo, detail, focus, reveal, guess, add, pause,
         album_all, album_new, album_name, album_plan, album_add, album_remove, album_order, album_delete, album_spin,
         trial::try_start, trial::try_info, trial::try_ready, trial::try_show, trial::try_end
     ]);
     #[cfg(all(feature = "probe", target_os = "macos"))]
     let app = app.invoke_handler(tauri::generate_handler![
-        open, find, screens, fits, hang, undo, detail, focus, reveal, guess, add, pause,
+        open, find, screens, fits, hang, hang_all, next, settings, configure, undo, detail, focus, reveal, guess, add, pause,
         album_all, album_new, album_name, album_plan, album_add, album_remove, album_order, album_delete, album_spin,
         trial::try_start, trial::try_info, trial::try_ready, trial::try_show, trial::try_end,
         probe::snapshot, probe::fling, probe::track, probe::say, probe::quit, probe::full, probe::terminate, probe::reopen, probe::size
