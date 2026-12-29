@@ -40,6 +40,8 @@ const CHECK: Duration = Duration::from_secs(600);
 pub fn run(engine: &Mutex<Engine>, desk: &dyn Desktop, battery: bool, notes: Receiver<Note>, pace: &Pace, on: &dyn Fn(Result<Vec<Change>>)) {
     let mut battery = battery;
     let start = Instant::now();
+    let settle = || engine.lock().unwrap_or_else(|e| e.into_inner()).settle(desk);
+    let _ = settle();
     let _ = engine.lock().unwrap_or_else(|e| e.into_inner()).yield_changed(desk);
     let (mut displays, mut space, mut wake) = (None::<Instant>, None::<Instant>, None::<Instant>);
     let mut woke: Option<(Timestamp, Instant)> = None;
@@ -95,7 +97,7 @@ pub fn run(engine: &Mutex<Engine>, desk: &dyn Desktop, battery: bool, notes: Rec
             Ok(Note::System(Event::Battery(b))) => battery = b,
             Ok(Note::Changed) => tick = Instant::now(),
             Ok(Note::Stop) | Err(RecvTimeoutError::Disconnected) => return,
-            Err(RecvTimeoutError::Timeout) => {}
+            Err(RecvTimeoutError::Timeout) => _ = settle(),
         }
     }
 }

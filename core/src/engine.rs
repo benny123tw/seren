@@ -74,9 +74,12 @@ impl Trying {
     }
 }
 
-/// 再試也不會成功。
+/// 再試也不會成功。檔案不見了，但資料夾也不在的話，可能只是硬碟沒接上。
 fn hopeless(e: &Error) -> bool {
-    matches!(e, Error::Missing(_) | Error::Original)
+    match e {
+        Error::Missing(f) => f.parent().is_some_and(Path::is_dir),
+        e => matches!(e, Error::Original),
+    }
 }
 
 /// mac 換完桌布要 0.2 到 0.3 秒才問得到新的，這段時間以自己記的為準。
@@ -202,22 +205,26 @@ impl<'a> Engine<'a> {
 
     pub fn try_back(&mut self, desk: &dyn Desktop) -> Result<()> {
         let Some(t) = self.trying.take() else { return Ok(()) };
-        let done = self.give_back(desk, t);
-        self.forget().and(done)
+        self.give_back(desk, t)
     }
 
-    /// 換不回去的先記著，螢幕接回來或系統有動靜時再試。
+    /// 現在換不回去的先記著，之後再試：螢幕拔掉了、系統拒絕，或是試看的那個空間不在眼前。
     fn give_back(&self, desk: &dyn Desktop, t: Trying) -> Result<()> {
-        let done = self.back(desk, &t.before, &t.files);
-        if done.as_ref().is_err_and(|e| !hopeless(e)) {
-            self.store.owe(&t.before.display, &t.json())?;
+        let id = &t.before.display;
+        let away = desk.spaces() && self.current(desk, id).is_none_or(|f| !t.on(&f));
+        let done = if away { Ok(()) } else { self.back(desk, &t.before, &t.files) };
+        if away || done.as_ref().is_err_and(|e| !hopeless(e)) {
+            self.store.owe(id, &t.json())?;
         }
-        done
+        self.forget().and(done)
     }
 
     pub fn try_keep(&mut self, desk: &dyn Desktop, image: i64, now: Timestamp) -> Result<Before> {
         let b = self.trying.as_ref().map(|t| t.before.clone()).ok_or_else(|| Error::NotFound("試看中的螢幕".into()))?;
         self.hang(desk, &b.display, image, now)?;
+        if let Some(f) = &b.file {
+            self.store.saw(&b.display, f)?;
+        }
         self.trying = None;
         self.forget()?;
         Ok(b)
@@ -225,12 +232,12 @@ impl<'a> Engine<'a> {
 
     pub fn try_recover(&self, desk: &dyn Desktop) -> Result<()> {
         let Some(t) = fs::read(self.note()).ok().and_then(|b| serde_json::from_slice::<Trying>(&b).ok()) else { return Ok(()) };
-        let away = !desk.displays()?.iter().any(|d| d.id == t.before.display);
-        let done = if away || self.current(desk, &t.before.display).is_some_and(|f| t.on(&f)) { self.give_back(desk, t) } else { Ok(()) };
-        self.forget().and(done)
+        let id = &t.before.display;
+        let changed = !desk.spaces() && desk.displays()?.iter().any(|d| d.id == *id) && self.current(desk, id).is_none_or(|f| !t.on(&f));
+        if changed { self.forget() } else { self.give_back(desk, t) }
     }
 
-    fn settle(&self, desk: &dyn Desktop) -> Result<()> {
+    pub(crate) fn settle(&self, desk: &dyn Desktop) -> Result<()> {
         let mut debts = self.debts()?;
         debts.retain(|t| !self.tried(&t.before.display));
         if debts.is_empty() {
@@ -346,7 +353,7 @@ impl<'a> Engine<'a> {
                 self.lock(desk, d, &w.file);
             }
             self.store.paid(&b.display)?;
-        } else if wall.is_none() {
+        } else {
             self.store.owe(&b.display, &Trying { before: b.clone(), files: on.to_vec() }.json())?;
         }
         match &wall {
@@ -377,8 +384,8 @@ impl<'a> Engine<'a> {
 
     pub fn untrash(&self, bin: &dyn Bin, trashed: &[Trashed]) -> Vec<(i64, Error)> {
         let one = |t: &Trashed| {
-            self.store.put_back(std::slice::from_ref(&t.taken))?;
-            bin.back(&t.inside, &t.taken.image.path).inspect_err(|_| _ = self.store.take(&[t.taken.image.id], false))
+            bin.back(&t.inside, &t.taken.image.path)?;
+            self.store.put_back(std::slice::from_ref(&t.taken))
         };
         trashed.iter().filter_map(|t| Some((t.taken.image.id, one(t).err()?))).collect()
     }
@@ -453,22 +460,20 @@ impl<'a> Engine<'a> {
         let mut spans: Vec<i64> = walls.iter().filter(|w| all.iter().any(|d| d.id == w.display)).filter_map(|w| if let Target::Span(i) = w.target { Some(i) } else { None }).collect();
         spans.sort();
         spans.dedup();
-        let mut fresh: Vec<(String, PathBuf)> = vec![];
+        let mut fresh: Vec<((i64, String), PathBuf)> = vec![];
         for id in spans {
             let Ok(i) = self.store.image(id) else { continue };
             let plan = display::span((i.width, i.height), &all, self.settings.gap, i.focus);
             let crops: Vec<_> = plan.pieces.iter().map(|p| (p.crop, p.px)).collect();
             if let Ok(files) = render::pieces(&i.path, &i.hash, &crops, &self.store.dir().join("walls")) {
-                fresh.extend(all.iter().map(|d| d.id.clone()).zip(files));
+                fresh.extend(all.iter().map(|d| (id, d.id.clone())).zip(files));
             }
         }
         let mut out = vec![];
         for mut w in walls {
             let Some(d) = all.iter().find(|d| d.id == w.display && !self.tried(&d.id)) else { continue };
-            w.file = match (w.target, fresh.iter().find(|f| f.0 == w.display)) {
-                (Target::Span(_), Some((_, f))) => f.clone(),
-                _ => self.hung(desk, &w, d),
-            };
+            let piece = fresh.iter().find(|f| w.target == Target::Span(f.0.0) && f.0.1 == w.display);
+            w.file = piece.map_or_else(|| self.hung(desk, &w, d), |f| f.1.clone());
             if desk.current(&w.display).is_some_and(|c| same(&c, &w.file)) {
                 continue;
             }
@@ -499,21 +504,34 @@ impl<'a> Engine<'a> {
         let (mut round, mut out) = (self.store.round(album)?, vec![]);
         round.seen.retain(|id| order.contains(id));
         for d in on {
+            let (seen, mut refused) = (round.seen.clone(), 0);
+            let mine = walls.iter().find(|w| w.display == d.id).map(|w| w.image);
             let result = loop {
                 if pool.is_empty() {
                     pool.append(&mut light);
                 }
                 let ids: Vec<i64> = pool.iter().map(|i| i.id).collect();
-                let taken: Vec<i64> = showing.iter().copied().chain(out.iter().map(|c: &Change| c.image)).collect();
+                let done: Vec<i64> = out.iter().map(|c: &Change| c.image).collect();
+                // 圖不夠分時，寧可換成別的螢幕原本那張，也不要兩個螢幕一樣
+                let taken = [[&done[..], &showing].concat(), [&done[..], mine.as_slice()].concat(), done];
+                let taken = taken.into_iter().find(|t| ids.iter().any(|i| !t.contains(i))).unwrap_or_default();
                 let Some(&id) = round.draw(1, &ids, &taken, plan.shuffle, &mut self.rng).first() else { return if out.is_empty() { Err(Error::Empty) } else { Ok(out) } };
                 let at = pool.iter().position(|i| i.id == id).unwrap();
                 match self.file(desk, &pool[at], d) {
-                    Ok(f) => break (id, self.put(desk, d, Target::Album(album), &pool[at], f, now.timestamp())),
+                    Ok(f) => match self.put(desk, d, Target::Album(album), &pool[at], f, now.timestamp()) {
+                        // 可能是系統不收這張，換幾張試試；都不收就是別的問題
+                        Err(Error::Desktop(_)) if refused < 3 && pool.len() + light.len() > 1 => {
+                            refused += 1;
+                            pool.remove(at);
+                        }
+                        r => break (id, r),
+                    },
                     Err(_) => _ = pool.remove(at),
                 }
             };
-            if result.1.is_ok() {
-                self.store.mark_used(result.0, now.timestamp())?;
+            match result.1 {
+                Ok(()) => self.store.mark_used(result.0, now.timestamp())?,
+                Err(_) => round.seen = seen,
             }
             out.push(Change { display: d.id.clone(), image: result.0, result: result.1 });
         }

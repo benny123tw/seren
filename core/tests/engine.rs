@@ -29,6 +29,7 @@ struct Fake {
     drift: RefCell<Option<(Instant, PathBuf)>>,
     styles: RefCell<HashMap<String, Style>>,
     shared: RefCell<bool>,
+    hated: RefCell<Option<PathBuf>>,
 }
 
 impl Desktop for Fake {
@@ -71,7 +72,7 @@ impl Desktop for Fake {
         self.on.borrow().get(d).cloned()
     }
     fn set(&self, d: &str, f: &Path) -> Result<()> {
-        if self.broken.borrow().as_deref() == Some(d) {
+        if self.broken.borrow().as_deref() == Some(d) || self.hated.borrow().as_deref() == Some(f) {
             return Err(Error::Desktop("壞了".into()));
         }
         if !f.exists() {
@@ -855,4 +856,149 @@ fn a_night_without_a_usable_dark_picture_goes_on_with_the_rest() {
     assert_eq!(b.showing("A"), b.ids[1]);
     e.signal(&b.desk, Signal::Tick, false, &at("2026-12-29T21:00")).unwrap();
     assert_eq!(b.showing("A"), b.ids[2]);
+}
+
+#[test]
+fn ending_a_try_on_another_space_leaves_that_space_alone() {
+    let b = bench(&[50, 60]);
+    let now = at("2026-12-29T12:00");
+    let space = |f: &Path| _ = b.desk.on.borrow_mut().insert("A".into(), f.into());
+    let (mine, other) = (b.own("A"), b.desk.picture("另一個空間"));
+    let mut e = Engine::new(&b.store);
+    e.try_on(&b.desk, "A", b.ids[0]).unwrap();
+    let tried = b.desk.current("A").unwrap();
+    std::thread::sleep(Duration::from_millis(2100)); // 引擎這段時間內只信自己記的
+    space(&other);
+    e.try_back(&b.desk).unwrap();
+    assert_eq!(b.desk.current("A"), Some(other.clone()));
+    space(&tried);
+    e.signal(&b.desk, Signal::Space, true, &now).unwrap();
+    assert_eq!(b.desk.current("A"), Some(mine.clone()), "回到試看的空間才換回去");
+
+    Engine::new(&b.store).try_on(&b.desk, "A", b.ids[0]).unwrap();
+    space(&other);
+    e = Engine::new(&b.store);
+    e.try_recover(&b.desk).unwrap();
+    assert_eq!(b.desk.current("A"), Some(other));
+    space(&tried);
+    e.signal(&b.desk, Signal::Space, true, &now).unwrap();
+    assert_eq!(b.desk.current("A"), Some(mine), "當掉後在別的空間打開也一樣");
+}
+
+#[test]
+fn what_is_owed_is_put_right_at_start_without_any_signal() {
+    let b = bench(&[50, 60]);
+    let mine = b.own("B");
+    let now = at("2026-12-29T12:00").timestamp();
+    for hung in [false, true] {
+        let mut e = Engine::new(&b.store);
+        if hung {
+            e.hang(&b.desk, "B", b.ids[1], now).unwrap();
+        }
+        let was = b.desk.current("B");
+        e.try_on(&b.desk, "B", b.ids[0]).unwrap();
+        let d = b.desk.unplug();
+        e.try_back(&b.desk).unwrap();
+        b.desk.plug(d);
+        assert_ne!(b.desk.current("B"), was);
+        b.play(Engine::new(&b.store), false, &[], 100);
+        assert_eq!(b.desk.current("B"), was);
+        assert_eq!(b.store.wall("B").unwrap().is_some(), hung, "本來是 Seren 掛的就還是");
+    }
+    assert!(mine.exists());
+}
+
+#[test]
+fn an_original_on_an_ejected_drive_comes_back_with_the_drive() {
+    let b = bench(&[50]);
+    let now = at("2026-12-29T12:00");
+    let (drive, away) = (b.store.dir().with_file_name("硬碟"), b.store.dir().with_file_name("拔掉了"));
+    let mine = b.own("A");
+    fs::create_dir(&drive).unwrap();
+    let far = drive.join("我的.png");
+    fs::copy(&mine, &far).unwrap();
+    b.desk.set("A", &far).unwrap();
+    let mut e = Engine::new(&b.store);
+    e.try_on(&b.desk, "A", b.ids[0]).unwrap();
+    fs::rename(&drive, &away).unwrap();
+    assert_eq!(e.try_back(&b.desk).unwrap_err().code(), "missing");
+    fs::rename(&away, &drive).unwrap();
+    e.signal(&b.desk, Signal::Space, true, &now).unwrap();
+    assert_eq!(b.desk.current("A"), Some(far));
+}
+
+#[test]
+fn keeping_a_try_remembers_what_other_spaces_still_show() {
+    let b = bench(&[50]);
+    let mine = b.own("A");
+    let now = at("2026-12-29T12:00");
+    let mut e = Engine::new(&b.store);
+    e.try_on(&b.desk, "A", b.ids[0]).unwrap();
+    e.try_keep(&b.desk, b.ids[0], now.timestamp()).unwrap();
+    let kept = b.desk.current("A");
+    b.desk.set("A", &mine).unwrap();
+    e = Engine::new(&b.store);
+    e.yield_changed(&b.desk).unwrap();
+    e.signal(&b.desk, Signal::Space, true, &now).unwrap();
+    assert_eq!(b.desk.current("A"), kept);
+}
+
+#[test]
+fn two_pictures_on_two_displays_trade_places() {
+    let b = bench(&[50, 60]);
+    let mut e = Engine::new(&b.store);
+    let a = b.album(PLAIN);
+    for d in ["A", "B"] {
+        e.hang_album(&b.desk, d, a, &at("2026-12-29T12:00")).unwrap();
+    }
+    for t in ["2026-12-29T13:00", "2026-12-29T14:00", "2026-12-29T15:00"] {
+        let was = (b.showing("A"), b.showing("B"));
+        e.signal(&b.desk, Signal::Tick, false, &at(t)).unwrap();
+        assert_eq!((b.showing("B"), b.showing("A")), was, "{t}");
+    }
+}
+
+#[test]
+fn a_picture_the_system_refuses_does_not_stop_the_album() {
+    let b = bench(&[50, 60, 70]);
+    let mut e = Engine::new(&b.store);
+    let a = b.album(PLAIN);
+    b.desk.hated.replace(Some(b.store.image(b.ids[1]).unwrap().path));
+    e.hang_album(&b.desk, "A", a, &at("2026-12-29T12:00")).unwrap();
+    let turned = e.signal(&b.desk, Signal::Tick, false, &at("2026-12-29T13:00")).unwrap();
+    assert!(turned[0].result.is_ok(), "{turned:?}");
+    assert_eq!(b.showing("A"), b.ids[2]);
+}
+
+#[test]
+fn two_spans_do_not_mix_when_a_display_returns() {
+    let b = bench(&[50, 60]);
+    let mut e = Engine::new(&b.store);
+    let now = at("2026-12-29T12:00");
+    let all = b.desk.screens.borrow().clone();
+    let both = |e: &Engine, n: usize| {
+        e.hang_span(&b.desk, b.ids[n], now.timestamp()).unwrap();
+        [b.desk.current("A").unwrap(), b.desk.current("B").unwrap()]
+    };
+    let second = both(&e, 1);
+    let first = both(&e, 0);
+    b.desk.screens.replace(all[..1].to_vec());
+    e.hang_span(&b.desk, b.ids[1], now.timestamp()).unwrap();
+    b.desk.screens.replace(all);
+    e.signal(&b.desk, Signal::Displays, false, &now).unwrap();
+    assert_eq!([b.desk.current("A").unwrap(), b.desk.current("B").unwrap()], [second[0].clone(), first[1].clone()]);
+}
+
+#[test]
+fn a_failed_untrash_leaves_the_newcomer_alone() {
+    let b = bench(&[50, 60]);
+    let (bin, e) = (can(&b), Engine::new(&b.store));
+    let path = b.store.image(b.ids[0]).unwrap().path;
+    let (gone, _) = e.trash(&b.desk, &bin, &b.ids[..1]);
+    fs::copy(b.store.image(b.ids[1]).unwrap().path, &path).unwrap();
+    import::run(&b.store, std::slice::from_ref(&path), &Options { threads: 1 }, &Control::default(), &|_| {}).unwrap();
+    let album = b.store.create_album("新的", &b.store.images().unwrap().iter().map(|i| i.id).collect::<Vec<_>>()).unwrap();
+    let was = (b.store.images().unwrap(), b.store.album_images(album).unwrap());
+    assert_eq!(e.untrash(&bin, &gone)[0].1.code(), "taken");
+    assert_eq!((b.store.images().unwrap(), b.store.album_images(album).unwrap()), was);
 }

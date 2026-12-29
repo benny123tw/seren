@@ -263,10 +263,14 @@ mod win {
             let w = wallpaper().map_err(refused)?;
             let at = DESKTOP_WALLPAPER_POSITION(style.scale as i32);
             unsafe {
-                if w.GetPosition().map_err(refused)? != at {
+                let was = w.GetPosition().map_err(refused)?;
+                if was != at {
                     w.SetPosition(at).map_err(refused)?;
                 }
-                w.SetWallpaper(&HSTRING::from(display), &plain(file)).map_err(refused)
+                w.SetWallpaper(&HSTRING::from(display), &plain(file)).map_err(|e| {
+                    let _ = w.SetPosition(was);
+                    refused(e)
+                })
             }
         }
 

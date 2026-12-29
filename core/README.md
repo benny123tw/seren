@@ -33,7 +33,7 @@ cargo test
 - 常駐：把 `Events::listen` 收到的包成 `Note::System` 丟進 channel，另一條執行緒跑 `resident::run`。mac 的 `Events` 要在主執行緒建立。擺法可以照抄 `examples/try.rs` 的 `resident`。
 - 掛了別的、改了排程、結束試看或用 `Engine::configure` 改了設定之後，送一次 `Note::Changed`。
 - 介面不要在主執行緒上鎖 `Engine`，會卡死：mac 換桌布要等主執行緒，而那時引擎正鎖著。
-- 試看：`Engine::try_on` 可以一直換，最後叫 `try_back` 或 `try_keep`。啟動時叫一次 `try_recover`，上次試看到一半當掉的話會換回來。換不回去的（螢幕拔掉了、系統拒絕）記在圖庫裡，之後 `signal` 時再試。系統說不出原本是哪張圖（例如純色）就回 `Error::Original`。
+- 試看：`Engine::try_on` 可以一直換，最後叫 `try_back` 或 `try_keep`。啟動時叫一次 `try_recover`，上次試看到一半當掉的話會換回來。當下換不回去的（螢幕或硬碟拔掉了、系統拒絕、mac 上試看的空間不在眼前）記在圖庫裡，之後 `signal` 時再試，`resident::run` 開始時和閒著時也會試。系統說不出原本是哪張圖（例如純色）就回 `Error::Original`。
 - 復原：移除用 `Store::put_back`，垃圾桶用 `Engine::untrash`，掛圖用 `Engine::undo`。
 - 改了螢幕間距後，橫跨的圖要重新掛一次才會變。
 - mac 換完桌布要 0.2 到 0.3 秒才問得到新的（2026-12-29 實測），`Engine` 和 `resident` 都已經處理。
