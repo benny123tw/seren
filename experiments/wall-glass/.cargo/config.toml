@@ -1,0 +1,3 @@
+# 只挑這台 rustc 支援的版本
+[resolver]
+incompatible-rust-versions = "fallback"
