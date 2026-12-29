@@ -1045,6 +1045,15 @@ window.addEventListener('DOMContentLoaded', async () => {
       await until('收掉復原', () => !$('.toast button'), 2000)
       ok('別的視窗動過，就不再說可以復原', true)
 
+      const scan = (found, end) => call('plugin:event|emit', { event: 'scan', payload: { asked: true, found, done: 0, fresh: [], end, filled: null } })
+      scan(3, null)
+      await until('匯入中只看新來的', () => !seen().length)
+      call('plugin:event|emit', { event: 'see', payload: banned[0] })
+      await until('看得到那張', () => !$('.ring').hidden && ((r) => r.top > 60 && r.bottom < innerHeight - 140)($('.ring').getBoundingClientRect()))
+      ok('匯入到一半，也能在圖庫裡看那張', $('.sheet').getAttribute('aria-activedescendant') === `t${banned[0]}`)
+      scan(3, { done: { added: 0, updated: 0, moved: 0, narrow: 0, failed: 0, in_cloud: 0, missing: 0, offline: [], unreadable: [], stopped: true } })
+      await wait(600)
+
       const is = (what, label) => call(`plugin:window|is_${what}`, { label })
       call('plugin:event|emit', { event: 'menu', payload: 'try' })
       await until('試看面板', async () => (await windows()).try && !(await is('visible', 'main')))
