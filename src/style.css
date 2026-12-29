@@ -134,7 +134,9 @@ dd {
   color: var(--muted);
   font-size: 0.78rem;
   font-weight: 800;
+  line-height: 0.75rem;
   text-overflow: ellipsis;
+  transform: translateY(0.06rem);
   white-space: nowrap;
 }
 
@@ -392,12 +394,17 @@ dd {
 
 .rail-button {
   display: grid;
-  grid-template-rows: 1rem auto;
-  place-items: center;
-  gap: 0.24rem;
+  grid-template-rows: minmax(0, 1fr) 1rem minmax(0, 1fr) 0.72rem minmax(0, 1fr);
+  justify-items: center;
+  align-items: center;
+  gap: 0;
   width: 100%;
   height: 3.1rem;
   padding: 0;
+}
+
+.rail-button svg {
+  grid-row: 2;
 }
 
 .rail-button.is-active {
@@ -409,7 +416,9 @@ dd {
 }
 
 .rail-button span {
+  grid-row: 4;
   font-size: 0.58rem;
+  line-height: 0.72rem;
 }
 
 .rail-meter {
