@@ -200,6 +200,23 @@ fn json<T: serde::de::DeserializeOwned + Default>(s: &str) -> T {
 fn places(db: &Connection, image: i64) -> rusqlite::Result<Vec<(i64, i64)>> {
     db.prepare("SELECT album,pos FROM album_image WHERE image=?1")?.query_map([image], |r| Ok((r.get(0)?, r.get(1)?)))?.collect()
 }
+fn append(db: &Connection, album: i64, images: &[i64]) -> rusqlite::Result<usize> {
+    let mut n = 0;
+    for i in images {
+        n += db.execute(
+            "INSERT INTO album_image SELECT ?1,?2,COALESCE(MAX(pos),0)+1 FROM album_image WHERE album=?1 ON CONFLICT DO NOTHING",
+            [album, *i],
+        )?;
+    }
+    Ok(n)
+}
+fn replace(db: &Connection, album: i64, images: &[i64]) -> rusqlite::Result<()> {
+    db.execute("DELETE FROM album_image WHERE album=?1", [album])?;
+    for (n, i) in images.iter().enumerate() {
+        db.execute("INSERT INTO album_image SELECT ?1,id,?3 FROM image WHERE id=?2 ON CONFLICT DO NOTHING", [album, *i, n as i64 + 1])?;
+    }
+    Ok(())
+}
 fn text(p: &Path) -> Result<&str> {
     p.to_str().ok_or_else(|| Error::NotFound(p.display().to_string()))
 }
@@ -469,13 +486,13 @@ impl Store {
     }
 
     pub fn create_album(&self, name: &str, images: &[i64]) -> Result<i64> {
-        let id = {
-            let db = self.db();
-            let plan = serde_json::to_string(&Schedule::default()).expect("排程一定能轉成 JSON");
-            db.execute("INSERT INTO album(name,schedule) VALUES(?1,?2)", params![name, plan])?;
-            db.last_insert_rowid()
-        };
-        self.add_to_album(id, images)?;
+        let mut db = self.db();
+        let tx = db.transaction()?;
+        let plan = serde_json::to_string(&Schedule::default()).expect("排程一定能轉成 JSON");
+        tx.execute("INSERT INTO album(name,schedule) VALUES(?1,?2)", params![name, plan])?;
+        let id = tx.last_insert_rowid();
+        append(&tx, id, images)?;
+        tx.commit()?;
         Ok(id)
     }
 
@@ -510,23 +527,20 @@ impl Store {
 
     pub fn put_album(&self, g: &Gone) -> Result<()> {
         let (plan, round) = (serde_json::to_string(&g.album.schedule).expect("排程一定能轉成 JSON"), serde_json::to_string(&g.round).expect("輪播紀錄一定能轉成 JSON"));
-        self.db().execute(
+        let mut db = self.db();
+        let tx = db.transaction()?;
+        tx.execute(
             "INSERT INTO album(id,name,schedule,round,turned) VALUES(?1,?2,?3,?4,?5)",
             params![g.album.id, g.album.name, plan, round, g.album.turned.map(|t| t.as_millisecond())],
         )?;
-        self.set_album_images(g.album.id, &g.images)
+        replace(&tx, g.album.id, &g.images)?;
+        Ok(tx.commit()?)
     }
 
     pub fn add_to_album(&self, album: i64, images: &[i64]) -> Result<usize> {
         let mut db = self.db();
         let tx = db.transaction()?;
-        let mut n = 0;
-        for i in images {
-            n += tx.execute(
-                "INSERT INTO album_image SELECT ?1,?2,COALESCE(MAX(pos),0)+1 FROM album_image WHERE album=?1 ON CONFLICT DO NOTHING",
-                [album, *i],
-            )?;
-        }
+        let n = append(&tx, album, images)?;
         tx.commit()?;
         Ok(n)
     }
@@ -549,10 +563,7 @@ impl Store {
     pub fn set_album_images(&self, album: i64, images: &[i64]) -> Result<()> {
         let mut db = self.db();
         let tx = db.transaction()?;
-        tx.execute("DELETE FROM album_image WHERE album=?1", [album])?;
-        for (n, i) in images.iter().enumerate() {
-            tx.execute("INSERT INTO album_image SELECT ?1,id,?3 FROM image WHERE id=?2 ON CONFLICT DO NOTHING", [album, *i, n as i64 + 1])?;
-        }
+        replace(&tx, album, images)?;
         Ok(tx.commit()?)
     }
 
