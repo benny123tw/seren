@@ -30,6 +30,10 @@ pub enum Error {
     Trash(String),
     #[error("原來的位置已經有別的檔案：{0}")]
     Taken(PathBuf),
+    #[error("這不是原本那張圖：{0}")]
+    Other(PathBuf),
+    #[error("已經在圖庫裡了：{0}")]
+    Listed(PathBuf),
 }
 
 impl Error {
@@ -48,6 +52,8 @@ impl Error {
             Error::Desktop(_) => "desktop",
             Error::Trash(_) => "trash",
             Error::Taken(_) => "taken",
+            Error::Other(_) => "other",
+            Error::Listed(_) => "listed",
         }
     }
 }

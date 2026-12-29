@@ -187,8 +187,15 @@ fn an_unplugged_drive_is_not_a_missing_file() {
     l.scan();
     assert!(!l.store.image(ia).unwrap().missing);
 
-    assert_eq!(l.store.remove_folder(f).unwrap(), 2);
+    let (was, folder) = (l.store.images().unwrap(), l.store.folders().unwrap());
+    let album = l.store.create_album("合輯", &[ib, ia]).unwrap();
+    let taken = l.store.remove_folder(f).unwrap();
+    assert_eq!((taken.len(), l.store.images().unwrap().len(), l.store.folders().unwrap().len()), (2, 0, 0));
     assert!(a.exists() && b.exists(), "移除資料夾不能動到檔案");
+    l.store.put_folder(&folder[0]).unwrap();
+    l.store.put_back(&taken).unwrap();
+    assert_eq!((l.store.images().unwrap(), l.store.folders().unwrap()), (was, folder));
+    assert_eq!(l.store.album_images(album).unwrap(), [ib, ia]);
 }
 
 #[test]
@@ -208,6 +215,76 @@ fn a_renamed_folder_keeps_its_history_once_added_again() {
     assert_eq!((s.moved, s.added), (1, 0), "{s:?}");
     let i = l.store.image(id).unwrap();
     assert_eq!((i.path, i.used, i.missing), (l.pics.join("新桌布/a.png"), 1, false));
+}
+
+#[test]
+fn pointing_at_one_moved_file_finds_the_others_that_moved_with_it() {
+    let l = lab();
+    let names = ["夏/a.png", "夏/b.png", "冬/c.png", "冬/d.png", "e.png"];
+    let was: Vec<PathBuf> = names.iter().zip(1..).map(|(n, k)| l.save(&format!("舊/{n}"), &photo(k, 400, 300))).collect();
+    let f = l.store.add_folder(&l.pics.join("舊"), 0).unwrap();
+    l.scan();
+    let ids: Vec<i64> = was.iter().map(|p| l.id(p)).collect();
+    let new = |n: &str| l.pics.join("新").join(n);
+    fs::create_dir_all(l.pics.join("新")).unwrap();
+    for d in ["夏", "冬"] {
+        fs::rename(l.pics.join("舊").join(d), new(d)).unwrap();
+    }
+    fs::write(new("冬/c.png"), fs::read(new("夏/a.png")).unwrap()).unwrap();
+    let copy = fs::read(new("冬/d.png")).unwrap();
+    fs::remove_file(new("冬/d.png")).unwrap();
+    fs::write(new("冬/d.png"), copy).unwrap();
+    l.scan();
+    let before = l.store.images().unwrap();
+    assert_eq!(before.iter().filter(|i| i.missing).count(), 4);
+
+    assert_eq!(import::relink(&l.store, &was[0], &new("夏/b.png")).unwrap_err().code(), "other");
+    assert_eq!(import::relink(&l.store, &was[0], &was[4]).unwrap_err().code(), "listed");
+    assert_eq!(import::relink(&l.store, &was[2], &new("冬/c.png")).unwrap_err().code(), "other", "同名但內容換過");
+    assert_eq!(l.store.images().unwrap(), before);
+
+    let old = import::relink(&l.store, &was[0], &new("夏/a.png")).unwrap();
+    let mut found: Vec<&PathBuf> = old.iter().map(|i| &i.path).collect();
+    found.sort();
+    assert_eq!(found, [&was[3], &was[0], &was[1]], "時間變了但內容一樣的也算");
+    let i = l.store.image(ids[3]).unwrap();
+    assert_eq!((i.path, i.missing, i.folder), (new("冬/d.png"), false, None));
+    assert_eq!(l.store.image(ids[4]).unwrap().folder, Some(f));
+    assert_eq!(l.scan(), Summary::default());
+
+    l.store.place(&old).unwrap();
+    assert_eq!(l.store.images().unwrap(), before);
+
+    fs::rename(new("夏/a.png"), new("改名.png")).unwrap();
+    assert_eq!(import::relink(&l.store, &was[0], &new("改名.png")).unwrap().len(), 1, "改了名字就只認這一張");
+}
+
+#[test]
+fn a_whole_folder_can_be_pointed_to_its_new_place() {
+    let l = lab();
+    let (a, b) = (l.save("硬碟/桌布/夏/a.png", &photo(1, 400, 300)), l.save("硬碟/桌布/b.png", &photo(2, 400, 300)));
+    let dir = l.pics.join("硬碟/桌布");
+    let f = l.store.add_folder(&dir, 0).unwrap();
+    l.scan();
+    let (ia, ib) = (l.id(&a), l.id(&b));
+    let to = l.pics.join("備份");
+    fs::rename(&dir, &to).unwrap();
+    fs::remove_dir_all(l.pics.join("硬碟")).unwrap();
+    fs::remove_file(to.join("b.png")).unwrap();
+    l.scan();
+    let was = l.store.images().unwrap();
+    assert!(import::unplugged(&dir) && was.iter().all(|i| !i.missing));
+
+    assert_eq!(import::relink(&l.store, &dir, &l.pics).unwrap_err().code(), "other");
+    l.store.move_folder(f, &to).unwrap();
+    let old = import::relink(&l.store, &dir, &to).unwrap();
+    assert_eq!((old.len(), l.store.image(ia).unwrap().folder), (1, Some(f)));
+    let s = l.scan();
+    assert_eq!((s.missing, s.added, s.moved), (1, 0, 0), "{s:?}");
+    assert!(l.store.image(ib).unwrap().missing);
+
+    let other = l.store.add_folder(&l.pics.join("別的"), 0).unwrap();
+    assert_eq!(l.store.move_folder(other, &to).unwrap_err().code(), "listed");
 }
 
 #[cfg(unix)]
@@ -345,8 +422,12 @@ fn duplicates_are_versions_of_one_picture_and_nothing_else() {
     assert_eq!(g.len(), 1, "{:?}", g.iter().map(names).collect::<Vec<_>>());
     assert_eq!(names(&g[0]), ["原圖.png", "壓過.jpg", "縮小.png"]);
     assert_eq!(g[0].images[0], l.id(&best));
-    l.store.keep_both(&g[0].images).unwrap();
+    let first = l.store.keep_both(&g[0].images[..2]).unwrap();
+    let rest = l.store.keep_both(&g[0].images).unwrap();
+    assert_eq!((first.len(), rest.len()), (1, 2), "只回這次才加的");
     assert!(duplicates::find(&all, &l.store.kept().unwrap()).is_empty());
+    l.store.ask_again(&rest).unwrap();
+    assert_eq!((duplicates::find(&all, &l.store.kept().unwrap()), l.store.kept().unwrap()), (g, first));
 }
 
 #[test]

@@ -2,12 +2,12 @@ use crate::{
     Error, Result, analyze,
     decode::EXTENSIONS,
     error::At,
-    store::{Skip, Stamp, Store},
+    store::{Image, Skip, Stamp, Store},
 };
 use jiff::Timestamp;
 use serde::Serialize;
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     fs,
     path::{Path, PathBuf},
     sync::{Arc, Condvar, Mutex, atomic::{AtomicUsize, Ordering}},
@@ -96,6 +96,13 @@ struct Job {
     stamp: Stamp,
 }
 
+impl Stamp {
+    fn of(meta: &fs::Metadata) -> Self {
+        let modified = meta.modified().ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map_or(0, |d| d.as_millis() as i64);
+        Stamp { bytes: meta.len(), modified }
+    }
+}
+
 pub fn run(store: &Store, files: &[PathBuf], opts: &Options, ctl: &Control, on: &(dyn Fn(Event) + Sync)) -> Result<Summary> {
     let mut sum = Summary::default();
     let (jobs, gone) = scan(store, files, &mut sum)?;
@@ -147,7 +154,7 @@ fn scan(store: &Store, files: &[PathBuf], sum: &mut Summary) -> Result<(Vec<Job>
     let by_path: HashMap<&Path, _> = known.iter().map(|i| (i.path.as_path(), i)).collect();
     let skipped: HashMap<PathBuf, (Stamp, bool)> = store.skipped()?.into_iter().map(|(p, s, r)| (p, (s, r))).collect();
     let (mut jobs, mut back, mut gone): (Vec<Job>, Vec<i64>, Vec<i64>) = Default::default();
-    let (mut joined, mut queued): (Vec<(i64, i64)>, std::collections::HashSet<PathBuf>) = Default::default();
+    let (mut joined, mut queued): (Vec<(i64, i64)>, HashSet<PathBuf>) = Default::default();
     let own = Own::of(store);
 
     let mut consider = |path: PathBuf, folder: Option<i64>, min_width: u32, asked: bool, sum: &mut Summary| {
@@ -160,7 +167,7 @@ fn scan(store: &Store, files: &[PathBuf], sum: &mut Summary) -> Result<(Vec<Job>
             sum.failed += 1;
             return;
         }
-        let stamp = Stamp { bytes: meta.len(), modified: meta.modified().ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map_or(0, |d| d.as_millis() as i64) };
+        let stamp = Stamp::of(&meta);
         if let Some(i) = by_path.get(path.as_path()) {
             if i.missing {
                 back.push(i.id);
@@ -229,7 +236,43 @@ fn scan(store: &Store, files: &[PathBuf], sum: &mut Summary) -> Result<(Vec<Job>
     Ok((jobs, gone))
 }
 
-fn unplugged(folder: &Path) -> bool {
+/// 使用者指出 `from` 搬到 `to` 了，兩個都是檔案或都是資料夾。一起搬走的也認回來。
+/// 回傳改之前的樣子，復原時交給 `Store::place`。
+pub fn relink(store: &Store, from: &Path, to: &Path) -> Result<Vec<Image>> {
+    let (all, folders) = (store.images()?, store.folders()?);
+    let (mut old, mut new) = (from, to);
+    if !to.is_dir() {
+        while let (Some(a), Some(b)) = (old.parent(), new.parent())
+            && old.file_name() == new.file_name()
+        {
+            (old, new) = (a, b);
+        }
+    }
+    let used: HashSet<&Path> = all.iter().map(|i| i.path.as_path()).collect();
+    let away = |i: &Image| i.missing || folders.iter().any(|f| Some(f.id) == i.folder && !f.online);
+    let (mut was, mut now) = (vec![], vec![]);
+    for i in all.iter().filter(|i| away(i)) {
+        let Ok(rest) = i.path.strip_prefix(old) else { continue };
+        // 接上空的一段會多一條斜線
+        let path = if rest.as_os_str().is_empty() { new.to_path_buf() } else { new.join(rest) };
+        let Some(meta) = fs::metadata(&path).ok().filter(|m| m.is_file()) else { continue };
+        let stamp = Stamp::of(&meta);
+        let same = || fs::read(&path).is_ok_and(|b| hash(&b) == i.hash);
+        if used.contains(path.as_path()) || (stamp.bytes, stamp.modified) != (i.bytes, i.modified) && !((i.path == from || !in_cloud(&meta)) && stamp.bytes == i.bytes && same()) {
+            continue;
+        }
+        let folder = folders.iter().filter(|f| path.starts_with(&f.path)).max_by_key(|f| f.path.as_os_str().len()).map(|f| f.id);
+        now.push(Image { path, folder, bytes: stamp.bytes, modified: stamp.modified, missing: false, ..i.clone() });
+        was.push(i.clone());
+    }
+    if to.is_file() && !was.iter().any(|i| i.path == from) || was.is_empty() {
+        return Err(if used.contains(to) { Error::Listed(to.into()) } else { Error::Other(to.into()) });
+    }
+    store.place(&now)?;
+    Ok(was)
+}
+
+pub fn unplugged(folder: &Path) -> bool {
     match folder.parent() {
         None => true, // Windows 的 `E:\`
         // mac 把每顆外接硬碟掛在這裡，硬碟拔掉後這一層還在
@@ -332,7 +375,7 @@ fn read(store: &Store, job: &Job) -> Result<Event> {
     let twins = store.find_by_hash(&hash)?;
     if !twins.iter().any(|t| t.path == *path) {
         let folders = store.folders()?;
-        let here = |t: &crate::store::Image| match t.folder {
+        let here = |t: &Image| match t.folder {
             Some(f) => folders.iter().any(|x| x.id == f && x.online && x.path.exists()),
             None => t.path.parent().is_some_and(Path::exists),
         };

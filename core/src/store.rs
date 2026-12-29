@@ -311,13 +311,24 @@ impl Store {
         Ok(())
     }
 
-    pub fn remove_folder(&self, folder: i64) -> Result<usize> {
-        let mut db = self.db();
-        let tx = db.transaction()?;
-        let n = tx.query_row("SELECT COUNT(*) FROM image WHERE folder=?1", [folder], |r| r.get::<_, i64>(0))?;
-        tx.execute("DELETE FROM folder WHERE id=?1", [folder])?;
-        tx.commit()?;
-        Ok(n as usize)
+    pub fn remove_folder(&self, folder: i64) -> Result<Vec<Taken>> {
+        let ids: Vec<i64> = self.images()?.iter().filter(|i| i.folder == Some(folder)).map(|i| i.id).collect();
+        let taken = self.take(&ids, false)?;
+        self.db().execute("DELETE FROM folder WHERE id=?1", [folder])?;
+        Ok(taken)
+    }
+
+    pub fn put_folder(&self, f: &Folder) -> Result<()> {
+        self.db().execute("INSERT OR IGNORE INTO folder(id,path,min_width,online) VALUES(?1,?2,?3,?4)", params![f.id, text(&f.path)?, f.min_width, f.online])?;
+        Ok(())
+    }
+
+    pub fn move_folder(&self, folder: i64, to: &Path) -> Result<()> {
+        if self.folders()?.iter().any(|f| f.path == to && f.id != folder) {
+            return Err(Error::Listed(to.into()));
+        }
+        self.db().execute("UPDATE folder SET path=?2 WHERE id=?1", params![folder, text(to)?])?;
+        Ok(())
     }
 
     pub fn images(&self) -> Result<Vec<Image>> {
@@ -367,6 +378,19 @@ impl Store {
             params![i.id, text(&i.path)?, text(to)?, folder, s.bytes as i64, s.modified],
         )?;
         Ok(n > 0)
+    }
+
+    /// 全部改好，或一張都沒改。
+    pub fn place(&self, images: &[Image]) -> Result<()> {
+        let mut db = self.db();
+        let tx = db.transaction()?;
+        for i in images {
+            tx.execute(
+                "UPDATE image SET path=?2,folder=(SELECT id FROM folder WHERE id=?3),bytes=?4,modified=?5,missing=?6 WHERE id=?1",
+                params![i.id, text(&i.path)?, i.folder, i.bytes as i64, i.modified, i.missing],
+            )?;
+        }
+        Ok(tx.commit()?)
     }
 
     pub fn set_missing(&self, ids: &[i64], missing: bool) -> Result<()> {
@@ -475,12 +499,24 @@ impl Store {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
-    pub fn keep_both(&self, ids: &[i64]) -> Result<()> {
-        let db = self.db();
+    /// 回傳這次才加的，復原時交給 `ask_again`。
+    pub fn keep_both(&self, ids: &[i64]) -> Result<Vec<(i64, i64)>> {
+        let (db, mut new) = (self.db(), vec![]);
         for (n, a) in ids.iter().enumerate() {
             for b in &ids[n + 1..] {
-                db.execute("INSERT OR IGNORE INTO keep_both VALUES(?1,?2)", [a.min(b), a.max(b)])?;
+                let (a, b) = (*a.min(b), *a.max(b));
+                if db.execute("INSERT OR IGNORE INTO keep_both VALUES(?1,?2)", [a, b])? > 0 {
+                    new.push((a, b));
+                }
             }
+        }
+        Ok(new)
+    }
+
+    pub fn ask_again(&self, pairs: &[(i64, i64)]) -> Result<()> {
+        let db = self.db();
+        for (a, b) in pairs {
+            db.execute("DELETE FROM keep_both WHERE a=?1 AND b=?2", [a, b])?;
         }
         Ok(())
     }
