@@ -45,6 +45,16 @@ export type Detail = {
   palette: { color: string; hue: number | null }[]
   near: number[]
 }
+export type What = { folder: number } | { image: number }
+export type Lost = { what: What; name: string; place: string; unplugged: boolean; count: number; hash: string }
+export type Tidy = {
+  twins: number[][]
+  small: { id: number; scale: number }[]
+  frame: string | null
+  lost: Lost[]
+  about: Record<number, { folder: string; bytes: number; added: number } | undefined>
+}
+export type Pile = { keep: number[]; out: number[] }
 export type Trial = { screen: string; main: boolean; tiles: Tile[]; image: number; palette: Swatch[] }
 export type Tried = { image: number; kept: boolean; fail: Fail | null }
 export type Fail = { code: string; message: string }
@@ -73,6 +83,11 @@ export const api = {
   settings: () => invoke<Settings>('settings'),
   configure: (settings: Settings) => invoke<void>('configure', { settings }),
   undo: () => invoke<boolean>('undo'),
+  tidy: () => invoke<Tidy>('tidy'),
+  keepBoth: (images: number[]) => invoke<void>('keep_both', { images }).then(() => true),
+  toss: (piles: Pile[]) => invoke<{ done: number; failed: number; why: Fail | null }>('toss', { piles }),
+  relink: (what: What, to: string) => invoke<number>('relink', { what, to }),
+  forget: (what: What) => invoke<number>('forget', { what }),
   albums: () => invoke<Album[]>('album_all'),
   albumNew: (images: number[], display: string | null) => invoke<number>('album_new', { images, display }),
   albumName: (album: number, name: string) => invoke<void>('album_name', { album, name }),
@@ -104,5 +119,6 @@ export const thumb = (hash: string, tier: number) => `${base}${hash}/${tier}`
 
 export const mac = (window.SEREN_OS ?? (navigator.userAgent.includes('Windows') ? 'win' : 'mac')) === 'mac'
 
+export const weigh = (n: number) => (n < 1e6 ? `${Math.max(1, Math.round(n / 1e3)).toLocaleString()} KB` : `${(n / 1e6).toFixed(1)} MB`)
 export const cropOf = (f: Fit) => (f.cut < 0.02 ? '剛好，不裁切' : `${f.sides ? '左右' : '上下'}裁掉 ${Math.round(f.cut * 100)}%`)
 export const fitOf = (f: Fit) => (f.soft ? `放大 ${f.scale.toFixed(1)} 倍，會糊` : cropOf(f))

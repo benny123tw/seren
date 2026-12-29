@@ -8,6 +8,7 @@ import { api, mac, thumb, type Goal, type Tile } from './api'
 import { dress } from './color'
 import Console from './Console.vue'
 import { hang, undo } from './desk'
+import { back, untidy } from './tidy'
 import Desktop from './Desktop.vue'
 import Detail from './Detail.vue'
 import Finder from './Finder.vue'
@@ -16,6 +17,7 @@ import { create, filing, order, spinChosen, takeOut } from './albums'
 import Albums from './Albums.vue'
 import Head from './Head.vue'
 import Into from './Into.vue'
+import Tidy from './Tidy.vue'
 import { add, album, albums, arriving, big, broken, choose, chosen, clearFilter, drag, empty, filtering, found, go, list, loaded, many, notice, opened, page, picked, say, screen, screens, SIZES, size, start, step, tiles, toggle, trying, tryOn, type Page } from './shelf'
 import { Wall } from './wall'
 
@@ -183,12 +185,14 @@ const typing = () => document.activeElement instanceof HTMLInputElement && docum
 const peek = () => (picked.value === null ? say('先選一張圖') : (big.value = !big.value))
 const put = () => (many.value.length ? (opened.value ? say('一次只能掛一張') : spinChosen()) : picked.value === null ? say('先選一張圖') : screen.value && hang(screen.value.id, picked.value))
 const turn = (to: Page) => (empty.value ? say('先加入放桌布的資料夾') : go(to))
+const revert = () => (page.value === 'tidy' ? back() : undo())
 const acts: Record<string, () => void> = {
   add: browse,
   new: () => (empty.value ? turn('albums') : create()),
   library: () => turn('library'),
   albums: () => turn('albums'),
   desk: () => turn('desk'),
+  tidy: () => turn('tidy'),
   into: () => (chosen.value.length ? (filing.value = true) : say('先選一張圖')),
   all: () => {
     if (typing()) document.execCommand('selectAll')
@@ -205,9 +209,9 @@ const acts: Record<string, () => void> = {
   hang: put,
   bigger: () => zoom(1),
   smaller: () => zoom(-1),
-  undo: () => (typing() ? document.execCommand('undo') : undo()),
+  undo: () => (typing() ? document.execCommand('undo') : revert()),
 }
-const KEYS: Record<string, string> = { n: 'new', l: 'into', a: 'all', 1: 'library', 2: 'albums', 3: 'desk', o: 'add', f: 'find', '=': 'bigger', '+': 'bigger', '-': 'smaller', t: 'try', z: 'undo' }
+const KEYS: Record<string, string> = { n: 'new', l: 'into', a: 'all', 1: 'library', 2: 'albums', 3: 'desk', 4: 'tidy', o: 'add', f: 'find', '=': 'bigger', '+': 'bigger', '-': 'smaller', t: 'try', z: 'undo' }
 
 const onButton = (e: Event) => e.target instanceof Element && e.target.matches('button:focus-visible')
 
@@ -321,6 +325,7 @@ async function jump(id: number) {
 
   <template v-if="loaded && !walled && !empty && !broken">
     <Desktop v-if="page === 'desk'" :inert="!!large" />
+    <Tidy v-else-if="page === 'tidy'" />
     <Albums v-else />
   </template>
 
@@ -366,6 +371,7 @@ async function jump(id: number) {
         <button :class="{ on: page === 'library' }" :aria-current="page === 'library'" @click="go('library')">圖庫</button>
         <button :class="{ on: page === 'albums' }" :aria-current="page === 'albums'" @click="go('albums')">合輯</button>
         <button :class="{ on: page === 'desk' }" :aria-current="page === 'desk'" @click="go('desk')">桌面</button>
+        <button :class="{ on: page === 'tidy' }" :aria-current="page === 'tidy'" @click="go('tidy')">整理<small v-if="untidy" class="num">{{ untidy.toLocaleString() }}</small></button>
       </nav>
       <span v-if="mac" class="grow" data-tauri-drag-region />
       <Finder v-if="page === 'library'" ref="finder" />
@@ -381,12 +387,12 @@ async function jump(id: number) {
     </template>
   </div>
 
-  <div v-show="!large && page !== 'desk'"><Console v-if="loaded && !broken" ref="desk" @roll="wheel" @jump="jump" /></div>
+  <div v-show="!large && page !== 'desk' && page !== 'tidy'"><Console v-if="loaded && !broken" ref="desk" @roll="wheel" @jump="jump" /></div>
 
   <Into v-if="filing && chosen.length" />
 
-  <div v-if="notice" class="pop toast" :class="{ high: page === 'desk' && !large }" role="status">
-    <span>{{ notice.text }}</span><button v-if="notice.undo" @click="undo">復原 {{ mac ? '⌘Z' : 'Ctrl+Z' }}</button>
+  <div v-if="notice" class="pop toast" :class="{ high: page === 'desk' && !large, brief: page === 'tidy' && !empty }" role="status">
+    <span>{{ notice.text }}</span><button v-if="notice.undo" @click="revert">復原 {{ mac ? '⌘Z' : 'Ctrl+Z' }}</button>
   </div>
   <img v-if="drag" class="ghost" :src="thumb(drag.tile.hash, 320)" alt="" :style="ghost!" />
   <div v-if="dropping" class="drop kai">{{ dropping.text }}</div>

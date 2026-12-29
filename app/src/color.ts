@@ -29,11 +29,12 @@ export function tint(palette: Swatch[], dark: boolean): Record<string, string> {
   const c = Math.min(1, best.C / 0.1)
   const at = (L: number, C: number, more = 0) => lch(L, C * c + more, best.h)
   const v = dark
-    ? { bg: at(0.232, 0.03), bg2: at(0.285, 0.034), line: at(0.4, 0.036), ink: at(0.955, 0.012), ink2: at(0.785, 0.028), acc: at(0.84, 0.105, 0.01), ai: at(0.21, 0.04) }
-    : { bg: at(0.918, 0.03), bg2: at(0.966, 0.015), line: at(0.8, 0.038), ink: at(0.235, 0.042), ink2: at(0.435, 0.05), acc: at(0.445, 0.115, 0.005), ai: [255, 255, 255] as Rgb }
+    ? { bg: at(0.232, 0.03), bg2: at(0.285, 0.034), bg3: at(0.335, 0.038), line: at(0.4, 0.036), ink: at(0.955, 0.012), ink2: at(0.785, 0.028), acc: at(0.84, 0.105, 0.01), ai: at(0.21, 0.04) }
+    : { bg: at(0.918, 0.03), bg2: at(0.966, 0.015), bg3: at(0.868, 0.038), line: at(0.8, 0.038), ink: at(0.235, 0.042), ink2: at(0.435, 0.05), acc: at(0.445, 0.115, 0.005), ai: [255, 255, 255] as Rgb }
   return {
     '--bg': css(v.bg),
     '--bg2': css(v.bg2),
+    '--bg3': css(v.bg3),
     '--line': css(v.line),
     '--ink': css(v.ink),
     '--ink2': css(v.ink2),

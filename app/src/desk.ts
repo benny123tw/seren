@@ -1,22 +1,22 @@
 import { shallowRef } from 'vue'
 import { api, type Focus, type Settings } from './api'
-import { notice, refresh, say, screens, sorry } from './shelf'
+import { load, notice, refresh, say, screens, sorry } from './shelf'
 
 let line: Promise<unknown> = Promise.resolve()
 /** 一件做完才做下一件：下一件要看做完之後的螢幕和合輯。 */
-export function act<T>(work: () => Promise<T>, done?: (r: T) => string) {
-  const mine = line.then(() => run(work, done))
+export function act<T>(work: () => Promise<T>, done?: (r: T) => string, after = refresh) {
+  const mine = line.then(() => run(work, done, after))
   line = mine.catch(() => {})
   return mine
 }
-async function run<T>(work: () => Promise<T>, done?: (r: T) => string) {
+async function run<T>(work: () => Promise<T>, done: ((r: T) => string) | undefined, after: () => Promise<void>) {
   try {
     const r = await work()
-    await refresh()
+    await after()
     if (done) say(done(r), true)
     return r
   } catch (e) {
-    await refresh()
+    await after()
     sorry(e)
   }
 }
@@ -28,7 +28,7 @@ export const hang = (display: string, image: number) => act(() => api.hang(displ
 export const hangAll = (image: number) => act(() => api.hangAll(image, null), () => `${every()}都換好了`)
 export const spread = (image: number, at: Focus) => act(() => api.hangAll(image, at), () => `${every()}接成一張了`)
 export const next = (display: string) => act(() => api.next(display), () => `${nameOf(display)}換了下一張`)
-export const undo = () => act(async () => ((await api.undo()) ? (notice.value = null) : null))
+export const undo = () => act(async () => ((await api.undo()) ? (notice.value = null) : null), undefined, load)
 
 export const settings = shallowRef<Settings | null>(null)
 export const lookSettings = async () => (settings.value = await api.settings())

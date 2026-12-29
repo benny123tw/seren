@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from 'vue'
 import { filing } from './albums'
-import { api, cropOf, fitOf, largeFor, mac, thumb, tierFor, type Detail, type Focus, type Tile } from './api'
+import { api, cropOf, fitOf, largeFor, mac, thumb, tierFor, weigh, type Detail, type Focus, type Tile } from './api'
 import { crop, drag, position } from './crop'
 import { act, hang } from './desk'
 import { fits, only, picked, screen, screens, sorry, target, tiles, tryOn } from './shelf'
@@ -58,12 +58,11 @@ watch(
   },
   { immediate: true },
 )
-const size = (n: number) => (n < 1e6 ? `${Math.max(1, Math.round(n / 1e3)).toLocaleString()} KB` : `${(n / 1e6).toFixed(1)} MB`)
 const facts = computed(() => {
   const d = info.value
   return [
     ['尺寸', `${props.tile.w} × ${props.tile.h}`],
-    ['檔案', d && `${d.kind}，${size(d.bytes)}`],
+    ['檔案', d && `${d.kind}，${weigh(d.bytes)}`],
     ['加入', d && new Date(d.added).toLocaleDateString('zh-TW', { year: 'numeric', month: 'long', day: 'numeric' })],
     ['用過', d && (d.used ? `${d.used.toLocaleString()} 次` : '還沒用過')],
     ['位置', d?.folder],

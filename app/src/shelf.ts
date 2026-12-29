@@ -1,7 +1,7 @@
 import { listen } from '@tauri-apps/api/event'
 import { added } from './albums'
 import { computed, reactive, ref, shallowRef, triggerRef, watch } from 'vue'
-import { api, type Album, type Fail, type Filter, type Fit, type Folder, type Goal, type Scan, type Screen, type Sort, type Summary, type Tile, type Tried } from './api'
+import { api, type Album, type Fail, type Filter, type Fit, type Folder, type Goal, type Scan, type Screen, type Sort, type Summary, type Tidy, type Tile, type Tried } from './api'
 
 const saved = <T extends string | number>(key: string, or: T, ok: (v: T) => boolean) => {
   const raw = localStorage.getItem(key)
@@ -29,6 +29,7 @@ export const target = saved<string>('target', '', () => true)
 export const picked = ref<number | null>(null)
 export const big = ref(false)
 export const fits = shallowRef<Fit[]>([])
+export const tidy = shallowRef<Tidy>({ twins: [], small: [], frame: null, lost: [], about: {} })
 export const trying = ref(false)
 export const drag = shallowRef<{ tile: Tile; x: number; y: number; over: string | null } | null>(null)
 export const many = shallowRef<number[]>([])
@@ -42,7 +43,7 @@ export function choose(ids: number[]) {
 export const toggle = (id: number) => choose(chosen.value.includes(id) ? chosen.value.filter((i) => i !== id) : [...chosen.value, id])
 
 export const albums = shallowRef<Album[]>([])
-export type Page = 'library' | 'albums' | 'desk'
+export type Page = 'library' | 'albums' | 'desk' | 'tidy'
 export const page = ref<Page>('library')
 export const album = shallowRef<number | null>(null)
 export const opened = computed(() => albums.value.find((a) => a.id === album.value))
@@ -136,18 +137,19 @@ export async function lookAlbums() {
   albums.value = await api.albums()
   if (album.value !== null && !opened.value) go('albums')
 }
+const lookUntidy = async () => (tidy.value = await api.tidy())
 export async function refresh() {
-  await Promise.all([lookAround(), lookAlbums()])
+  await Promise.all([lookAround(), lookAlbums(), lookUntidy()])
   if (sort.value === 'used' || filter.unused) await search()
 }
 
-async function load() {
+export async function load() {
   const o = await api.open()
   tiles.value = new Map(o.tiles.map((t) => [t.id, t]))
   folders.value = o.folders
   if (picked.value !== null && !tiles.value.has(picked.value)) picked.value = null
   if (many.value.some((id) => !tiles.value.has(id))) choose(many.value.filter((id) => tiles.value.has(id)))
-  await Promise.all([search(), lookAround(), lookAlbums()])
+  await Promise.all([search(), lookAround(), lookAlbums(), lookUntidy()])
 }
 
 export async function add(paths: string[], goal: Goal | null = null) {
