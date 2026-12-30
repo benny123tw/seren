@@ -65,6 +65,7 @@ pnpm app
 | `src-tauri/src/albums.rs` | 合輯和常駐的輪播，同上 |
 | `src-tauri/src/tidy.rs` | 整理頁的查詢、丟垃圾桶、認回檔案，同上 |
 | `src-tauri/src/prefs.rs` | 設定視窗、資料夾、登入時啟動 |
+| `src-tauri/icons/` | 圖示。`Seren.icon` 是 macOS 的分層圖示，打包時自動編譯，要 Xcode 26，沒有的話只會用 `icon.icns`。不要用 `tauri icon` 重做，小圖示會被 macOS 放進灰框。選單列用 `menubar.png`，Windows 系統匣用 `icon.ico` |
 | `src-tauri/src/probe.rs`、`probe/` | 自動檢查用，不會編進正式版。桌面、垃圾桶和登入時啟動都是假的 |
 
 ## 檢查
