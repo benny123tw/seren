@@ -7,13 +7,13 @@ import { folders, load } from './shelf'
 export const WIDTHS = [0, 1920, 2560, 3840]
 export const rule = (width: number) => (width ? `只收寬度 ${width.toLocaleString()} 以上的圖` : '有新圖就加進來')
 
-/** null：這個版本不能用。 */
+/** null: not available in this build. */
 export const login = ref<boolean | null>(null)
 const lookLogin = async () => (login.value = await api.loginOn())
 const lookFolders = async () => (folders.value = await api.folders())
 export const look = async () => void (await Promise.all([lookFolders(), lookSettings(), lookLogin()]))
 
-// mac 的設定是另一個視窗，不用把整面圖牆也讀進來
+// On a Mac the settings are a separate window, which does not need the whole photo wall
 const after = () => (getCurrentWindow().label === 'settings' ? look() : load())
 export const back = () => undo(after)
 

@@ -23,15 +23,15 @@ pub fn desk() -> Option<Desk> {
 
 struct Crate(PathBuf);
 
-/// 有假桌面，其他會動到系統的地方也一定要用假的，放在圖庫旁邊。
+/// With a fake desktop, everything else that touches the system must be fake too, placed next to the library.
 pub fn beside(what: &str) -> Option<PathBuf> {
     std::env::var_os("SEREN_FAKE")?;
-    Some(PathBuf::from(std::env::var_os("SEREN_LIBRARY").expect("假桌面要配暫時的圖庫")).with_extension(what))
+    Some(PathBuf::from(std::env::var_os("SEREN_LIBRARY").expect("a fake desktop needs a temporary library")).with_extension(what))
 }
 
 pub fn bin() -> Option<Can> {
-    let dir = beside("垃圾桶")?;
-    std::fs::create_dir_all(&dir).expect("開不了假垃圾桶");
+    let dir = beside("trash")?;
+    std::fs::create_dir_all(&dir).expect("cannot create the fake trash");
     Some(Box::new(Crate(dir)))
 }
 
@@ -57,9 +57,9 @@ impl Desktop for Fake {
             mm,
         };
         Ok(vec![
-            d("1", "內建顯示器", 0.0, 0.0, (1440.0, 900.0), (2880, 1800), (302.0, 189.0)),
-            d("2", "34 吋超寬螢幕", 1440.0, -300.0, (3440.0, 1440.0), (3440, 1440), (797.0, 334.0)),
-            d("3", "24 吋直立螢幕", 4880.0, -500.0, (1200.0, 1920.0), (1200, 1920), (324.0, 518.0)),
+            d("1", "Built-in Display", 0.0, 0.0, (1440.0, 900.0), (2880, 1800), (302.0, 189.0)),
+            d("2", "34-inch Ultrawide", 1440.0, -300.0, (3440.0, 1440.0), (3440, 1440), (797.0, 334.0)),
+            d("3", "24-inch Portrait", 4880.0, -500.0, (1200.0, 1920.0), (1200, 1920), (324.0, 518.0)),
         ])
     }
     fn current(&self, display: &str) -> Option<PathBuf> {
@@ -74,10 +74,10 @@ impl Desktop for Fake {
     }
 }
 
-/// 視窗擺在最上面，被蓋住時 WebKit 會降速，數字就不準。
+/// The window stays on top: WebKit slows down when covered, which skews the numbers.
 pub fn script(window: WebviewWindowBuilder<'_, Wry, AppHandle>) -> WebviewWindowBuilder<'_, Wry, AppHandle> {
     let Some(f) = std::env::var_os("SEREN_SCRIPT") else { return window };
-    let js = std::fs::read_to_string(f).expect("讀不到腳本");
+    let js = std::fs::read_to_string(f).expect("cannot read the script");
     window.initialization_script(js).incognito(true).always_on_top(true).focused(false)
 }
 
@@ -119,7 +119,7 @@ pub fn reopen() {
     }
 }
 
-/// 真的去按選單，不是假裝收到事件。
+/// Really performs the menu item instead of faking the event.
 #[tauri::command]
 pub fn press(top: String, item: String) -> bool {
     unsafe {
@@ -156,7 +156,7 @@ unsafe fn seek(view: *mut AnyObject, class: &str) -> Option<*mut AnyObject> {
     }
 }
 
-/// 按一下選單列的圖示，從收到滑鼠事件那一步開始都是真的。回傳圖示的位置。
+/// Clicks the menu bar icon; real from the mouse event on. Returns the position of the icon.
 #[tauri::command]
 pub fn poke() -> Option<[f64; 4]> {
     unsafe {
@@ -182,12 +182,12 @@ pub fn poke() -> Option<[f64; 4]> {
 
 #[derive(serde::Serialize)]
 pub struct Stance {
-    /// 系統認為我們在不在最前面。`NSApp.isActive` 只要有視窗收得到鍵盤就是真的，不能用。
+    /// Whether the system considers us frontmost. `NSApp.isActive` is true once any window takes the keyboard, so it is no use.
     active: bool,
-    /// 點小視窗會不會啟動整個 app，看系統記的，不看樣式。
+    /// Whether clicking the popover would activate the whole app, by the system's record rather than the style.
     still: bool,
     dock: bool,
-    /// 螢幕最上面的選單是不是我們的。
+    /// Whether the menu at the top of the screen is ours.
     bar: bool,
     front: i32,
 }
@@ -261,7 +261,7 @@ fn wheel(w: &WebviewWindow, x: f64, y: f64, dy: i32, phase: i64, momentum: i64) 
         let view: *mut AnyObject = v.inner().cast();
         let nil: *mut AnyObject = std::ptr::null_mut();
         let p: NSPoint = msg_send![view, convertPoint: NSPoint::new(x, y), toView: nil];
-        // 事件沒綁視窗時，AppKit 拿螢幕座標當 locationInWindow，所以先換算好。
+        // For an event with no window, AppKit takes screen coordinates as locationInWindow, so convert first.
         let screen_h = CGDisplayBounds(CGMainDisplayID()).size.height;
         let e = CGEventCreateScrollWheelEvent2(std::ptr::null(), 0, 1, dy, 0, 0);
         CGEventSetLocation(e, NSPoint::new(p.x, screen_h - p.y));
@@ -319,15 +319,15 @@ pub async fn snapshot(window: WebviewWindow, out: PathBuf) -> Reply<()> {
         let id: isize = msg_send![win, windowNumber];
         let cg = CGWindowListCreateImage(CGRectNull, 8, id as u32, 1);
         if cg.is_null() {
-            return Err("截不到視窗".to_string());
+            return Err("cannot capture the window".to_string());
         }
         let ok = save_png(cg, &out);
         CFRelease(cg);
-        if ok { Ok(()) } else { Err(format!("寫不進 {}", out.display())) }
+        if ok { Ok(()) } else { Err(format!("cannot write {}", out.display())) }
     })?
 }
 
-// 網頁裡的 requestAnimationFrame 只反映主執行緒，WebKit 的捲動另外跑，兩者要分開看。
+// requestAnimationFrame in the page only reflects the main thread; WebKit scrolls separately, so measure both.
 struct Probe { root: usize, link: usize, height: f64, t0: Instant, out: Vec<(f64, f64)> }
 static PROBE: Mutex<Option<Probe>> = Mutex::new(None);
 
@@ -380,7 +380,7 @@ fn probe_start(w: &WebviewWindow, height: f64) -> Result<(), String> {
     unsafe {
         let mut link = std::ptr::null_mut();
         if CVDisplayLinkCreateWithActiveCGDisplays(&mut link) != 0 {
-            return Err("建不出 CVDisplayLink".into());
+            return Err("cannot create a CVDisplayLink".into());
         }
         *PROBE.lock().unwrap() = Some(Probe { root, link: link as usize, height, t0: Instant::now(), out: vec![] });
         CVDisplayLinkSetOutputCallback(link, tick, std::ptr::null_mut());

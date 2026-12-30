@@ -17,7 +17,7 @@ export function around(all: Box[]): Box {
   const [x, y] = [Math.min(...all.map((b) => b.x)), Math.min(...all.map((b) => b.y))]
   return { x, y, w: Math.max(...all.map((b) => b.x + b.w)) - x, h: Math.max(...all.map((b) => b.y + b.h)) - y }
 }
-/** 一張圖橫跨 `all`，`one` 分到圖的哪一塊。要和 core 的 `display::span` 一致。 */
+/** The part of the picture that `one` gets when it spans `all`. Must match `display::span` in core. */
 export function piece(img: number, all: Box[], one: Box, at: Focus): Box {
   const b = around(all)
   const c = crop(img, b.w / b.h, at)

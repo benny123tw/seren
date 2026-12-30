@@ -134,9 +134,9 @@ fn main() {
     let cache = root().join("cache");
     if !cache.join("manifest.json").exists() {
         let t = Instant::now();
-        println!("產生縮圖…");
+        println!("making thumbnails...");
         gen::generate(&cache, 1204);
-        println!("產生完成，{:.1} 秒", t.elapsed().as_secs_f32());
+        println!("done in {:.1} s", t.elapsed().as_secs_f32());
     }
     CACHE.set(cache).unwrap();
     if std::env::args().any(|a| a == "--gen-only") {
@@ -169,10 +169,10 @@ fn main() {
             }
             let auto = !env("WALL_RUN").is_empty();
             WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
-                .title("Seren 圖牆實驗")
+                .title("Seren photo wall experiment")
                 .inner_size(w, h)
                 .center()
-                .always_on_top(auto) // 被蓋住時 WebKit 會降速，數字就不準
+                .always_on_top(auto) // WebKit slows down when covered, which spoils the numbers
                 .focused(!auto)
                 .build()?;
             let _ = app.get_webview_window("main");

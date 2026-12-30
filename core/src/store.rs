@@ -283,7 +283,7 @@ impl Store {
     }
 
     pub fn set_settings(&self, s: &Settings) -> Result<()> {
-        self.db().execute("INSERT OR REPLACE INTO setting VALUES(1,?1)", [serde_json::to_string(s).expect("設定一定能轉成 JSON")])?;
+        self.db().execute("INSERT OR REPLACE INTO setting VALUES(1,?1)", [serde_json::to_string(s).expect("settings always serialize to JSON")])?;
         Ok(())
     }
 
@@ -305,7 +305,7 @@ impl Store {
         Ok(())
     }
 
-    /// 每個資料夾有幾張。找不到的檔案不算，整個資料夾都不在時才全部算。
+    /// How many pictures each folder has. Missing files don't count, unless the whole folder is gone, then all do.
     pub fn tally(&self) -> Result<HashMap<i64, usize>> {
         let db = self.db();
         let mut q = db.prepare("SELECT f.id,COUNT(*) FROM folder f JOIN image i ON i.folder=f.id AND (i.missing=0 OR f.online=0) GROUP BY f.id")?;
@@ -313,7 +313,7 @@ impl Store {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
-    /// 已經在圖庫裡、不夠寬的也會拿掉，在合輯裡或正掛著的留著。變寬鬆的話要再掃一次才會補進來。
+    /// Narrow pictures already in the library are removed too, except ones in an album or hung. A looser limit needs a rescan to add them back.
     pub fn set_min_width(&self, folder: i64, min_width: u32) -> Result<Vec<Taken>> {
         let mut keep: HashSet<i64> = self.walls()?.into_iter().map(|w| w.image).collect();
         {
@@ -373,7 +373,7 @@ impl Store {
     }
 
     pub fn put_image(&self, path: &Path, folder: Option<i64>, hash: &str, s: Stamp, a: &Analysis, now: Timestamp) -> Result<(i64, bool)> {
-        let palette = serde_json::to_string(&a.palette).expect("主色一定能轉成 JSON");
+        let palette = serde_json::to_string(&a.palette).expect("main colors always serialize to JSON");
         let db = self.db();
         let old: Option<i64> = db.query_row("SELECT id FROM image WHERE path=?1", [text(path)?], |r| r.get(0)).optional()?;
         let id = db.query_row(
@@ -400,7 +400,7 @@ impl Store {
         Ok(n > 0)
     }
 
-    /// 全部改好，或一張都沒改。
+    /// Either everything is changed or nothing is.
     pub fn place(&self, images: &[Image]) -> Result<()> {
         let mut db = self.db();
         let tx = db.transaction()?;
@@ -485,7 +485,7 @@ impl Store {
                 &format!("INSERT INTO image({COLUMNS}) VALUES(?1,?2,(SELECT id FROM folder WHERE id=?3),?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20) ON CONFLICT(id) DO NOTHING"),
                 params![
                     i.id, path, i.folder, i.hash, i.bytes as i64, i.modified, i.width, i.height, i.average.l, i.average.a, i.average.b,
-                    serde_json::to_string(&i.palette).expect("主色一定能轉成 JSON"), i.print.to_bytes(), i.added.as_millisecond(), i.missing,
+                    serde_json::to_string(&i.palette).expect("main colors always serialize to JSON"), i.print.to_bytes(), i.added.as_millisecond(), i.missing,
                     i.used, i.used_at.map(|t| t.as_millisecond()), i.focus.x, i.focus.y, i.hidden
                 ],
             )?;
@@ -519,7 +519,7 @@ impl Store {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
-    /// 回傳這次才加的，復原時交給 `ask_again`。
+    /// Returns only what was added this time; hand it to `ask_again` to undo.
     pub fn keep_both(&self, ids: &[i64]) -> Result<Vec<(i64, i64)>> {
         let (db, mut new) = (self.db(), vec![]);
         for (n, a) in ids.iter().enumerate() {
@@ -551,7 +551,7 @@ impl Store {
     pub fn create_album(&self, name: &str, images: &[i64]) -> Result<i64> {
         let mut db = self.db();
         let tx = db.transaction()?;
-        let plan = serde_json::to_string(&Schedule::default()).expect("排程一定能轉成 JSON");
+        let plan = serde_json::to_string(&Schedule::default()).expect("a schedule always serializes to JSON");
         tx.execute("INSERT INTO album(name,schedule) VALUES(?1,?2)", params![name, plan])?;
         let id = tx.last_insert_rowid();
         append(&tx, id, images)?;
@@ -578,7 +578,7 @@ impl Store {
     }
 
     pub fn set_schedule(&self, id: i64, s: Schedule) -> Result<()> {
-        self.db().execute("UPDATE album SET schedule=?2 WHERE id=?1", params![id, serde_json::to_string(&s).expect("排程一定能轉成 JSON")])?;
+        self.db().execute("UPDATE album SET schedule=?2 WHERE id=?1", params![id, serde_json::to_string(&s).expect("a schedule always serializes to JSON")])?;
         Ok(())
     }
 
@@ -589,7 +589,7 @@ impl Store {
     }
 
     pub fn put_album(&self, g: &Gone) -> Result<()> {
-        let (plan, round) = (serde_json::to_string(&g.album.schedule).expect("排程一定能轉成 JSON"), serde_json::to_string(&g.round).expect("輪播紀錄一定能轉成 JSON"));
+        let (plan, round) = (serde_json::to_string(&g.album.schedule).expect("a schedule always serializes to JSON"), serde_json::to_string(&g.round).expect("a rotation record always serializes to JSON"));
         let mut db = self.db();
         let tx = db.transaction()?;
         tx.execute(
@@ -644,7 +644,7 @@ impl Store {
     }
 
     pub fn turned(&self, album: i64, round: &Round, now: Timestamp) -> Result<()> {
-        let round = serde_json::to_string(round).expect("輪播紀錄一定能轉成 JSON");
+        let round = serde_json::to_string(round).expect("a rotation record always serializes to JSON");
         self.db().execute("UPDATE album SET round=?2,turned=?3 WHERE id=?1", params![album, round, now.as_millisecond()])?;
         Ok(())
     }
@@ -672,7 +672,7 @@ impl Store {
     pub fn set_wall(&self, w: &Wall) -> Result<()> {
         self.db().execute(
             "INSERT OR REPLACE INTO wall VALUES(?1,?2,?3,?4,?5)",
-            params![w.display, serde_json::to_string(&w.target).expect("目標一定能轉成 JSON"), w.image, text(&w.file)?, w.changed.as_millisecond()],
+            params![w.display, serde_json::to_string(&w.target).expect("a target always serializes to JSON"), w.image, text(&w.file)?, w.changed.as_millisecond()],
         )?;
         Ok(())
     }
@@ -682,7 +682,7 @@ impl Store {
         Ok(())
     }
 
-    /// Seren 換掉的那張。別的空間可能還掛著它，不能當成使用者換的。
+    /// The one Seren replaced. Other Spaces may still show it, so it must not count as the user's change.
     pub(crate) fn saw(&self, display: &str, file: &Path) -> Result<()> {
         self.db().execute("INSERT OR IGNORE INTO shown VALUES(?1,?2)", params![display, file.to_string_lossy()])?;
         Ok(())
@@ -698,7 +698,7 @@ impl Store {
         Ok(())
     }
 
-    /// 該換回去、但還沒換成的螢幕。
+    /// Screens that should be put back but haven't been yet.
     pub(crate) fn owe(&self, display: &str, data: &str) -> Result<()> {
         self.db().execute("INSERT OR REPLACE INTO owed VALUES(?1,?2)", [display, data])?;
         Ok(())

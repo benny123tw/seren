@@ -82,11 +82,11 @@ onMounted(async () => {
     await nextTick()
     await api.tryReady()
   } catch (e) {
-    // 面板還沒出現，沒有地方可以按還原
+    // The panel is not visible yet, so there is nowhere to click to go back
     await emit('trouble', e)
     return api.tryEnd(false)
   }
-  // 視窗一出現，系統會把焦點給第一顆按鈕，↩ 就變成按它了
+  // As soon as the window appears the system focuses the first button, and ↩ would press it
   panel.value?.focus()
 })
 onBeforeUnmount(() => window.removeEventListener('keydown', key))

@@ -58,7 +58,7 @@ fn at<'a>(h: &'a State<House>) -> Reply<&'a Home> {
     h.as_ref().map_err(Clone::clone)
 }
 
-/// 不只一個視窗時，一邊改了東西，另一邊要重讀。
+/// With more than one window, a change made in one means the others have to reload.
 fn tell(w: &WebviewWindow) {
     if w.webview_windows().len() > 1 {
         let _ = w.emit("shelf", w.label());
@@ -71,7 +71,7 @@ struct Open {
     folders: Vec<Place>,
 }
 
-// 全部標成 async，在別的執行緒跑。主執行緒要留給系統，見 `Shelf::engine`。
+// All marked async so they run on other threads. The main thread stays free for the system; see `Shelf::engine`.
 
 #[tauri::command(async)]
 fn open(h: State<House>) -> Reply<Open> {
@@ -357,13 +357,13 @@ fn listen(app: &AppHandle) {
         }
     };
     #[cfg(target_os = "macos")]
-    let ears = Events::listen(objc2::MainThreadMarker::new().expect("setup 在主執行緒跑"), on);
+    let ears = Events::listen(objc2::MainThreadMarker::new().expect("setup runs on the main thread"), on);
     #[cfg(windows)]
     let ears = Events::listen(on);
     std::mem::forget(ears);
 }
 
-/// 關掉視窗只是收起來，還在選單列（Windows 是系統匣），輪播才會繼續。
+/// Closing the window only hides it; the app stays in the menu bar (system tray on Windows) so rotation goes on.
 fn linger(w: &WebviewWindow) {
     let me = w.clone();
     w.on_window_event(move |e| {
@@ -375,7 +375,7 @@ fn linger(w: &WebviewWindow) {
     });
 }
 
-/// 登入時打開的只有選單列圖示，主視窗出來了才在 Dock 出現。試看到一半不出來，會擋住桌面。
+/// Opened at login, there is only the menu bar icon; the Dock icon comes with the main window. Not during a try-on: it would cover the desktop.
 fn emerge(app: &AppHandle) -> tauri::Result<()> {
     if app.try_state::<trial::Trial>().is_some_and(|t| t.on()) {
         return Ok(());
@@ -408,7 +408,7 @@ fn main() {
                     Some(b) => r.header("Content-Type", "image/jpeg").header("Cache-Control", "max-age=31536000, immutable").body(b),
                     None => r.status(404).body(vec![]),
                 }
-                .expect("標頭都是固定的"));
+                .expect("the headers are all fixed"));
             });
         })
         .setup(move |app| {
@@ -451,7 +451,7 @@ fn main() {
         probe::snapshot, probe::fling, probe::track, probe::say, probe::quit, probe::full, probe::terminate, probe::reopen, probe::size, probe::press, probe::windows, probe::poke, probe::stance
     ]);
     #[cfg_attr(not(target_os = "macos"), expect(unused_mut))]
-    let mut app = app.build(tauri::generate_context!()).expect("開不起來");
+    let mut app = app.build(tauri::generate_context!()).expect("failed to start");
     #[cfg(target_os = "macos")]
     if quiet {
         app.set_activation_policy(ActivationPolicy::Accessory);

@@ -72,7 +72,7 @@ function fresh() {
   return look().catch(why)
 }
 async function open() {
-  // 讀到新的之前，不能對著上次的畫面按
+  // Until fresh data arrives, nothing can be clicked on the previous picture
   seen.value = null
   await fresh()
   await nextTick()

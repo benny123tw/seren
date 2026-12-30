@@ -46,7 +46,7 @@ fn wheel(w: &WebviewWindow, x: f64, y: f64, dy: i32, phase: i64, momentum: i64) 
         let view: *mut AnyObject = v.inner().cast();
         let nil: *mut AnyObject = std::ptr::null_mut();
         let p: NSPoint = msg_send![view, convertPoint: NSPoint::new(x, y), toView: nil];
-        // 事件沒綁視窗時，AppKit 拿螢幕座標當 locationInWindow，所以先換算好。
+        // For an event without a window, AppKit uses screen coordinates as locationInWindow, so convert them first.
         let screen_h = CGDisplayBounds(CGMainDisplayID()).size.height;
         let e = CGEventCreateScrollWheelEvent2(std::ptr::null(), 0, 1, dy, 0, 0);
         CGEventSetLocation(e, NSPoint::new(p.x, screen_h - p.y));
@@ -128,15 +128,15 @@ pub async fn snapshot(w: WebviewWindow, out: PathBuf) -> Result<String, String> 
         let id: isize = msg_send![win, windowNumber];
         let cg = CGWindowListCreateImage(CGRectNull, 8, id as u32, 1);
         if cg.is_null() {
-            return Err("截不到視窗".to_string());
+            return Err("cannot capture the window".to_string());
         }
         let ok = save_png(cg, &out);
         CFRelease(cg);
-        if ok { Ok(out.display().to_string()) } else { Err("寫不進檔案".to_string()) }
+        if ok { Ok(out.display().to_string()) } else { Err("cannot write the file".to_string()) }
     })?
 }
 
-// 網頁裡的 requestAnimationFrame 只反映主執行緒，WebKit 的捲動另外跑，兩者要分開看。
+// requestAnimationFrame in the page reflects only the main thread. WebKit scrolls elsewhere, so look at the two separately.
 struct Probe { root: usize, link: usize, height: f64, t0: Instant, out: Vec<(f64, f64)> }
 static PROBE: Mutex<Option<Probe>> = Mutex::new(None);
 
@@ -193,7 +193,7 @@ pub fn probe_start(w: &WebviewWindow, height: f64) -> Result<(), String> {
     unsafe {
         let mut link = std::ptr::null_mut();
         if CVDisplayLinkCreateWithActiveCGDisplays(&mut link) != 0 {
-            return Err("建不出 CVDisplayLink".into());
+            return Err("cannot create a CVDisplayLink".into());
         }
         *PROBE.lock().unwrap() = Some(Probe { root, link: link as usize, height, t0: Instant::now(), out: vec![] });
         CVDisplayLinkSetOutputCallback(link, tick, std::ptr::null_mut());

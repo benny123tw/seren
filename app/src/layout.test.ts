@@ -7,7 +7,7 @@ const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647
 const many = Array.from({ length: 1204 }, () => [1.6, 1.778, 2.389, 0.625, 1.5][Math.floor(rnd() * 5)])
 const opts = { width: 1296, target: 142, top: 60, bottom: 146 }
 
-test('每一列都填滿寬度，不重疊，也不超過高度', () => {
+test('every row fills the width without overlaps and within the height', () => {
   const l = layout(many, opts)
   expect(l.rows[0].y).toBe(60)
   l.rows.forEach((r) => {
@@ -25,7 +25,7 @@ test('每一列都填滿寬度，不重疊，也不超過高度', () => {
   expect(l.height).toBeCloseTo(last.y + last.h + 146, 6)
 })
 
-test('倒過來排時，加新的圖不會動到已經排好的列', () => {
+test('in reverse order, new pictures do not move finished rows', () => {
   const flip = { ...opts, flip: true }
   const a = layout(many.slice(0, 600), flip)
   const b = layout(many.slice(0, 640), flip)
@@ -40,7 +40,7 @@ test('倒過來排時，加新的圖不會動到已經排好的列', () => {
   for (let n = 1; n < b.rows.length; n++) expect(b.rows[n].y).toBeGreaterThan(b.rows[n - 1].y)
 })
 
-test('點得到每一張，點在縫裡和外面就沒有', () => {
+test('every picture can be hit, gaps and the outside cannot', () => {
   for (const flip of [false, true]) {
     const l = layout(many, { ...opts, flip })
     l.pos.forEach(([x, y, w, h], k) => expect(hit(l, x + w / 2, y + h / 2)).toBe(k))
@@ -53,7 +53,7 @@ test('點得到每一張，點在縫裡和外面就沒有', () => {
   expect(hit(layout([], opts), 5, 80)).toBe(-1)
 })
 
-test('上下移動會到隔壁列最接近的那張，到頭就停', () => {
+test('moving up or down goes to the nearest picture in the next row and stops at the end', () => {
   const l = layout(many, opts)
   const from = l.rows[4].a + 1
   const to = vertical(l, from, 1)
@@ -63,7 +63,7 @@ test('上下移動會到隔壁列最接近的那張，到頭就停', () => {
   expect(vertical(l, many.length - 1, 1)).toBe(many.length - 1)
 })
 
-test('不管桌布什麼顏色，字和底色都看得清楚', () => {
+test('text stays readable on its background whatever the wallpaper color', () => {
   const lum = (s: string) => {
     const [r, g, b] = s
       .match(/[\d.]+/g)!

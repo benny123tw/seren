@@ -13,17 +13,17 @@ pub struct Display {
     pub id: String,
     pub name: String,
     pub main: bool,
-    /// 系統的排列座標，y 往下。mac 是點，Windows 是像素。
+    /// The system's arrangement coordinates, y pointing down. Points on macOS, pixels on Windows.
     pub frame: Rect,
     pub px: (u32, u32),
     pub mm: (f64, f64),
 }
 
 impl Display {
-    /// 可以拿來計算的實體尺寸。投影機和虛擬螢幕常回報 0，那就當成一般密度的螢幕。
+    /// A physical size usable for calculations. Projectors and virtual screens often report 0; treat those as normal-density screens.
     pub fn physical(&self) -> (f64, f64) {
         let (mut w, mut h) = self.mm;
-        // 轉成直的螢幕，有些系統仍回報橫的尺寸
+        // Some systems still report landscape dimensions for a screen rotated to portrait
         if (w > h) != (self.frame.w > self.frame.h) && w != h {
             (w, h) = (h, w);
         }
@@ -165,7 +165,7 @@ mod tests {
         Display { id: id.into(), name: id.into(), main, frame: Rect { x: f.0, y: f.1, w: f.2, h: f.3 }, px, mm }
     }
     fn near(a: f64, b: f64) {
-        assert!((a - b).abs() < 0.01, "{a} 不等於 {b}");
+        assert!((a - b).abs() < 0.01, "{a} is not equal to {b}");
     }
     fn desk() -> Vec<Display> {
         vec![

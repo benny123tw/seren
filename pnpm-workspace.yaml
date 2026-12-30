@@ -1,4 +1,4 @@
-# 根目錄只用來管 agent skill，版本鎖在 skills-lock.json。換版本：
-#   pnpm exec skills add nextlevelbuilder/ui-ux-pro-max-skill@<版本> -s ui-ux-pro-max -a universal claude-code -y
-# pnpm 看到套件沒變就不跑 prepare，skill 缺檔或換了版本都不會補回來，所以關掉
+# The root only manages the agent skill, pinned in skills-lock.json. To change the version:
+#   pnpm exec skills add nextlevelbuilder/ui-ux-pro-max-skill@<version> -s ui-ux-pro-max -a universal claude-code -y
+# pnpm skips prepare when no package changed, so a missing or updated skill would not be restored. Turn that off
 optimisticRepeatInstall: false

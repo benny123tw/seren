@@ -37,11 +37,11 @@ mod mac {
         }
     }
 
-    /// 要在主執行緒建立，而且主執行緒要有在跑事件迴圈（Tauri 本來就有）。
+    /// Must be created on the main thread, and that thread must be running an event loop (Tauri already does).
     pub struct Events {
         seen: Vec<(Retained<NSNotificationCenter>, Token)>,
         power: Option<CFRetained<CFRunLoopSource>>,
-        /// 電源通知拿著它的位址，要活得比通知久。
+        /// The power notification holds its address, so it must outlive the notification.
         _told: Box<Power>,
     }
 
@@ -52,7 +52,7 @@ mod mac {
         was: Cell<bool>,
     }
 
-    /// 電量每變一格都會來，只有換了電源才轉達。
+    /// Fires on every step of the battery level; only pass on a change of power source.
     extern "C-unwind" fn power(context: *mut c_void) {
         let p = unsafe { &*context.cast::<Power>() };
         let now = on_battery();
@@ -167,10 +167,10 @@ mod win {
         unsafe {
             let (class, app) = (w!("SerenEvents"), GetModuleHandleW(None)?.into());
             RegisterClassW(&WNDCLASSW { lpfnWndProc: Some(hear), hInstance: app, lpszClassName: class, ..Default::default() });
-            // 不能用「只收訊息的視窗」，那種收不到廣播
+            // A "message-only window" won't do: it doesn't receive broadcasts
             let h = CreateWindowExW(WINDOW_EX_STYLE(0), class, class, WS_OVERLAPPED, 0, 0, 0, 0, None, None, Some(app), None)?;
             SetWindowLongPtrW(h, GWLP_USERDATA, (&raw const *ear) as isize);
-            // 新式待機的電腦要登記才會通知；重複的會被 `resident` 併成一次
+            // Modern Standby computers only notify if registered; duplicates are merged into one by `resident`
             let _ = RegisterSuspendResumeNotification(HANDLE(h.0), DEVICE_NOTIFY_WINDOW_HANDLE);
             Ok(h)
         }

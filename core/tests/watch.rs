@@ -15,7 +15,7 @@ fn png(p: &Path, n: u8) {
 
 fn yard() -> Yard {
     let tmp = tempfile::tempdir().unwrap();
-    let pics = tmp.path().join("圖 片"); // 故意不解開 /var 這個捷徑
+    let pics = tmp.path().join("圖 片"); // Chinese folder name on purpose (non-English path); the /var symlink is deliberately left unresolved
     fs::create_dir_all(&pics).unwrap();
     let store = Arc::new(Store::open(&tmp.path().join("lib")).unwrap());
     store.add_folder(&pics, 0).unwrap();
@@ -29,13 +29,13 @@ impl Yard {
             let s = import::run(&store, &[], &Options { threads: 2 }, &Control::default(), &|_| {}).unwrap();
             runs.lock().unwrap().push(s);
         });
-        std::thread::sleep(Duration::from_millis(700)); // 等監看接好，剛建好的資料夾會有舊的動靜
+        std::thread::sleep(Duration::from_millis(700)); // Wait for the watch to attach; a freshly created folder has stale activity
         w
     }
     fn wait(&self, n: usize) -> Duration {
         let start = Instant::now();
         while self.runs.lock().unwrap().len() < n {
-            assert!(start.elapsed() < Duration::from_secs(12), "等不到第 {n} 次：{:?}", self.runs.lock().unwrap());
+            assert!(start.elapsed() < Duration::from_secs(12), "timed out waiting for run {n}: {:?}", self.runs.lock().unwrap());
             std::thread::sleep(Duration::from_millis(20));
         }
         start.elapsed()
@@ -58,19 +58,19 @@ fn new_changed_and_deleted_pictures_are_noticed() {
         png(&y.pics.join(format!("{n}.png")), n);
         std::thread::sleep(Duration::from_millis(15));
     }
-    println!("30 張寫完後 {:?} 收到通知", y.wait(before + 1));
+    println!("notified {:?} after writing 30 pictures", y.wait(before + 1));
     assert_eq!((y.count(), y.total(|s| s.added)), (before + 1, 30));
 
-    fs::create_dir(y.pics.join("深")).unwrap();
-    fs::rename(y.pics.join("0.png"), y.pics.join("深/新名字.png")).unwrap();
+    fs::create_dir(y.pics.join("deep")).unwrap();
+    fs::rename(y.pics.join("0.png"), y.pics.join("deep/new-name.png")).unwrap();
     fs::remove_file(y.pics.join("1.png")).unwrap();
     y.wait(before + 2);
     assert_eq!((y.total(|s| s.moved), y.total(|s| s.missing)), (1, 1));
 
     let n = y.count();
     fs::write(y.pics.join(".DS_Store"), "x").unwrap();
-    fs::write(y.pics.join("筆記.txt"), "x").unwrap();
-    fs::write(y.pics.join("下載中.png.crdownload"), "x").unwrap();
+    fs::write(y.pics.join("notes.txt"), "x").unwrap();
+    fs::write(y.pics.join("downloading.png.crdownload"), "x").unwrap();
     std::thread::sleep(Duration::from_secs(3));
     assert_eq!(y.count(), n);
 }
@@ -79,7 +79,7 @@ fn new_changed_and_deleted_pictures_are_noticed() {
 fn a_slow_copy_ends_up_as_one_good_picture() {
     let y = yard();
     let _w = y.watch();
-    let (full, to) = (y._tmp.path().join("full.png"), y.pics.join("慢慢來.png"));
+    let (full, to) = (y._tmp.path().join("full.png"), y.pics.join("slow.png"));
     png(&full, 7);
     let b = fs::read(&full).unwrap();
     fs::write(&to, &b[..b.len() / 2]).unwrap();
@@ -88,7 +88,7 @@ fn a_slow_copy_ends_up_as_one_good_picture() {
     fs::write(&to, &b).unwrap();
     let n = y.count();
     y.wait(n + 1);
-    assert_eq!((y.total(|s| s.added), y.store.images().unwrap().len()), (1, 1), "寫完後要重讀，不能一直當成壞的");
+    assert_eq!((y.total(|s| s.added), y.store.images().unwrap().len()), (1, 1), "must be read again once written, not stay broken");
 }
 
 #[test]
@@ -98,13 +98,13 @@ fn a_folder_that_leaves_and_returns_is_watched_again() {
     let _w = y.watch();
     import::run(&y.store, &[], &Options { threads: 1 }, &Control::default(), &|_| {}).unwrap();
 
-    let away = y._tmp.path().join("別的名字");
+    let away = y._tmp.path().join("other-name");
     let n = y.count();
     fs::rename(&y.pics, &away).unwrap();
     y.wait(n + 1);
     std::thread::sleep(Duration::from_secs(1));
     assert!(!y.store.folders().unwrap()[0].online);
-    assert!(y.store.images().unwrap()[0].missing, "上一層還在，是資料夾被改名，不是硬碟沒接上");
+    assert!(y.store.images().unwrap()[0].missing, "the parent is still there: the folder was renamed, not the drive unplugged");
 
     let n = y.count();
     fs::rename(&away, &y.pics).unwrap();
@@ -115,14 +115,14 @@ fn a_folder_that_leaves_and_returns_is_watched_again() {
     let n = y.count();
     png(&y.pics.join("b.png"), 2);
     y.wait(n + 1);
-    assert_eq!(y.store.images().unwrap().len(), 2, "回來之後要繼續監看");
+    assert_eq!(y.store.images().unwrap().len(), 2, "watching must continue after it returns");
 }
 
 #[test]
 fn folders_can_be_added_and_dropped_while_running() {
     let y = yard();
     let w = y.watch();
-    let more = y._tmp.path().join("另一個");
+    let more = y._tmp.path().join("another");
     fs::create_dir(&more).unwrap();
     y.store.add_folder(&more, 0).unwrap();
     w.set(vec![more.clone()]);
@@ -134,16 +134,16 @@ fn folders_can_be_added_and_dropped_while_running() {
     let n = y.count();
     png(&y.pics.join("b.png"), 2);
     std::thread::sleep(Duration::from_secs(3));
-    assert_eq!(y.count(), n, "拿掉的資料夾不再監看");
+    assert_eq!(y.count(), n, "a dropped folder is no longer watched");
     drop(w);
     png(&more.join("c.png"), 3);
     std::thread::sleep(Duration::from_secs(3));
-    assert_eq!(y.count(), n, "停掉之後不再通知");
+    assert_eq!(y.count(), n, "no more notifications after stopping");
 }
 
 #[cfg(target_os = "macos")]
 #[test]
-#[ignore = "會掛載一個暫時的磁碟映像"]
+#[ignore = "mounts a temporary disk image"]
 fn a_drive_can_be_ejected_and_plugged_back_in() {
     use std::process::Command;
     let run = |a: &[&str]| assert!(Command::new("hdiutil").args(a).output().unwrap().status.success(), "{a:?}");
@@ -154,7 +154,7 @@ fn a_drive_can_be_ejected_and_plugged_back_in() {
     let plug = || run(&["attach", "-nobrowse", &dmg]);
     let eject = || run(&["detach", &vol]);
     plug();
-    let pics = PathBuf::from(&vol).join("桌布");
+    let pics = PathBuf::from(&vol).join("wallpapers");
     fs::create_dir(&pics).unwrap();
     png(&pics.join("a.png"), 1);
     y.store.add_folder(&pics, 0).unwrap();
@@ -165,18 +165,18 @@ fn a_drive_can_be_ejected_and_plugged_back_in() {
 
     let n = y.count();
     eject();
-    println!("退出後 {:?} 發現", y.wait(n + 1));
+    println!("noticed {:?} after ejecting", y.wait(n + 1));
     std::thread::sleep(Duration::from_secs(1));
     let i = &y.store.images().unwrap()[0];
-    assert!(!y.store.folders().unwrap()[1].online && !i.missing, "硬碟沒接上，圖不算不見");
+    assert!(!y.store.folders().unwrap()[1].online && !i.missing, "an unplugged drive does not make pictures missing");
 
     let n = y.count();
     plug();
-    println!("插回後 {:?} 發現", y.wait(n + 1));
+    println!("noticed {:?} after plugging back in", y.wait(n + 1));
     std::thread::sleep(Duration::from_secs(6));
     let n = y.count();
     png(&pics.join("b.png"), 2);
-    println!("新圖 {:?} 後發現", y.wait(n + 1));
+    println!("new picture noticed after {:?}", y.wait(n + 1));
     eject();
     assert_eq!(y.store.images().unwrap().len(), 2);
 }

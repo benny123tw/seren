@@ -15,7 +15,7 @@ const BASE = 100
 const OVER = 0.4
 const SETTLE = 150
 const BUDGET = 40
-/** 底圖每一塊多高。太高的圖層會被 WebKit 切成小塊隨捲隨畫，甩快了會露白。 */
+/** Height of each piece of the backdrop. WebKit cuts taller layers into tiles drawn while scrolling, and a fast flick shows gaps. */
 const CHUNK = 1000
 
 const div = (cls: string, parent: HTMLElement) => {

@@ -2,7 +2,7 @@ use crate::{Result, display::Display};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
-/// 使用者自己的桌布怎麼擺：填滿、置中、底色。`scale` 是系統自己的編號。
+/// How the user laid out their own wallpaper: fill, center, background color. `scale` is the system's own number.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Style {
     pub scale: i64,
@@ -20,18 +20,18 @@ pub trait Desktop {
     fn set_styled(&self, display: &str, file: &Path, _style: &Style) -> Result<()> {
         self.set(display, file)
     }
-    /// 所有螢幕只能用同一種擺法。
+    /// All screens have to share one style.
     fn one_style(&self) -> bool {
         false
     }
-    /// 同一個螢幕有好幾個空間，`current` 只問得到現在這個。
+    /// One screen has several Spaces, and `current` can only ask about the one showing now.
     fn spaces(&self) -> bool {
         false
     }
     fn shows(&self, _file: &Path) -> bool {
         true
     }
-    /// 換鎖定畫面。mac 的鎖定畫面本來就跟著桌面，不用做事。
+    /// Changes the lock screen. The macOS lock screen already follows the desktop, so there is nothing to do.
     fn lock(&self, _file: &Path) -> Result<()> {
         Ok(())
     }
@@ -67,10 +67,10 @@ mod mac {
         fn CFUUIDCreateString(alloc: *const CFType, uuid: &CFType) -> Option<NonNull<CFString>>;
     }
 
-    /// 可以在任何執行緒用。AppKit 規定要在主執行緒做，所以會轉過去、等它做完再回來，
-    /// 主執行緒要有在跑事件迴圈（Tauri 本來就有）。
+    /// Can be used on any thread. AppKit requires the main thread, so calls hop there and return once done;
+    /// the main thread must be running an event loop (Tauri already does).
     ///
-    /// 系統的限制：換桌布只影響每個螢幕目前的「空間」，其他空間要等切過去時再補。
+    /// A system limit: changing the wallpaper only affects each screen's current Space; other Spaces are filled in when switched to.
     pub struct Mac;
 
     fn screens(main: MainThreadMarker) -> Vec<(CGDirectDisplayID, String, Retained<NSScreen>)> {
@@ -88,7 +88,7 @@ mod mac {
         screens(main).into_iter().find(|s| s.1 == display).map(|s| s.2)
     }
 
-    /// 編號重插就會變，UUID 不會。
+    /// The number changes on replug, the UUID doesn't.
     fn uuid(id: CGDirectDisplayID) -> Option<String> {
         unsafe {
             let u = CFRetained::from_raw(CGDisplayCreateUUIDFromDisplayID(id)?);
@@ -111,7 +111,7 @@ mod mac {
                             name: s.localizedName().to_string(),
                             main: CGDisplayIsMain(id),
                             frame: Rect { x: b.origin.x, y: b.origin.y, w: b.size.width, h: b.size.height },
-                            // 轉成直的時候，顯示模式可能還是回報橫的；方向以排列為準
+                            // When rotated to portrait, the display mode may still report landscape; the arrangement decides the orientation
                             px: match px {
                                 (0, _) | (_, 0) => points,
                                 (w, h) if (w > h) != (points.0 > points.1) => (h, w),
@@ -156,7 +156,7 @@ mod mac {
         fn set_styled(&self, display: &str, file: &Path, style: &Style) -> Result<()> {
             run_on_main(|m| {
                 let screen = screen(m, display).ok_or_else(|| Error::NotFound(format!("螢幕 {display}")))?;
-                // 檔案不在時系統有時照樣說成功，然後畫面變成純色
+                // When the file is gone the system sometimes still reports success, and the screen turns a solid color
                 if !file.exists() {
                     return Err(Error::Missing(file.into()));
                 }
@@ -219,7 +219,7 @@ mod win {
             for i in 0..unsafe { w.GetMonitorDevicePathCount() }.map_err(refused)? {
                 let Ok(id) = (unsafe { w.GetMonitorDevicePathAt(i) }) else { continue };
                 let id = taken(id);
-                // 以前接過、現在沒接的螢幕也會列出來，但沒有範圍
+                // Screens connected before but not now are listed too, but have no bounds
                 let Ok(r) = (unsafe { w.GetMonitorRECT(&HSTRING::from(&id)) }) else { continue };
                 let (wide, high) = (r.right - r.left, r.bottom - r.top);
                 if wide <= 0 || high <= 0 {
@@ -274,7 +274,7 @@ mod win {
             }
         }
 
-        /// WebP、AVIF、HEIC 要看電腦裝了什麼，不冒險。
+        /// WebP, AVIF and HEIC depend on what the computer has installed, so don't risk it.
         fn shows(&self, file: &Path) -> bool {
             file.extension().is_some_and(|e| ["jpg", "jpeg", "png", "bmp"].contains(&e.to_string_lossy().to_lowercase().as_str()))
         }

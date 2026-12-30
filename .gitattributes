@@ -1,2 +1,2 @@
-# Windows 上也用 LF，不然 oxfmt 會說每個檔案都沒排好
+# LF on Windows too, or oxfmt reports every file as unformatted
 * text=auto eol=lf

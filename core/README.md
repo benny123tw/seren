@@ -1,82 +1,82 @@
 # seren-core
 
-Seren 重做版的核心：圖庫、匯入、螢幕、輪播。不含介面，也不依賴 Tauri。自己是一個 workspace。
+The core of the Seren rewrite: library, import, screens, rotation. It has no interface and does not depend on Tauri. It is a workspace of its own.
 
 ```bash
 cargo test
 ```
 
-另外兩個會用到真的垃圾桶和暫時的磁碟映像，平常略過，要跑加上 `-- --ignored`。改到 Windows 的部分時，用 `./check-windows.sh` 在 mac 上檢查能不能編譯。
+Two more tests use the real trash and a temporary disk image; they are skipped by default, and `-- --ignored` runs them. After changing the Windows parts, use `./check-windows.sh` to check on a Mac that they compile.
 
-## 模組
+## Modules
 
-| 檔案 | 做什麼 |
+| File | What it does |
 |---|---|
-| `store` | SQLite 圖庫和設定。只記檔案位置，不搬、不改名、不刪使用者的檔案 |
-| `import` | 掃資料夾、背景讀圖，可暫停、繼續、停止 |
-| `watch` | 監看資料夾，有動靜就說該重掃了 |
-| `decode`、`analyze` | 解碼、縮圖（高 128／320／640）、平均色、主色、比對指紋 |
-| `search`、`duplicates` | 篩選排序、找顏色相近的圖、找同一張圖的不同版本 |
-| `display`、`render` | 裁切、照實際公釐橫跨多個螢幕、輸出裁好的圖和看大圖用的圖 |
-| `rotate` | 什麼時候換、下一張是哪張 |
-| `engine` | 掛圖、掛合輯、橫跨、試看、復原、丟垃圾桶、輪播 |
-| `resident` | 常駐的迴圈：到時間換圖，系統有動靜就補上 |
-| `desktop`、`events`、`trash`、`login` | 作業系統：桌布和螢幕、系統通知、垃圾桶、登入時啟動。mac 和 Windows 各一份 |
+| `store` | SQLite library and settings. Only records where files are; never moves, renames or deletes the user's files |
+| `import` | Scans folders and reads pictures in the background; can pause, resume and stop |
+| `watch` | Watches folders and says when to scan again |
+| `decode`, `analyze` | Decoding, thumbnails (128/320/640 high), average color, main colors, comparison fingerprint |
+| `search`, `duplicates` | Filtering and sorting, finding pictures with similar colors, finding different versions of one picture |
+| `display`, `render` | Cropping, spanning several screens by their real millimeters, writing the cropped pictures and the ones for the big picture view |
+| `rotate` | When to change, and which picture comes next |
+| `engine` | Hanging pictures and albums, span, try-on, undo, trashing, rotation |
+| `resident` | The resident loop: changes pictures on time and catches up when the system reports something |
+| `desktop`, `events`, `trash`, `login` | The operating system: wallpaper and screens, system notifications, trash, start at login. One version each for macOS and Windows |
 
-## 介面怎麼接
+## Connecting the interface
 
-- `Watch::start` 要給圖庫的資料夾（`Store::dir`），裡面的動靜不算。它一開始不會叫，先自己跑一次 `import::run`，之後在它的回呼裡跑就好，不會同時跑兩個。增減資料夾後要叫 `Watch::set`。
-- `import::run` 會擋住執行緒，放背景跑；`Control` 給介面按暫停。
-- 不在圖庫裡的桌布用 `import::look` 取縮圖和顏色，不會加進圖庫；`import::count` 數資料夾裡有幾張。
-- 要知道螢幕現在掛哪張，用 `Engine::current`，不要直接問 `Desktop`。
-- 圖牆在 [`app/`](../app/README.md)，接法看 `app/src-tauri/src/shelf.rs`。
-- 常駐：把 `Events::listen` 收到的包成 `Note::System` 丟進 channel，另一條執行緒跑 `resident::run`。mac 的 `Events` 要在主執行緒建立。擺法可以照抄 `examples/try.rs` 的 `resident`。
-- 掛了別的、改了排程、結束試看或用 `Engine::configure` 改了設定之後，送一次 `Note::Changed`。
-- 介面不要在主執行緒上鎖 `Engine`，會卡死：mac 換桌布要等主執行緒，而那時引擎正鎖著。
-- 試看：`Engine::try_on` 可以一直換，最後叫 `try_back` 或 `try_keep`。啟動時叫一次 `try_recover`，上次試看到一半當掉的話會換回來。當下換不回去的（螢幕或硬碟拔掉了、系統拒絕、mac 上試看的空間不在眼前）記在圖庫裡，之後 `signal` 時再試，`resident::run` 開始時和閒著時也會試。系統說不出原本是哪張圖（例如純色）就回 `Error::Original`。
-- 復原：移除用 `Store::put_back`（整個資料夾的話先 `put_folder`），垃圾桶用 `Engine::untrash`，掛圖用 `Engine::undo`，「兩張都留」用 `ask_again`。
-- 檔案搬走了，用 `import::relink` 指出新位置，復原用 `Store::place`。整個資料夾搬走的話，先叫 `Store::move_folder`。
-- 改資料夾的寬度限制用 `Store::set_min_width`，回傳拿掉的圖，之後要再掃一次。復原是改回原本的寬度，再把拿掉的 `put_back`。
-- 正在讀的資料夾可以直接移除，還沒讀到的會跳過。
-- 登入時啟動用 `Login`，打開時會帶著 `login::QUIET`，介面看到它就不要跳出視窗。
-- 改了裁切位置或螢幕間隔之後，叫一次 `Engine::refit`，正掛著那張的螢幕才會重裁。
-- 全部同一張用 `Engine::hang_all`，橫跨用 `hang_span`。有一個螢幕掛不上，其他的也會換回去。
-- mac 換完桌布要 0.2 到 0.3 秒才問得到新的（2026-12-29 實測），`Engine` 和 `resident` 都已經處理。
+- Give `Watch::start` the library's folder (`Store::dir`); activity inside it doesn't count. It doesn't fire at the start, so run `import::run` yourself once, and after that only in its callback, so two never run at once. Call `Watch::set` after adding or removing folders.
+- `import::run` blocks the thread, so run it in the background; `Control` lets the interface pause it.
+- For a wallpaper that isn't in the library, use `import::look` to get its thumbnail and colors without adding it; `import::count` counts the pictures in a folder.
+- To know which picture a screen is showing, use `Engine::current`; don't ask `Desktop` directly.
+- The photo wall is in [`app/`](../app/README.md); see `app/src-tauri/src/shelf.rs` for how it connects.
+- Staying resident: wrap what `Events::listen` receives in `Note::System`, send it into a channel, and run `resident::run` on another thread. On macOS, `Events` must be created on the main thread. `resident` in `examples/try.rs` shows a setup you can copy.
+- After hanging something else, changing a schedule, ending a try-on or changing settings with `Engine::configure`, send one `Note::Changed`.
+- The interface must not lock `Engine` on the main thread, or it deadlocks: changing the wallpaper on macOS waits for the main thread while the engine is locked.
+- Try-on: `Engine::try_on` can switch as often as you like; finish with `try_back` or `try_keep`. Call `try_recover` once at startup, which changes back if the last run crashed mid try-on. What can't be changed back right then (screen or drive unplugged, the system refuses, the try-on's Space on macOS isn't showing) is recorded in the library and retried on later `signal` calls; `resident::run` also retries when it starts and when idle. If the system can't say which picture was there originally (a solid color, for example), it returns `Error::Original`.
+- Undo: use `Store::put_back` for a removal (`put_folder` first for a whole folder), `Engine::untrash` for trash, `Engine::undo` for hanging, and `ask_again` for Keep both (兩張都留).
+- When a file has been moved, point to its new location with `import::relink`, and undo with `Store::place`. If a whole folder has moved, call `Store::move_folder` first.
+- Change a folder's width limit with `Store::set_min_width`; it returns the pictures it removed, and you need to scan again afterwards. To undo, set the old width back and `put_back` the removed ones.
+- A folder that is being read can be removed directly; whatever hasn't been read yet is skipped.
+- Start at login uses `Login`; it opens the app with `login::QUIET`, and when the interface sees that it shouldn't show a window.
+- After changing a crop position or the screen gap, call `Engine::refit` once so screens currently showing that picture are cropped again.
+- Use `Engine::hang_all` for the same picture everywhere and `hang_span` to span. If one screen can't be changed, the others are changed back too.
+- On macOS, the new wallpaper can only be read back 0.2 to 0.3 s after changing it (measured 2026-12-29); `Engine` and `resident` already handle this.
 
-## 先這樣定的
+## Decided for now
 
-設計稿沒寫，改起來都只動一個地方：
+The design doesn't cover these; changing any of them touches only one place:
 
-- 早上是 7 點，晚上是 19 點到 6 點（`rotate.rs`）。
-- 相鄰螢幕的畫面之間隔 16 公釐（`Settings::gap`）。系統不提供邊框寬度，要讓使用者能調。
-- 新合輯預設每天早上換、不照順序、晚上只挑暗的。
-- 「每次喚醒」是電腦從睡眠醒來，只有螢幕變暗再亮不算。
-- 用電池時錯過的那次，插上電源後補換一張。
-- 資料夾安靜 1.5 秒才重掃；一直有動靜時最久 20 秒掃一次（`watch.rs`）。
-- 正掛著的圖被丟進垃圾桶時，桌面先留著一份備份，不會變空白。
+- Morning is 7 o'clock; evening is from 19 to 6 (`rotate.rs`).
+- The pictures on adjacent screens are 16 mm apart (`Settings::gap`). The system doesn't give bezel widths, so the user must be able to adjust it.
+- A new album by default changes every morning, goes out of order, and picks only dark pictures in the evening.
+- On every wake (每次喚醒電腦) means the computer waking from sleep; the screen merely dimming and lighting up again doesn't count.
+- A change missed while on battery is made up once power is plugged in.
+- A folder is rescanned only after 1.5 s of quiet; with constant activity, at most every 20 s (`watch.rs`).
+- When the hung picture is trashed, the desktop keeps a copy for now, so it doesn't go blank.
 
-## 已知限制
+## Known limits
 
-- 重複比對找不到裁切過的版本。
-- 移過焦點和橫跨的圖會重新輸出成 sRGB，廣色域會少掉一些。沒移焦點的直接用原檔，不受影響。
-- 切換空間時會補回 Seren 記得的那張，所以 Seren 開著時，使用者自己在系統設定換的會被蓋掉。可以用 `Settings::follow_spaces` 關掉。關著的時候換的不會：啟動時先核對，換過的螢幕就不再管（掛著合輯的除外）。例外是 mac 上換回 Seren 掛圖之前的那張：系統只說得出現在這個空間，分不出是使用者換的，還是這個空間還沒補到，一律當成還沒補到。
-- Windows 的顯示方式（填滿、置中）是所有螢幕共用的，別的螢幕還掛著 Seren 的圖時，復原只換回圖，不換回顯示方式。
-- 原本是動態或空拍桌布時，「復原」只能換回靜態圖。
-- `Engine::trash` 丟掉的圖如果在合輯裡，合輯就少一張。整理重複時換成留下的那張，是 `app/` 做的。
-- 裁好的桌布和舊縮圖會一直留在圖庫資料夾裡，還沒有清理。
-- mac 最多同時監看約二十個資料夾，再多的改成每分鐘掃一次。網路磁碟上別台電腦做的改動，系統不一定會通知。
+- Duplicate detection doesn't find cropped versions.
+- Pictures with a moved focus point and spanned pictures are re-encoded as sRGB, losing some of a wide gamut. Those without a moved focus use the original file and are unaffected.
+- Switching Spaces puts back the picture Seren remembers, so while Seren is open, what the user sets in System Settings gets overwritten. `Settings::follow_spaces` turns this off. Changes made while Seren is closed are not overwritten: at startup it checks first and leaves changed screens alone from then on (except those with an album). The exception is a Mac screen changed back to the picture from before Seren hung one: the system only reports the current Space, so there is no telling whether the user changed it or this Space just hasn't been filled in yet, and it is always treated as the latter.
+- The Windows display style (fill, center) is shared by all screens; while another screen still shows a Seren picture, undo brings back the picture only, not the style.
+- If the original was a dynamic or aerial wallpaper, Undo (復原) can only bring back a still picture.
+- If a picture dropped by `Engine::trash` is in an album, the album has one picture fewer. Swapping in the kept one when tidying duplicates is done by `app/`.
+- Cropped wallpapers and old thumbnails stay in the library folder; nothing cleans them up yet.
+- On macOS, at most about twenty folders are watched at once; the rest are scanned once a minute instead. The system may not report changes made by other computers on a network drive.
 
-## 還沒在真的環境試過
+## Not yet tried for real
 
-**mac**
-- 兩個以上的螢幕、真的切換空間、真的睡眠和拔電源。通知的接法用假發的通知試過，後面的反應用假的桌面試過。
-- WebP 和 AVIF 原檔直接當桌布。
+**macOS**
+- Two or more screens, real Space switching, real sleep and unplugging the power. The notification wiring was tried with faked notifications, and the reactions with a fake desktop.
+- WebP and AVIF originals set directly as wallpaper.
 
-**Windows**：`cargo test` 在 GitHub Actions 的 Windows 上通過（2026-12-31），包括真的監看資料夾。其他用到系統功能的地方（桌布、螢幕、鎖定畫面、系統解碼、系統通知、登入時啟動、資源回收筒）沒有測到，只確認過能編譯。要有 Windows 電腦才能試，先看這些：
-- 換桌布、螢幕列表和實體尺寸。`cargo run --example try -- <圖庫資料夾> screens` 只讀不改。
-- 開了好幾個虛擬桌面時，換的是目前這個還是全部。文件沒寫。
-- 鎖定畫面：沒打包成 MSIX 的程式能不能換。
-- HEIC 和 AVIF 靠系統解碼，要裝擴充。方向和顏色對不對、缺擴充時會不會正確說明。
-- 資源回收筒丟進去再拿回來：`cargo test --test library -- --ignored`。
-- 監看外接硬碟時，會不會害它不能安全移除。
-- 其他格式的圖不看色彩描述，廣色域的縮圖會偏淡。
+**Windows**: `cargo test` passes on Windows in GitHub Actions (2026-12-31), including real folder watching. The other parts that use system features (wallpaper, screens, lock screen, system decoding, system notifications, start at login, Recycle Bin) are not covered; they are only confirmed to compile. Trying them needs a Windows computer; check these first:
+- Changing the wallpaper, the screen list and physical sizes. `cargo run --example try -- <library-dir> screens` only reads.
+- With several virtual desktops open, whether it changes the current one or all of them. The docs don't say.
+- Lock screen: whether a program not packaged as MSIX can change it.
+- HEIC and AVIF rely on system decoding and need extensions installed. Whether orientation and color are right, and whether a missing extension is explained correctly.
+- Putting files into the Recycle Bin and taking them back: `cargo test --test library -- --ignored`.
+- Whether watching an external drive prevents it from being safely removed.
+- Color profiles are ignored for other picture formats, so wide-gamut thumbnails look washed out.

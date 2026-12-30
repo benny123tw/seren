@@ -133,7 +133,7 @@ pub fn run(store: &Store, files: &[PathBuf], opts: &Options, ctl: &Control, on: 
                             drop(t);
                             on(e);
                         }
-                        // 讀到一半，資料夾被移除了
+                        // The folder was removed while being read
                         Err(_) if left() => on(Event::Skipped { path: job.path.clone(), why: Skip::Removed }),
                         Err(e) => {
                             fatal.lock().unwrap().get_or_insert(e);
@@ -165,7 +165,7 @@ fn scan(store: &Store, files: &[PathBuf], sum: &mut Summary) -> Result<(Vec<Job>
         if own.has(&path) {
             return;
         }
-        // 圖庫只存得下 Unicode 的路徑
+        // The library can only store Unicode paths
         if path.to_str().is_none() {
             sum.failed += 1;
             return;
@@ -240,8 +240,8 @@ fn scan(store: &Store, files: &[PathBuf], sum: &mut Summary) -> Result<(Vec<Job>
     Ok((jobs, gone))
 }
 
-/// 使用者指出 `from` 搬到 `to` 了，兩個都是檔案或都是資料夾。一起搬走的也認回來。
-/// 回傳改之前的樣子，復原時交給 `Store::place`。
+/// The user says `from` moved to `to`, both files or both folders. Others moved along with it are recognized too.
+/// Returns how things were before; hand that to `Store::place` to undo.
 pub fn relink(store: &Store, from: &Path, to: &Path) -> Result<Vec<Image>> {
     let (all, folders) = (store.images()?, store.folders()?);
     let (mut old, mut new) = (from, to);
@@ -257,7 +257,7 @@ pub fn relink(store: &Store, from: &Path, to: &Path) -> Result<Vec<Image>> {
     let (mut was, mut now) = (vec![], vec![]);
     for i in all.iter().filter(|i| away(i)) {
         let Ok(rest) = i.path.strip_prefix(old) else { continue };
-        // 接上空的一段會多一條斜線
+        // Joining an empty rest would add a trailing slash
         let path = if rest.as_os_str().is_empty() { new.to_path_buf() } else { new.join(rest) };
         let Some(meta) = fs::metadata(&path).ok().filter(|m| m.is_file()) else { continue };
         let stamp = Stamp::of(&meta);
@@ -278,8 +278,8 @@ pub fn relink(store: &Store, from: &Path, to: &Path) -> Result<Vec<Image>> {
 
 pub fn unplugged(folder: &Path) -> bool {
     match folder.parent() {
-        None => true, // Windows 的 `E:\`
-        // mac 把每顆外接硬碟掛在這裡，硬碟拔掉後這一層還在
+        None => true, // Windows' `E:\`
+        // macOS mounts every external drive here, and this level stays after the drive is unplugged
         Some(p) if cfg!(target_os = "macos") && p == Path::new("/Volumes") => true,
         Some(p) => !p.is_dir(),
     }
@@ -289,7 +289,7 @@ fn lost(p: &Path) -> bool {
     matches!(p.try_exists(), Ok(false))
 }
 
-/// 只改了大小寫。不分大小寫的磁碟上，用舊名字還是找得到。
+/// Only the case changed. On a case-insensitive disk the old name still finds it.
 fn recased(old: &Path, new: &Path) -> bool {
     let low = |p: &Path| p.to_string_lossy().to_lowercase();
     low(old) == low(new) && old.canonicalize().is_ok_and(|o| new.canonicalize().is_ok_and(|n| o == n))
@@ -301,7 +301,7 @@ pub(crate) fn wanted(p: &Path) -> bool {
     !name.starts_with('.') && !pack.iter().any(|x| name.to_lowercase().ends_with(x))
 }
 
-/// 圖庫自己的資料夾。裡面的縮圖和裁好的桌布不能再收進來。
+/// The library's own folder. The thumbnails and cropped wallpapers in it must not be imported.
 pub(crate) struct Own([PathBuf; 2]);
 
 impl Own {
@@ -313,7 +313,7 @@ impl Own {
     }
     pub(crate) fn has(&self, p: &Path) -> bool {
         let [given, real] = &self.0;
-        // 資料夾可能是從捷徑走進來的，路徑看起來就不一樣
+        // The folder may have been reached through a symlink, so the path looks different
         p.starts_with(given) || p.starts_with(real) || p.file_name() == real.file_name() && p.canonicalize().is_ok_and(|p| p == *real)
     }
 }
@@ -322,7 +322,7 @@ pub(crate) fn is_image(p: &Path) -> bool {
     p.extension().is_some_and(|e| EXTENSIONS.contains(&e.to_string_lossy().to_lowercase().as_str()))
 }
 
-/// 還沒下載的 iCloud 或 OneDrive 檔案一讀就會觸發下載，可能是好幾 GB。
+/// Reading an iCloud or OneDrive file that isn't downloaded yet triggers the download, possibly several GB.
 fn in_cloud(_meta: &fs::Metadata) -> bool {
     #[cfg(windows)]
     {

@@ -4,7 +4,7 @@ use seren_core::login::Login;
 use tauri::Manager;
 use tauri::{AppHandle, State, WebviewWindow};
 
-/// mac 的設定是另一個視窗，Windows 是主視窗裡的一頁。
+/// Settings are a separate window on macOS and a page in the main window on Windows.
 pub const WINDOW: &str = "settings";
 
 #[tauri::command(async)]
@@ -21,14 +21,14 @@ pub fn narrow(w: WebviewWindow, h: State<House>, folder: i64, width: u32) -> Rep
     Ok(n)
 }
 
-/// 開發版要靠開發伺服器才有畫面，登入時打開也沒用，所以沒有。
+/// A dev build needs the dev server to show anything, so starting it at login is useless and not offered.
 pub fn login(app: &AppHandle) -> Option<Login> {
     if tauri::is_dev() {
         return None;
     }
     let id = &app.config().identifier;
     #[cfg(all(feature = "probe", target_os = "macos"))]
-    if let Some(dir) = crate::probe::beside("登入") {
+    if let Some(dir) = crate::probe::beside("login") {
         return Login::at(&dir, id).ok();
     }
     Login::new(id).ok()
@@ -45,7 +45,7 @@ pub fn login_set(app: AppHandle, on: bool) -> Reply<()> {
     Ok(l.set(on)?)
 }
 
-/// 建好之後先藏著，網頁畫好了自己打開。
+/// Built hidden; the page shows itself once it has drawn.
 #[tauri::command(async)]
 pub fn prefs(app: AppHandle) -> Reply<()> {
     #[cfg(target_os = "macos")]
@@ -60,11 +60,11 @@ fn open(app: &AppHandle) -> tauri::Result<()> {
     use std::sync::Mutex;
     use tauri::{LogicalPosition, TitleBarStyle, WebviewUrl, WebviewWindowBuilder};
     const SIZE: (f64, f64) = (660.0, 488.0);
-    // 同時建兩個同名的視窗，Tauri 不會擋
+    // Tauri does not stop two windows with the same name from being built at once
     static ONE: Mutex<()> = Mutex::new(());
     let _one = hold(&ONE);
     if let Some(w) = app.get_webview_window(WINDOW) {
-        // 還沒打開的話，它畫好會自己打開
+        // If it is not shown yet, it will show itself once it has drawn
         return if w.is_visible()? { w.set_focus() } else { Ok(()) };
     }
     let w = WebviewWindowBuilder::new(app, WINDOW, WebviewUrl::App("index.html".into()))
@@ -80,7 +80,7 @@ fn open(app: &AppHandle) -> tauri::Result<()> {
     let main = app.get_webview_window("main").filter(|w| w.is_visible().unwrap_or(false));
     let w = match main.and_then(|m| Some((m.outer_position().ok()?, m.outer_size().ok()?, m.scale_factor().ok()?))) {
         Some((p, s, k)) => w.position((p.x as f64 + s.width as f64 / 2.0) / k - SIZE.0 / 2.0, (p.y as f64 + s.height as f64 / 2.0) / k - SIZE.1 / 2.0),
-        // 沒給位置，系統會放在中間偏上。center() 會去問主螢幕，有些螢幕問了會當掉（tao 0.38.1）
+        // With no position, the system puts it a bit above center. center() asks for the primary monitor, which crashes on some displays (tao 0.38.1)
         None => w,
     };
     #[cfg(feature = "probe")]

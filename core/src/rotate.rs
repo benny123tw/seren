@@ -140,10 +140,10 @@ mod tests {
         assert!(!plan(Every::Hour).due(ago(59), &now, ago(0)));
         assert!(plan(Every::Hour).due(ago(60), &now, None));
         assert_eq!(plan(Every::Hour).next(ago(20), &now), Some(now.timestamp() + 40.minutes()));
-        assert!(plan(Every::Hour).due(ago(-500), &now, None), "上次時間在未來，不能卡住");
+        assert!(plan(Every::Hour).due(ago(-500), &now, None), "a last time in the future must not stall it");
         assert!(!plan(Every::Wake).due(ago(6000), &now, None));
         assert!(plan(Every::Wake).due(ago(1), &now, ago(0)));
-        assert!(!plan(Every::Wake).due(ago(1), &now, ago(5)), "這次喚醒已經換過了");
+        assert!(!plan(Every::Wake).due(ago(1), &now, ago(5)), "already changed on this wake");
         assert_eq!(plan(Every::Wake).next(ago(1), &now), None);
         let paused = Schedule { paused: true, ..plan(Every::Hour) };
         assert!(!paused.due(None, &now, ago(0)) && paused.next(None, &now).is_none());
@@ -164,14 +164,14 @@ mod tests {
             let mut hist: Vec<i64> = vec![];
             for _ in 0..60 {
                 let next = r.draw(1, &album, &showing, true, &mut rng);
-                assert_ne!(next, showing, "換了等於沒換");
+                assert_ne!(next, showing, "a change that changes nothing");
                 hist.extend(&next);
                 showing = next;
             }
             for round in hist.chunks(20) {
                 let mut s = round.to_vec();
                 s.sort();
-                assert_eq!(s, album, "一輪之內要每張剛好一次");
+                assert_eq!(s, album, "each picture exactly once per round");
             }
         }
     }
@@ -182,8 +182,8 @@ mod tests {
         let mut go = |album: &[i64], showing: &[i64]| r.draw(1, album, showing, false, &mut rng)[0];
         assert_eq!(go(&[1, 2, 3], &[]), 1);
         assert_eq!(go(&[1, 2, 3], &[1]), 2);
-        assert_eq!(go(&[1, 9, 2, 3], &[2]), 9, "中途插進來的這一輪就會輪到");
-        assert_eq!(go(&[1, 9, 3], &[9]), 3, "刪掉的不會再出現");
+        assert_eq!(go(&[1, 9, 2, 3], &[2]), 9, "one added midway gets its turn this round");
+        assert_eq!(go(&[1, 9, 3], &[9]), 3, "a deleted one does not show up again");
         assert_eq!(go(&[1, 9, 3], &[3]), 1);
     }
 

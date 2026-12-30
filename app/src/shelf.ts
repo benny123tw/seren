@@ -93,7 +93,7 @@ export function say(text: string, undo = false) {
 }
 export const sorry = (e: unknown) => say((e as Fail)?.message ?? String(e))
 let elsewhere = 0
-/** 別的視窗做過幾件事。後端只記得最後一件，中間插了別人的，這裡就不能說可以復原。 */
+/** How many things other windows have done. The backend remembers only the last one, so after one of theirs this window cannot offer undo. */
 export const others = () => elsewhere
 export function outdated() {
   elsewhere++
@@ -103,7 +103,7 @@ export function outdated() {
 export const scan = shallowRef<Pick<Scan, 'asked' | 'found' | 'done'> | null>(null)
 export const held = ref(false)
 export const arrived = shallowRef<number[]>([])
-/** 匯入中先只看新來的。要找某一張時改看全部。 */
+/** While importing, show only the new pictures. Looking for a particular one shows them all. */
 export const around = ref(false)
 export const arriving = computed(() => !!scan.value?.asked && !filtering.value && !around.value)
 

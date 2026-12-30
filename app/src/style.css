@@ -310,7 +310,7 @@ h1 {
   background: var(--acc);
 }
 
-/* isolation：讓每張圖的圖層掛在捲動內容底下。少了它，WebKit 會替每張圖各包一層裁切，捲動時逐一搬動。 */
+/* isolation keeps every picture's layer under the scrolled content. Without it WebKit wraps each one in its own clip and moves them one by one while scrolling. */
 .wall {
   isolation: isolate;
   position: absolute;

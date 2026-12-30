@@ -42,7 +42,7 @@ pub struct Filled {
     pub new: bool,
 }
 
-/// 只改有給的，和 `Change` 一樣。
+/// Only the given fields change, as with `Change`.
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
 pub struct Plan {
@@ -79,7 +79,7 @@ impl Shelf {
 
     fn create(&self, images: &[i64]) -> Result<i64> {
         let used: HashSet<String> = self.store.albums()?.into_iter().map(|a| a.name).collect();
-        let name = (1..).map(|n| format!("未命名 {n}")).find(|n| !used.contains(n)).expect("數字用不完");
+        let name = (1..).map(|n| format!("未命名 {n}")).find(|n| !used.contains(n)).expect("numbers never run out");
         self.store.create_album(&name, images)
     }
 
@@ -152,7 +152,7 @@ impl Shelf {
         let mut out: Vec<i64> = was.iter().copied().take_while(|i| !shown.contains(i)).collect();
         for i in order.iter().filter(|i| was.contains(i)) {
             out.push(*i);
-            let at = was.iter().position(|w| w == i).expect("剛確認過在裡面");
+            let at = was.iter().position(|w| w == i).expect("just checked that it is in there");
             out.extend(was[at + 1..].iter().take_while(|w| !shown.contains(w)));
         }
         self.store.set_album_images(id, &out)?;
@@ -187,7 +187,7 @@ impl Shelf {
         Ok(())
     }
 
-    /// 選單列的小視窗要的東西。
+    /// What the menu bar popover needs.
     pub fn glance(&self) -> Result<Glance> {
         let screens = self.screens()?;
         let tiles = self.some(&screens.iter().filter_map(|s| s.image).collect::<Vec<_>>());
@@ -196,17 +196,17 @@ impl Shelf {
         Ok(Glance { screens, tiles, spins, paused: self.settings()?.paused })
     }
 
-    /// 暫停是全部一起停。繼續的時候，這個螢幕掛的合輯如果自己也停著，一起打開。
+    /// Pause stops everything. On resume, if the album on this screen is paused itself, it is resumed too.
     pub fn halt(&self, display: &str, on: bool) -> Result<()> {
         self.configure(Change { paused: Some(on), ..Default::default() })?;
         let Some(Target::Album(a)) = self.store.wall(display)?.map(|w| w.target).filter(|_| !on) else { return Ok(()) };
         if self.store.album(a)?.schedule.paused { self.plan_album(a, Plan { paused: Some(false), ..Default::default() }) } else { Ok(()) }
     }
 
-    /// 輪播以後都不挑這張。`display` 正輪到它的話，順便換下一張。
+    /// Rotation never picks this picture again. If `display` is showing it now, it moves on to the next one.
     pub fn ban(&self, image: i64, on: bool, display: Option<&str>) -> Result<()> {
         let mut last = hold(&self.undo);
-        // 中間要是剛好輪到換圖，會多換一張，或又挑到這張
+        // A rotation landing in between would change one picture too many, or pick this one again
         let mut e = hold(&self.engine);
         let set = |on| self.store.set_hidden(image, on).and_then(|_| self.take_in(&[image]));
         let was = self.store.image(image)?.hidden;
@@ -226,7 +226,7 @@ impl Shelf {
         Ok(())
     }
 
-    /// 復原剛才的 `ban`。之後要是又做了別的事，就只讓它再出現，不去動那件事。
+    /// Undoes the last `ban`. If something else was done since, only lets the picture show again and leaves that alone.
     pub fn unban(&self, image: i64) -> Result<()> {
         let mut last = hold(&self.undo);
         if matches!(last.first(), Some(Step::Ban(i, false)) if *i == image) {
@@ -305,14 +305,14 @@ mod tests {
 
     fn four() -> (Bench, [i64; 4]) {
         let b = bench();
-        for (d, c) in [("左", [90, 90, 30]), ("右", [30, 90, 90])] {
-            b.desk.set(d, &b.save(&format!("別處/{d}.jpg"), c)).unwrap();
+        for (d, c) in [("left", [90, 90, 30]), ("right", [30, 90, 90])] {
+            b.desk.set(d, &b.save(&format!("elsewhere/{d}.jpg"), c)).unwrap();
         }
         let names = ["a.jpg", "b.jpg", "c.jpg", "d.jpg"];
         for (n, c) in names.iter().zip([[200, 30, 30], [30, 200, 30], [30, 30, 200], [200, 200, 30]]) {
-            b.save(&format!("圖/{n}"), c);
+            b.save(&format!("pics/{n}"), c);
         }
-        b.scan(b.shelf.add(&[b.root.join("圖")], None).unwrap().unwrap());
+        b.scan(b.shelf.add(&[b.root.join("pics")], None).unwrap().unwrap());
         let ids = names.map(|n| b.id(n));
         (b, ids)
     }
@@ -322,7 +322,7 @@ mod tests {
             [s[0].album, s[1].album]
         }
         fn files(&self) -> [PathBuf; 2] {
-            ["左", "右"].map(|d| self.desk.current(d).unwrap())
+            ["left", "right"].map(|d| self.desk.current(d).unwrap())
         }
         fn images(&self, a: i64) -> Vec<i64> {
             self.shelf.albums().unwrap().into_iter().find(|x| x.id == a).unwrap().images
@@ -333,94 +333,94 @@ mod tests {
     fn a_new_album_can_start_right_away_and_be_undone() {
         let (b, [x, y, z, _]) = four();
         let was = b.files();
-        let a = b.shelf.new_album(&[z, x], Some("右")).unwrap();
+        let a = b.shelf.new_album(&[z, x], Some("right")).unwrap();
         assert_eq!((b.on(), b.images(a)), ([None, Some(a)], vec![z, x]));
         assert_eq!(b.files()[0], was[0]);
         assert_ne!(b.files()[1], was[1]);
         assert!(b.shelf.undo().unwrap());
         assert_eq!((b.shelf.albums().unwrap(), b.on(), b.files()), (vec![], [None; 2], was));
-        assert!(!b.shelf.undo().unwrap(), "只能復原一次");
+        assert!(!b.shelf.undo().unwrap(), "can only be undone once");
 
         let one = b.shelf.new_album(&[], None).unwrap();
-        assert_eq!(b.shelf.new_album(&[], Some("左")).unwrap_err().code(), "empty");
+        assert_eq!(b.shelf.new_album(&[], Some("left")).unwrap_err().code(), "empty");
         let two = b.shelf.new_album(&[y], None).unwrap();
         let names: Vec<_> = b.shelf.albums().unwrap().into_iter().map(|a| a.name).collect();
         assert_eq!(names, ["未命名 1", "未命名 2"]);
-        b.shelf.name_album(two, "  冬天 ").unwrap();
+        b.shelf.name_album(two, "  Winter ").unwrap();
         b.shelf.name_album(one, "   ").unwrap();
         assert!(!b.shelf.undo().unwrap());
         let names: Vec<_> = b.shelf.albums().unwrap().into_iter().map(|a| a.name).collect();
-        assert_eq!(names, ["未命名 1", "冬天"]);
+        assert_eq!(names, ["未命名 1", "Winter"]);
     }
 
     #[test]
     fn a_banned_picture_never_comes_up_again_until_it_is_let_back() {
         let (b, [x, y, z, _]) = four();
-        let a = b.shelf.new_album(&[x, y, z], Some("右")).unwrap();
+        let a = b.shelf.new_album(&[x, y, z], Some("right")).unwrap();
         let showing = || b.shelf.screens().unwrap()[1].image.unwrap();
         let bad = showing();
         let was = b.files();
-        b.shelf.ban(bad, true, Some("右")).unwrap();
+        b.shelf.ban(bad, true, Some("right")).unwrap();
         assert!(showing() != bad && b.shelf.detail(bad).unwrap().banned);
-        assert_eq!(b.images(a).len(), 3, "圖還在合輯裡");
+        assert_eq!(b.images(a).len(), 3, "the picture is still in the album");
         for _ in 0..8 {
-            b.shelf.next("右").unwrap();
+            b.shelf.next("right").unwrap();
             assert_ne!(showing(), bad);
         }
         b.shelf.ban(bad, false, None).unwrap();
         assert!(!b.shelf.detail(bad).unwrap().banned);
-        assert!((0..6).any(|_| (b.shelf.next("右").unwrap(), showing() == bad).1));
+        assert!((0..6).any(|_| (b.shelf.next("right").unwrap(), showing() == bad).1));
 
         let (now, file) = (showing(), b.files());
-        b.shelf.ban(now, true, Some("右")).unwrap();
+        b.shelf.ban(now, true, Some("right")).unwrap();
         assert!(b.shelf.undo().unwrap());
         assert_eq!((b.files(), b.shelf.detail(now).unwrap().banned), (file, false));
-        assert_eq!(b.files()[0], was[0], "別的螢幕都沒動");
+        assert_eq!(b.files()[0], was[0], "the other screens did not change");
 
-        let one = b.shelf.new_album(&[x], Some("右")).unwrap();
+        let one = b.shelf.new_album(&[x], Some("right")).unwrap();
         assert!(!b.shelf.screens().unwrap()[1].more);
-        assert_eq!(b.shelf.ban(x, true, Some("右")).unwrap_err().code(), "empty");
-        assert!(!b.shelf.detail(x).unwrap().banned, "沒有別張可以換，就當作沒按");
+        assert_eq!(b.shelf.ban(x, true, Some("right")).unwrap_err().code(), "empty");
+        assert!(!b.shelf.detail(x).unwrap().banned, "with nothing else to change to, it is as if it was never pressed");
         b.shelf.fill_album(one, &[y]).unwrap();
         assert!(b.shelf.screens().unwrap()[1].more);
         b.shelf.thin_album(one, &[x]).unwrap();
-        assert!(b.shelf.screens().unwrap()[1].more, "掛著的已經不在合輯裡，剩下那張還是可以換");
+        assert!(b.shelf.screens().unwrap()[1].more, "the one on screen has left the album, the remaining one can still be changed to");
     }
 
     #[test]
     fn letting_a_picture_back_leaves_what_happened_since_alone() {
         let (b, [x, y, z, w]) = four();
-        b.shelf.new_album(&[x, y], Some("右")).unwrap();
+        b.shelf.new_album(&[x, y], Some("right")).unwrap();
         let bad = b.shelf.screens().unwrap()[1].image.unwrap();
-        b.shelf.ban(bad, true, Some("右")).unwrap();
+        b.shelf.ban(bad, true, Some("right")).unwrap();
         let other = b.shelf.new_album(&[z, w], None).unwrap();
         let files = b.files();
         b.shelf.unban(bad).unwrap();
         assert!(!b.shelf.detail(bad).unwrap().banned);
         assert_eq!((b.images(other).len(), b.files()), (2, files));
-        assert!(b.shelf.undo().unwrap(), "後來做的那件事還能復原");
+        assert!(b.shelf.undo().unwrap(), "what was done afterwards can still be undone");
         assert_eq!(b.shelf.albums().unwrap().len(), 1);
         b.shelf.ban(bad, true, None).unwrap();
         b.shelf.ban(bad, false, None).unwrap();
         b.shelf.unban(bad).unwrap();
-        assert!(!b.shelf.detail(bad).unwrap().banned, "別的視窗已經讓它出現了，不要又收回去");
+        assert!(!b.shelf.detail(bad).unwrap().banned, "another window already let it back, don't take that away again");
     }
 
     #[test]
     fn pausing_stops_everything_and_going_on_starts_this_screen() {
         let (b, [x, y, z, w]) = four();
-        let (a, c) = (b.shelf.new_album(&[x, y], Some("左")).unwrap(), b.shelf.new_album(&[z, w], Some("右")).unwrap());
+        let (a, c) = (b.shelf.new_album(&[x, y], Some("left")).unwrap(), b.shelf.new_album(&[z, w], Some("right")).unwrap());
         let paused = || {
             let g = b.shelf.glance().unwrap();
             (g.paused, g.spins[&a].paused, g.spins[&c].paused)
         };
         assert_eq!((paused(), b.shelf.glance().unwrap().tiles.len()), ((false, false, false), 2));
-        b.shelf.halt("左", true).unwrap();
+        b.shelf.halt("left", true).unwrap();
         assert_eq!(paused(), (true, false, false));
         for id in [a, c] {
             b.shelf.plan_album(id, Plan { paused: Some(true), ..Default::default() }).unwrap();
         }
-        b.shelf.halt("左", false).unwrap();
+        b.shelf.halt("left", false).unwrap();
         assert_eq!(paused(), (false, false, true));
     }
 
@@ -431,7 +431,7 @@ mod tests {
         assert_eq!(b.shelf.fill_album(a, &[y, z, w]).unwrap(), 2);
         assert_eq!(b.images(a), [x, y, z, w]);
         assert_eq!(b.shelf.fill_album(a, &[y]).unwrap(), 0);
-        assert!(b.shelf.undo().unwrap(), "什麼都沒加的那次不算");
+        assert!(b.shelf.undo().unwrap(), "the call that added nothing does not count");
         assert_eq!(b.images(a), [x, y]);
         b.shelf.fill_album(a, &[z, w]).unwrap();
         b.shelf.order_album(a, &[w, x, z, y]).unwrap();
@@ -441,8 +441,8 @@ mod tests {
         b.shelf.undo().unwrap();
         assert_eq!(b.images(a), [w, x, z, y]);
 
-        fs::rename(b.root.join("圖/c.jpg"), b.root.join("c.jpg")).unwrap();
-        b.scan(b.shelf.add(&[b.root.join("圖")], None).unwrap().unwrap());
+        fs::rename(b.root.join("pics/c.jpg"), b.root.join("c.jpg")).unwrap();
+        b.scan(b.shelf.add(&[b.root.join("pics")], None).unwrap().unwrap());
         assert_eq!(b.images(a), [w, x, y]);
         b.shelf.order_album(a, &[y, x, w]).unwrap();
         assert_eq!(b.shelf.store.album_images(a).unwrap(), [y, x, z, w]);
@@ -455,14 +455,14 @@ mod tests {
         let was = b.files();
         let a = b.shelf.new_album(&all, None).unwrap();
         let s = |d: &[&str]| b.shelf.spin_album(a, &d.iter().map(|d| d.to_string()).collect::<Vec<_>>());
-        s(&["左", "右"]).unwrap();
+        s(&["left", "right"]).unwrap();
         assert_eq!(b.on(), [Some(a); 2]);
         b.shelf.undo().unwrap();
-        assert_eq!((b.on(), b.files()), ([None; 2], was), "兩個螢幕一起復原");
+        assert_eq!((b.on(), b.files()), ([None; 2], was), "both screens are undone together");
 
-        s(&["左"]).unwrap();
+        s(&["left"]).unwrap();
         let left = b.files()[0].clone();
-        s(&["右"]).unwrap();
+        s(&["right"]).unwrap();
         assert_eq!((b.on(), &b.files()[0]), ([None, Some(a)], &left));
         b.shelf.undo().unwrap();
         assert_eq!(b.on(), [Some(a), None]);
@@ -481,10 +481,10 @@ mod tests {
             assert!(matches!(last.end, Some(End::Done(_))));
             last.filled
         };
-        let new = b.save("新/夏天/e.jpg", [250, 250, 250]);
-        let a = end(Goal::New, &[b.root.join("新")]).unwrap();
+        let new = b.save("new/summer/e.jpg", [250, 250, 250]);
+        let a = end(Goal::New, &[b.root.join("new")]).unwrap();
         assert_eq!((a.count, a.new, b.images(a.album)), (1, true, vec![b.id("e.jpg")]));
-        let old = [b.root.join("圖/a.jpg"), new];
+        let old = [b.root.join("pics/a.jpg"), new];
         assert_eq!(end(Goal::Old(a.album), &old), Some(Filled { album: a.album, count: 1, new: false }));
         assert_eq!(end(Goal::Old(a.album), &old).unwrap().count, 0);
         assert_eq!(b.images(a.album), [b.id("e.jpg"), x]);
@@ -495,7 +495,7 @@ mod tests {
     fn an_album_deleted_while_reading_does_not_hold_up_the_others() {
         let (b, [x, y, ..]) = four();
         let (gone, kept) = (b.shelf.new_album(&[], None).unwrap(), b.shelf.new_album(&[y], None).unwrap());
-        let a = [b.root.join("圖/a.jpg")];
+        let a = [b.root.join("pics/a.jpg")];
         let mut job = b.shelf.add(&a, Some(Goal::Old(gone))).unwrap().unwrap();
         job.into.extend(b.shelf.add(&a, Some(Goal::Old(kept))).unwrap().unwrap().into);
         b.shelf.drop_album(gone).unwrap();
@@ -516,23 +516,23 @@ mod tests {
             b.shelf.store.add_to_album(a, &[z, w]).unwrap();
             drop(adding);
         });
-        assert_eq!(b.images(a), [y, z, w, x], "剛加的跟在原本前一張後面");
+        assert_eq!(b.images(a), [y, z, w, x], "the new ones stay behind the picture they followed");
     }
 
     #[test]
     fn the_next_picture_only_changes_that_display() {
         let (b, all) = four();
         let a = b.shelf.new_album(&all, None).unwrap();
-        b.shelf.spin_album(a, &["左".into(), "右".into()]).unwrap();
-        let now = || ["左", "右"].map(|d| b.desk.current(d).unwrap());
+        b.shelf.spin_album(a, &["left".into(), "right".into()]).unwrap();
+        let now = || ["left", "right"].map(|d| b.desk.current(d).unwrap());
         let was = now();
-        b.shelf.next("左").unwrap();
+        b.shelf.next("left").unwrap();
         assert!(now()[0] != was[0] && now()[1] == was[1]);
         assert!(b.shelf.screens().unwrap().iter().all(|s| s.album == Some(a)));
         assert!(b.shelf.undo().unwrap());
         assert_eq!(now(), was);
-        b.shelf.hang("左", all[0]).unwrap();
-        assert_eq!(b.shelf.next("左").unwrap_err().code(), "not-found");
+        b.shelf.hang("left", all[0]).unwrap();
+        assert_eq!(b.shelf.next("left").unwrap_err().code(), "not-found");
     }
 
     #[test]
@@ -546,20 +546,20 @@ mod tests {
     #[test]
     fn undo_says_so_when_the_system_never_told_the_original() {
         let (b, all) = four();
-        b.desk.0.lock().unwrap().remove("左");
-        b.shelf.new_album(&all, Some("左")).unwrap();
+        b.desk.0.lock().unwrap().remove("left");
+        b.shelf.new_album(&all, Some("left")).unwrap();
         assert_eq!(b.shelf.undo().unwrap_err().code(), "original");
-        assert_eq!((b.shelf.albums().unwrap(), b.on()), (vec![], [None; 2]), "其他的照樣復原");
-        assert!(!b.shelf.undo().unwrap(), "不會卡在這一步");
+        assert_eq!((b.shelf.albums().unwrap(), b.on()), (vec![], [None; 2]), "the rest is still undone");
+        assert!(!b.shelf.undo().unwrap(), "it does not get stuck on this step");
     }
 
     #[test]
     fn rotation_goes_on_by_itself_and_tells_the_window() {
         let (b, all) = four();
-        let a = b.shelf.new_album(&all, Some("左")).unwrap();
+        let a = b.shelf.new_album(&all, Some("left")).unwrap();
         b.shelf.plan_album(a, Plan { every: Some(Every::Hour), shuffle: Some(false), night_dark: Some(false), paused: None }).unwrap();
         b.shelf.plan_album(a, Plan { paused: Some(true), ..Default::default() }).unwrap();
-        assert_eq!(b.shelf.store.album(a).unwrap().schedule, Schedule { every: Every::Hour, shuffle: false, night_dark: false, paused: true }, "沒提到的不動");
+        assert_eq!(b.shelf.store.album(a).unwrap().schedule, Schedule { every: Every::Hour, shuffle: false, night_dark: false, paused: true }, "what was not mentioned stays");
         let was = b.files();
         let (tx, rx) = channel();
         let heard = Mutex::new(vec![]);
@@ -569,7 +569,7 @@ mod tests {
             b.shelf.store.turned(a, &b.shelf.store.round(a).unwrap(), hour).unwrap();
             tx.send(Note::Changed).unwrap();
             std::thread::sleep(Duration::from_millis(300));
-            assert_eq!(b.files(), was, "暫停中不換");
+            assert_eq!(b.files(), was, "nothing changes while paused");
             b.shelf.plan_album(a, Plan { paused: Some(false), ..Default::default() }).unwrap();
             tx.send(Note::Changed).unwrap();
             for _ in 0..50 {

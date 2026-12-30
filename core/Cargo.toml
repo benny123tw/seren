@@ -1,4 +1,4 @@
-# 自己是一個 workspace，有自己的 Cargo.lock。
+# A workspace of its own, with its own Cargo.lock.
 [workspace]
 
 [package]
