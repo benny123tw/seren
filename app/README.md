@@ -92,6 +92,8 @@ cd src-tauri && cargo test
 ./check-windows.sh
 ```
 
+推到 `main` 和每個 PR，GitHub Actions 都會跑（`.github/workflows/ci.yml`）：這裡的 `lint`、`format:check`、`build`、`test`，還有 `core/` 和 `src-tauri/` 在 mac 和 Windows 上的 `cargo test`。`check.sh` 和標了 ignored 的測試不在裡面。
+
 `check-windows.sh` 只看 Windows 的程式能不能編譯。`check.sh` 會開真的視窗走過每個操作並截圖，用假的桌面、假的垃圾桶和暫時的圖庫，用法寫在檔案開頭。跑之前一定要照它寫的重新編譯：`cargo test` 之類的會把執行檔換成一般版，那個用的是真的桌面、垃圾桶和登入時啟動。
 
 ## 改圖牆時要留意
@@ -113,7 +115,7 @@ mac 上一般視窗收得到鍵盤，就會啟動整個 app，所以小視窗建
 
 ## 還沒試過
 
-- Windows：只有型別檢查，畫面是在 mac 上模擬的。
+- Windows：`cargo test` 在 GitHub Actions 上通過（2026-12-31），用的是假的桌面和垃圾桶。app 沒有真的打開過，畫面是在 mac 上模擬的。
 - Retina 螢幕，還有超過 1,207 張的圖庫。
 - 在真的桌面上只試看過一次（一個螢幕、一張圖、按 Esc 換回來），桌布和系統的設定都回到原樣。連續換、留下、復原、關面板或結束 app 時還原，還有從圖牆直接掛上去，都只用假桌面測過。
 - 輪播在真的桌面上只試過一次（一個螢幕、系統內建的圖）：掛上合輯、時間到換下一張、復原，桌布和系統的設定都回到原樣。「時間到」是把上次換的時間改早兩小時，不是真的等。睡醒後換圖、切換空間補圖、視窗收起來時換圖，在真的桌面上都還沒試。
