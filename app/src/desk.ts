@@ -25,11 +25,28 @@ async function run<T>(work: () => Promise<T>, done: ((r: T) => string) | undefin
 export const every = (n = screens.value.length) => `${'零一兩三四五六七八九'[n] ?? n}個螢幕`
 const nameOf = (display: string) => screens.value.find((s) => s.id === display)?.name ?? '桌布'
 
-export const hang = (display: string, image: number) => act(() => api.hang(display, image), () => `${nameOf(display)}換好了`)
-export const hangAll = (image: number) => act(() => api.hangAll(image, null), () => `${every()}都換好了`)
-export const spread = (image: number, at: Focus) => act(() => api.hangAll(image, at), () => `${every()}接成一張了`)
-export const next = (display: string) => act(() => api.next(display), () => `${nameOf(display)}換了下一張`)
-export const undo = (after = load) => act(async () => ((await api.undo()) ? (notice.value = null) : null), undefined, after)
+export const hang = (display: string, image: number) =>
+  act(
+    () => api.hang(display, image),
+    () => `${nameOf(display)}換好了`,
+  )
+export const hangAll = (image: number) =>
+  act(
+    () => api.hangAll(image, null),
+    () => `${every()}都換好了`,
+  )
+export const spread = (image: number, at: Focus) =>
+  act(
+    () => api.hangAll(image, at),
+    () => `${every()}接成一張了`,
+  )
+export const next = (display: string) =>
+  act(
+    () => api.next(display),
+    () => `${nameOf(display)}換了下一張`,
+  )
+export const undo = (after = load) =>
+  act(async () => ((await api.undo()) ? (notice.value = null) : null), undefined, after)
 
 export const settings = shallowRef<Settings | null>(null)
 export const lookSettings = async () => (settings.value = await api.settings())

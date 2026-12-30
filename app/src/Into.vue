@@ -18,13 +18,24 @@ const face = (images: number[]) => {
 
 <template>
   <div style="position: absolute; inset: 0" @pointerdown="filing = false" />
-  <div ref="box" class="pop into rise" :class="{ high: big }" role="menu" aria-label="加入合輯" @keydown.down.prevent.stop="walk(1)" @keydown.up.prevent.stop="walk(-1)">
+  <div
+    ref="box"
+    class="pop into rise"
+    :class="{ high: big }"
+    role="menu"
+    aria-label="加入合輯"
+    @keydown.down.prevent.stop="walk(1)"
+    @keydown.up.prevent.stop="walk(-1)"
+  >
     <div v-if="albums.length" class="all">
       <button v-for="a in albums" :key="a.id" role="menuitem" @click="file(a.id)">
-        <i :style="face(a.images)" /><span class="grow cut">{{ a.name }}</span><span class="dim num">{{ a.images.length.toLocaleString() }} 張</span>
+        <i :style="face(a.images)" /><span class="grow cut">{{ a.name }}</span
+        ><span class="dim num">{{ a.images.length.toLocaleString() }} 張</span>
       </button>
     </div>
     <hr v-if="albums.length" />
-    <button role="menuitem" @click="create"><span class="grow">用選好的圖開新合輯</span><span class="dim">{{ mac ? '⌘N' : 'Ctrl+N' }}</span></button>
+    <button role="menuitem" @click="create"
+      ><span class="grow">用選好的圖開新合輯</span><span class="dim">{{ mac ? '⌘N' : 'Ctrl+N' }}</span></button
+    >
   </div>
 </template>

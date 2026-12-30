@@ -1,6 +1,6 @@
 # Seren（重做版）
 
-Tauri + Vue 的新版，現在有圖牆、看大圖、試看、合輯、桌面頁、整理頁、設定和選單列圖示。圖庫和換桌布都交給 [`core/`](../core/README.md)。自己是一個 workspace，不影響外面的舊版，圖庫也分開放。
+Tauri + Vue 的新版，現在有圖牆、看大圖、試看、合輯、桌面頁、整理頁、設定和選單列圖示。圖庫和換桌布都交給 [`core/`](../core/README.md)。自己是一個 workspace。
 
 ```bash
 pnpm install
@@ -73,6 +73,16 @@ pnpm app
 ```bash
 pnpm test
 ```
+
+```bash
+pnpm lint
+```
+
+```bash
+pnpm format
+```
+
+`pnpm lint` 是 oxlint，`pnpm format` 是 oxfmt，規則和理由寫在 `.oxlintrc.json`、`.oxfmtrc.json`。管 `app/` 的 TypeScript、JavaScript 和 Vue；CSS、HTML 和 JSON 只排版，不檢查。TypeScript 先留在 6：`vue-tsc` 3.4.5 遇到 7 會直接壞掉（2026-12-30 試過）。
 
 ```bash
 cd src-tauri && cargo test

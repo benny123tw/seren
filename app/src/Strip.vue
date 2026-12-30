@@ -25,7 +25,9 @@ const hit = computed(() => {
   return [...new Set(some.flatMap((a) => a.images))].filter((id) => place.value.has(id))
 })
 const place = computed(() => new Map(all.value.map((id, k) => [id, k])))
-const share = computed(() => (scan.value?.asked && scan.value.found && !opened.value ? Math.min(1, scan.value.done / scan.value.found) : 1))
+const share = computed(() =>
+  scan.value?.asked && scan.value.found && !opened.value ? Math.min(1, scan.value.done / scan.value.found) : 1,
+)
 const at = (id: number) => {
   const k = place.value.get(id)
   return k === undefined ? null : ((k + 0.5) / all.value.length) * share.value
@@ -68,7 +70,12 @@ const marks = computed(() => {
   const out: Mark[] = []
   for (const m of list) {
     const z = out.at(-1)
-    if (z && m.left - z.left < 0.1) Object.assign(z, { left: (z.left + m.left) / 2, text: here === undefined ? `${z.text}、${m.text}` : z.text, n: z.n + 1 })
+    if (z && m.left - z.left < 0.1)
+      Object.assign(z, {
+        left: (z.left + m.left) / 2,
+        text: here === undefined ? `${z.text}、${m.text}` : z.text,
+        n: z.n + 1,
+      })
     else out.push(m)
   }
   for (const m of out) if (here === undefined && m.n > 1 && m.n === screens.value.length) m.text = '每個螢幕'
@@ -82,7 +89,8 @@ function under(e: PointerEvent) {
   const r = box.value!.getBoundingClientRect()
   const n = all.value.length
   let k = Math.min(n - 1, Math.max(0, Math.floor(((e.clientX - r.left) / r.width / share.value) * n)))
-  if (hit.value?.length) k = hit.value.map((id) => place.value.get(id)!).reduce((a, b) => (Math.abs(b - k) < Math.abs(a - k) ? b : a))
+  if (hit.value?.length)
+    k = hit.value.map((id) => place.value.get(id)!).reduce((a, b) => (Math.abs(b - k) < Math.abs(a - k) ? b : a))
   const id = all.value[k]
   return id === undefined ? null : { id, x: at(id)! * r.width }
 }
@@ -103,7 +111,12 @@ function view(first: number | null, last: number | null) {
   const f = frame.value
   if (!f) return
   const [a, b] = [first === null ? null : at(first), last === null ? null : at(last)]
-  const hide = a === null || b === null || arriving.value || empty.value || (props.only === undefined && (page.value !== 'library' || found.value.hit !== null))
+  const hide =
+    a === null ||
+    b === null ||
+    arriving.value ||
+    empty.value ||
+    (props.only === undefined && (page.value !== 'library' || found.value.hit !== null))
   f.hidden = hide
   if (hide) return
   const w = width.value
@@ -116,7 +129,9 @@ function view(first: number | null, last: number | null) {
 defineExpose({ view })
 
 /** 字盡量置中，靠邊時往裡面挪，箭頭不動。 */
-const inward = (x: number) => ({ transform: `translateX(clamp(${-x - 8}px, -50%, calc(${width.value + 8 - x}px - 100%)))` })
+const inward = (x: number) => ({
+  transform: `translateX(clamp(${-x - 8}px, -50%, calc(${width.value + 8 - x}px - 100%)))`,
+})
 
 let watcher: ResizeObserver
 onMounted(() => {
@@ -129,10 +144,27 @@ watch([page, opened, all, width], () => view(...shown), { flush: 'post' })
 </script>
 
 <template>
-  <div ref="box" class="strip" :style="{ height: `${tall}px` }" @pointerdown="down" @pointermove="move" @pointerup="held = false" @pointercancel="held = false" @pointerleave="peek = null">
+  <div
+    ref="box"
+    class="strip"
+    :style="{ height: `${tall}px` }"
+    @pointerdown="down"
+    @pointermove="move"
+    @pointerup="held = false"
+    @pointercancel="held = false"
+    @pointerleave="peek = null"
+  >
     <canvas ref="canvas" aria-hidden="true" />
     <div ref="frame" class="view" hidden />
-    <span v-for="(m, k) in marks" :key="k" class="mark" :style="{ left: `${m.left * 100}%` }"><span :style="inward(m.left * width)">{{ m.text }}</span></span>
-    <img v-if="image" class="peek" :src="thumb(image.hash, 320)" alt="" :style="{ left: `${peek!.x}px`, background: image.color, aspectRatio: image.w / image.h }" />
+    <span v-for="(m, k) in marks" :key="k" class="mark" :style="{ left: `${m.left * 100}%` }"
+      ><span :style="inward(m.left * width)">{{ m.text }}</span></span
+    >
+    <img
+      v-if="image"
+      class="peek"
+      :src="thumb(image.hash, 320)"
+      alt=""
+      :style="{ left: `${peek!.x}px`, background: image.color, aspectRatio: image.w / image.h }"
+    />
   </div>
 </template>

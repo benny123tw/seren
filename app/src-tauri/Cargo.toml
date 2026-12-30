@@ -1,4 +1,4 @@
-# 空的 [workspace] 讓它獨立於 repo 根目錄的舊 workspace。
+# 自己是一個 workspace，有自己的 Cargo.lock。
 [workspace]
 
 [package]

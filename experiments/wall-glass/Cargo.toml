@@ -1,4 +1,4 @@
-# 空的 [workspace] 讓它不會被 repo 根目錄的 workspace 收進去。
+# 自己是一個 workspace，不屬於 Seren 本體。
 [workspace]
 
 [package]

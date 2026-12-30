@@ -80,7 +80,8 @@ fn open(app: &AppHandle) -> tauri::Result<()> {
     let main = app.get_webview_window("main").filter(|w| w.is_visible().unwrap_or(false));
     let w = match main.and_then(|m| Some((m.outer_position().ok()?, m.outer_size().ok()?, m.scale_factor().ok()?))) {
         Some((p, s, k)) => w.position((p.x as f64 + s.width as f64 / 2.0) / k - SIZE.0 / 2.0, (p.y as f64 + s.height as f64 / 2.0) / k - SIZE.1 / 2.0),
-        None => w.center(),
+        // 沒給位置，系統會放在中間偏上。center() 會去問主螢幕，有些螢幕問了會當掉（tao 0.38.1）
+        None => w,
     };
     #[cfg(feature = "probe")]
     let w = crate::probe::script(w);

@@ -24,7 +24,11 @@ function front(a: Album) {
 const belts = computed(() =>
   albums.value.map((a) => {
     const at = on(a.id)
-    return { a, tiles: front(a), text: !at.length ? '' : a.plan.paused || halted.value ? '輪播已暫停' : `正在${names(at)}輪播` }
+    return {
+      a,
+      tiles: front(a),
+      text: !at.length ? '' : a.plan.paused || halted.value ? '輪播已暫停' : `正在${names(at)}輪播`,
+    }
   }),
 )
 const tier = tierFor(HIGH)
@@ -42,13 +46,31 @@ onBeforeUnmount(() => {
 
 <template>
   <div ref="box" class="belts">
-    <button v-for="b in belts" :key="b.a.id" class="belt" :data-album="b.a.id" @click="go('albums', b.a.id)" @pointerenter="lit = b.a.id" @pointerleave="lit = null" @focus="lit = b.a.id" @blur="lit = null">
+    <button
+      v-for="b in belts"
+      :key="b.a.id"
+      class="belt"
+      :data-album="b.a.id"
+      @click="go('albums', b.a.id)"
+      @pointerenter="lit = b.a.id"
+      @pointerleave="lit = null"
+      @focus="lit = b.a.id"
+      @blur="lit = null"
+    >
       <span class="about">
         <span class="kai cut">{{ b.a.name }}</span>
         <span class="dim num">{{ b.a.images.length.toLocaleString() }} 張</span>
         <span class="now">{{ b.text }}</span>
       </span>
-      <img v-for="t in b.tiles" :key="t.id" :src="thumb(t.hash, tier)" alt="" loading="lazy" draggable="false" :style="{ width: `${t.wide}px`, background: t.color }" />
+      <img
+        v-for="t in b.tiles"
+        :key="t.id"
+        :src="thumb(t.hash, tier)"
+        alt=""
+        loading="lazy"
+        draggable="false"
+        :style="{ width: `${t.wide}px`, background: t.color }"
+      />
     </button>
     <div class="fresh">
       <span class="kai dim">新合輯</span>

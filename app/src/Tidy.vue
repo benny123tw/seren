@@ -4,7 +4,24 @@ import { largeFor, mac, thumb, tierFor, weigh, type Lost, type Tile } from './ap
 import { every } from './desk'
 import { albums, screens, tidy, tiles } from './shelf'
 import { sizeOf } from './size'
-import { BIN, duel, duels, find, forget, forgetTrail, losing, out, pick, rival, tab, toggle, toss, unwanted, visit, type Tab } from './tidy'
+import {
+  BIN,
+  duel,
+  duels,
+  find,
+  forget,
+  forgetTrail,
+  losing,
+  out,
+  pick,
+  rival,
+  tab,
+  toggle,
+  toss,
+  unwanted,
+  visit,
+  type Tab,
+} from './tidy'
 
 const n = (v: number) => v.toLocaleString()
 const TABS = computed<[Tab, string][]>(() => [
@@ -15,7 +32,10 @@ const TABS = computed<[Tab, string][]>(() => [
 const frame = computed(() => screens.value.find((s) => s.id === tidy.value.frame))
 const hint = computed(() => {
   if (tab.value === 'lost') return '檔案被移走，或外接硬碟沒接上。'
-  if (tab.value === 'small') return frame.value ? `${screens.value.length > 1 ? `在${every()}上都會糊。` : ''}外框是${frame.value.name}，圖用原尺寸放進去。點一下決定要不要。` : ''
+  if (tab.value === 'small')
+    return frame.value
+      ? `${screens.value.length > 1 ? `在${every()}上都會糊。` : ''}外框是${frame.value.name}，圖用原尺寸放進去。點一下決定要不要。`
+      : ''
   const many = duel.value?.ids.length ?? 2
   return many > 2 ? `這張圖有 ${many} 個版本，一次比兩個。點一下要留的那張。` : '同一張圖的兩個版本。點一下要留的那張。'
 })
@@ -39,7 +59,12 @@ const pair = computed(() => {
     return {
       t,
       best: k === 0,
-      style: { width: `${w}px`, height: `${h}px`, backgroundColor: t.color, backgroundImage: sharp && t.h > 640 ? `url("${thumb(t.hash, sharp)}"), ${url}` : url },
+      style: {
+        width: `${w}px`,
+        height: `${h}px`,
+        backgroundColor: t.color,
+        backgroundImage: sharp && t.h > 640 ? `url("${thumb(t.hash, sharp)}"), ${url}` : url,
+      },
       bigger: area(t) > area(other),
       weight: a ? weigh(a.bytes) : '',
       heavier: !!a && a.bytes > (about[1 - k]?.bytes ?? 0),
@@ -55,10 +80,24 @@ const smalls = computed(() => {
   if (!s) return []
   return tidy.value.small.flatMap(({ id, scale }) => {
     const t = tiles.value.get(id)
-    return t ? { t, no: unwanted.value.has(id), note: `${t.w} × ${t.h}，要放大 ${scale.toFixed(1)} 倍`, style: { width: `${(t.w / s.px[0]) * 100}%`, height: `${(t.h / s.px[1]) * 100}%`, background: t.color } } : []
+    return t
+      ? {
+          t,
+          no: unwanted.value.has(id),
+          note: `${t.w} × ${t.h}，要放大 ${scale.toFixed(1)} 倍`,
+          style: { width: `${(t.w / s.px[0]) * 100}%`, height: `${(t.h / s.px[1]) * 100}%`, background: t.color },
+        }
+      : []
   })
 })
-const shape = computed(() => (frame.value ? { aspectRatio: `${frame.value.px[0]} / ${frame.value.px[1]}`, width: `min(100%, ${Math.round((300 * frame.value.px[0]) / frame.value.px[1])}px)` } : {}))
+const shape = computed(() =>
+  frame.value
+    ? {
+        aspectRatio: `${frame.value.px[0]} / ${frame.value.px[1]}`,
+        width: `min(100%, ${Math.round((300 * frame.value.px[0]) / frame.value.px[1])}px)`,
+      }
+    : {},
+)
 const why = (l: Lost) => {
   const what = 'folder' in l.what ? '資料夾' : '檔案'
   return `${l.unplugged ? '硬碟沒接上' : `${what}已經不在這裡`}${'folder' in l.what ? `，${n(l.count)} 張` : ''}`
@@ -68,11 +107,15 @@ const none = computed(() => {
   if (tab.value === 'small') return tidy.value.small.length ? null : ['沒有太小的圖', '每張圖至少在一個螢幕上夠清楚。']
   if (tab.value === 'lost') return tidy.value.lost.length ? null : ['每個檔案都找得到', '']
   if (duel.value) return null
-  return tidy.value.twins.length ? ['都挑完了', '按右下角的按鈕才會動到檔案。想重挑就點左下角的縮圖。'] : ['沒有重複的圖', '看起來一樣、大小或格式不同的，會在這裡讓你挑。']
+  return tidy.value.twins.length
+    ? ['都挑完了', '按右下角的按鈕才會動到檔案。想重挑就點左下角的縮圖。']
+    : ['沒有重複的圖', '看起來一樣、大小或格式不同的，會在這裡讓你挑。']
 })
 
 const queue = useTemplateRef('queue')
-watch([duel, tab], () => nextTick(() => queue.value?.querySelector('.on')?.scrollIntoView({ block: 'nearest', inline: 'center' })))
+watch([duel, tab], () =>
+  nextTick(() => queue.value?.querySelector('.on')?.scrollIntoView({ block: 'nearest', inline: 'center' })),
+)
 
 const asking = ref(false)
 const sure = useTemplateRef('sure')
@@ -116,7 +159,15 @@ onBeforeUnmount(() => {
   <div class="desktop">
     <div class="tools row">
       <div class="seg">
-        <button v-for="[id, text] in TABS" :key="id" class="num" :class="{ on: tab === id }" :aria-pressed="tab === id" @click="tab = id">{{ text }}</button>
+        <button
+          v-for="[id, text] in TABS"
+          :key="id"
+          class="num"
+          :class="{ on: tab === id }"
+          :aria-pressed="tab === id"
+          @click="tab = id"
+          >{{ text }}</button
+        >
       </div>
       <span v-if="!none" class="grow cut dim" :title="hint">{{ hint }}</span>
     </div>
@@ -124,7 +175,9 @@ onBeforeUnmount(() => {
     <div ref="room" class="pairs" :hidden="tab !== 'twins'">
       <div v-for="(p, k) in pair" :key="p.t.id">
         <div class="shot">
-          <button :class="{ on: p.best }" :style="p.style" :aria-label="`留下 ${p.t.name}`" @click="pick(SIDES[k])"><span v-if="p.best">建議留這張</span></button>
+          <button :class="{ on: p.best }" :style="p.style" :aria-label="`留下 ${p.t.name}`" @click="pick(SIDES[k])"
+            ><span v-if="p.best">建議留這張</span></button
+          >
         </div>
         <div class="row" style="gap: 14px">
           <div class="grow">
@@ -135,16 +188,29 @@ onBeforeUnmount(() => {
               <span class="dim cut" :title="p.folder">{{ p.where }}</span>
             </div>
           </div>
-          <button :class="p.best ? 'main' : 'soft'" @click="pick(SIDES[k])">留這張 <small>{{ k ? '→' : '←' }}</small></button>
+          <button :class="p.best ? 'main' : 'soft'" @click="pick(SIDES[k])"
+            >留這張 <small>{{ k ? '→' : '←' }}</small></button
+          >
         </div>
       </div>
     </div>
 
     <div v-if="tab === 'small' && !none" class="scroll">
       <div class="smalls">
-        <button v-for="s in smalls" :key="s.t.id" :class="{ no: s.no }" :aria-pressed="s.no" :aria-label="`不要 ${s.t.name}`" @click="toggle(s.t.id)">
-          <span class="screen" :style="shape"><img :src="thumb(s.t.hash, tierFor(160))" alt="" loading="lazy" draggable="false" :style="s.style" /></span>
-          <span class="row" style="gap: 8px; margin-top: 9px"><b class="grow cut">{{ s.t.name }}</b><span class="said">{{ s.no ? '不要' : '先留著' }}</span></span>
+        <button
+          v-for="s in smalls"
+          :key="s.t.id"
+          :class="{ no: s.no }"
+          :aria-pressed="s.no"
+          :aria-label="`不要 ${s.t.name}`"
+          @click="toggle(s.t.id)"
+        >
+          <span class="screen" :style="shape"
+            ><img :src="thumb(s.t.hash, tierFor(160))" alt="" loading="lazy" draggable="false" :style="s.style"
+          /></span>
+          <span class="row" style="gap: 8px; margin-top: 9px"
+            ><b class="grow cut">{{ s.t.name }}</b><span class="said">{{ s.no ? '不要' : '先留著' }}</span></span
+          >
           <span class="dim num cut" style="display: block; margin-top: 2px">{{ s.note }}</span>
         </button>
       </div>
@@ -155,7 +221,9 @@ onBeforeUnmount(() => {
         <img :src="thumb(l.hash, 320)" alt="" loading="lazy" draggable="false" />
         <div class="grow">
           <div class="cut called">{{ l.name }}</div>
-          <div class="row dim num" :title="l.place"><span class="cut">{{ l.place }}</span><span style="flex: none">，{{ why(l) }}</span></div>
+          <div class="row dim num" :title="l.place"
+            ><span class="cut">{{ l.place }}</span><span style="flex: none">，{{ why(l) }}</span></div
+          >
         </div>
         <button class="soft" @click="find(l)">重新指定位置…</button>
         <button class="soft" @click="forget(l)">從圖庫移除</button>
@@ -169,13 +237,27 @@ onBeforeUnmount(() => {
 
     <div class="console glass short row">
       <div v-if="tab === 'twins' && duels.length" ref="queue" class="queue">
-        <button v-for="d in duels" :key="d.ids.join()" :class="{ on: d === duel, done: rival(d) === undefined }" :style="{ backgroundImage: `url(&quot;${thumb(tiles.get(d.keep[0])?.hash ?? '', 128)}&quot;)` }" :aria-label="`${rival(d) === undefined ? '重挑' : '挑'} ${tiles.get(d.keep[0])?.name}`" @click="visit(d)" />
+        <button
+          v-for="d in duels"
+          :key="d.ids.join()"
+          :class="{ on: d === duel, done: rival(d) === undefined }"
+          :style="{ backgroundImage: `url(&quot;${thumb(tiles.get(d.keep[0])?.hash ?? '', 128)}&quot;)` }"
+          :aria-label="`${rival(d) === undefined ? '重挑' : '挑'} ${tiles.get(d.keep[0])?.name}`"
+          @click="visit(d)"
+        />
       </div>
-      <span v-if="tab === 'lost'" class="grow cut dim">接上硬碟或把檔案放回原處，就會自己恢復。從圖庫移除只是不再列出來，不會動到檔案。</span>
+      <span v-if="tab === 'lost'" class="grow cut dim"
+        >接上硬碟或把檔案放回原處，就會自己恢復。從圖庫移除只是不再列出來，不會動到檔案。</span
+      >
       <template v-else>
-        <span class="grow cut"><b class="num">已經挑出 {{ n(out.length) }} 張不要的</b><span class="dim" style="margin-left: 10px">到這一步才會動到檔案，還可以從{{ BIN }}救回來。</span></span>
+        <span class="grow cut"
+          ><b class="num">已經挑出 {{ n(out.length) }} 張不要的</b
+          ><span class="dim" style="margin-left: 10px">到這一步才會動到檔案，還可以從{{ BIN }}救回來。</span></span
+        >
         <button v-if="tab === 'twins' && duel" class="soft" @click="pick('both')">兩張都留 <small>↓</small></button>
-        <button class="main num" :disabled="!out.length" aria-haspopup="dialog" @click="ask">把 {{ n(out.length) }} 張移到{{ BIN }}…</button>
+        <button class="main num" :disabled="!out.length" aria-haspopup="dialog" @click="ask"
+          >把 {{ n(out.length) }} 張移到{{ BIN }}…</button
+        >
       </template>
     </div>
 
@@ -183,7 +265,17 @@ onBeforeUnmount(() => {
       <div style="position: absolute; inset: 0" @pointerdown="asking = false" />
       <div class="pop sure rise" role="dialog" :aria-label="`移到${BIN}`">
         <p class="kai" style="font-size: 23px">把 {{ n(out.length) }} 張移到{{ BIN }}？</p>
-        <div class="going"><img v-for="t in going" :key="t.id" :src="thumb(t.hash, 128)" :alt="t.name" :title="t.name" loading="lazy" draggable="false" :style="{ aspectRatio: `${t.w} / ${t.h}`, background: t.color }" /></div>
+        <div class="going"
+          ><img
+            v-for="t in going"
+            :key="t.id"
+            :src="thumb(t.hash, 128)"
+            :alt="t.name"
+            :title="t.name"
+            loading="lazy"
+            draggable="false"
+            :style="{ aspectRatio: `${t.w} / ${t.h}`, background: t.color }"
+        /></div>
         <p v-for="line in after" :key="String(line)" class="dim">{{ line }}</p>
         <div class="row" style="gap: 8px; margin-top: 16px; justify-content: flex-end">
           <button class="soft" @click="asking = false">取消 <small>{{ mac ? 'esc' : 'Esc' }}</small></button>

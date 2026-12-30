@@ -2,7 +2,22 @@ import { listen } from '@tauri-apps/api/event'
 import { open } from '@tauri-apps/plugin-dialog'
 import { added } from './albums'
 import { computed, reactive, ref, shallowRef, triggerRef, watch } from 'vue'
-import { api, type Album, type Fail, type Filter, type Fit, type Folder, type Goal, type Scan, type Screen, type Sort, type Summary, type Tidy, type Tile, type Tried } from './api'
+import {
+  api,
+  type Album,
+  type Fail,
+  type Filter,
+  type Fit,
+  type Folder,
+  type Goal,
+  type Scan,
+  type Screen,
+  type Sort,
+  type Summary,
+  type Tidy,
+  type Tile,
+  type Tried,
+} from './api'
 
 const saved = <T extends string | number>(key: string, or: T, ok: (v: T) => boolean) => {
   const raw = localStorage.getItem(key)
@@ -41,7 +56,8 @@ export function choose(ids: number[]) {
   many.value = ids.length > 1 ? ids : []
   picked.value = ids.length === 1 ? ids[0] : null
 }
-export const toggle = (id: number) => choose(chosen.value.includes(id) ? chosen.value.filter((i) => i !== id) : [...chosen.value, id])
+export const toggle = (id: number) =>
+  choose(chosen.value.includes(id) ? chosen.value.filter((i) => i !== id) : [...chosen.value, id])
 
 export const albums = shallowRef<Album[]>([])
 export type Page = 'library' | 'albums' | 'desk' | 'tidy' | 'settings'
@@ -60,9 +76,13 @@ export const loaded = ref(false)
 const none = (): Filter => ({ hue: null, tone: null, suits: null, unused: false, fresh: false, text: '' })
 export const filter = reactive(none())
 export const clearFilter = () => Object.assign(filter, none())
-export const filtering = computed(() => !!(filter.hue || filter.tone || filter.suits || filter.unused || filter.fresh || filter.text.trim()))
+export const filtering = computed(
+  () => !!(filter.hue || filter.tone || filter.suits || filter.unused || filter.fresh || filter.text.trim()),
+)
 
-export const screen = computed(() => screens.value.find((s) => s.id === target.value) ?? screens.value.find((s) => s.main) ?? screens.value[0])
+export const screen = computed(
+  () => screens.value.find((s) => s.id === target.value) ?? screens.value.find((s) => s.main) ?? screens.value[0],
+)
 
 export const notice = shallowRef<{ text: string; undo: boolean } | null>(null)
 let fade = 0
@@ -87,10 +107,18 @@ export const arrived = shallowRef<number[]>([])
 export const around = ref(false)
 export const arriving = computed(() => !!scan.value?.asked && !filtering.value && !around.value)
 
-export const list = computed(() => (opened.value ? opened.value.images : arriving.value ? arrived.value : (found.value.hit ?? found.value.all)).flatMap((id) => tiles.value.get(id) ?? []))
+export const list = computed(() =>
+  (opened.value ? opened.value.images : arriving.value ? arrived.value : (found.value.hit ?? found.value.all)).flatMap(
+    (id) => tiles.value.get(id) ?? [],
+  ),
+)
 
 export const empty = computed(
-  () => loaded.value && !folders.value.length && !scan.value?.asked && [...tiles.value.keys()].every((id) => screens.value.some((s) => s.image === id)),
+  () =>
+    loaded.value &&
+    !folders.value.length &&
+    !scan.value?.asked &&
+    [...tiles.value.keys()].every((id) => screens.value.some((s) => s.image === id)),
 )
 
 const count = (n: number) => n.toLocaleString()

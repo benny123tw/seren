@@ -91,7 +91,10 @@ export class Wall {
     this.look = look
     this.width = box.clientWidth
     this.index = new Map(tiles.map((t, k) => [t.id, k]))
-    this.l = layout(tiles.map((t) => t.w / t.h), { ...look, top: look.top + look.head, width: this.width })
+    this.l = layout(
+      tiles.map((t) => t.w / t.h),
+      { ...look, top: look.top + look.head, width: this.width },
+    )
     this.inner.style.height = `${this.l.height}px`
     const k = stay ? this.index.get(stay.id) : undefined
     if (stay && k !== undefined) box.scrollTop = this.middle(k) - stay.off
@@ -107,7 +110,8 @@ export class Wall {
   private anchor() {
     const { scrollTop: top, clientHeight: vh } = this.box
     let k = this.picked === null ? undefined : this.index.get(this.picked)
-    if (k === undefined || this.middle(k) < top || this.middle(k) > top + vh) k = this.l.rows[rowAt(this.l.rows, top + vh / 2)]?.a
+    if (k === undefined || this.middle(k) < top || this.middle(k) > top + vh)
+      k = this.l.rows[rowAt(this.l.rows, top + vh / 2)]?.a
     return k === undefined ? null : { id: this.tiles[k].id, off: this.middle(k) - top }
   }
   private middle(k: number) {
@@ -119,7 +123,12 @@ export class Wall {
   }
 
   fits(tiles: Tile[], target: number, room: number) {
-    return layout(tiles.map((t) => t.w / t.h), { width: this.box.clientWidth, target, top: 0, bottom: 0 }).height <= room
+    return (
+      layout(
+        tiles.map((t) => t.w / t.h),
+        { width: this.box.clientWidth, target, top: 0, bottom: 0 },
+      ).height <= room
+    )
   }
 
   at(clientX: number, clientY: number): Tile | null {
@@ -130,7 +139,8 @@ export class Wall {
   step(id: number, key: 'ArrowLeft' | 'ArrowRight' | 'ArrowUp' | 'ArrowDown'): number {
     const k = this.index.get(id)
     if (k === undefined) return id
-    const n = key === 'ArrowLeft' ? k - 1 : key === 'ArrowRight' ? k + 1 : vertical(this.l, k, key === 'ArrowUp' ? -1 : 1)
+    const n =
+      key === 'ArrowLeft' ? k - 1 : key === 'ArrowRight' ? k + 1 : vertical(this.l, k, key === 'ArrowUp' ? -1 : 1)
     return this.tiles[n]?.id ?? id
   }
   get first(): number | null {
@@ -177,7 +187,8 @@ export class Wall {
     }
     if (!t.check) {
       t.check = div('check', this.inner)
-      t.check.innerHTML = '<i><svg width="12" height="10" viewBox="0 0 12 10"><path d="M1.5 5l3 3 6-6.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></i>'
+      t.check.innerHTML =
+        '<i><svg width="12" height="10" viewBox="0 0 12 10"><path d="M1.5 5l3 3 6-6.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></i>'
     }
     this.cover(t.check, k)
   }

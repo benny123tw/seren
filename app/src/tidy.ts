@@ -76,7 +76,14 @@ export async function pick(how: Pick) {
   // 先往下一組走，很快地連按才不會按在同一組上
   mark(d, now)
   done()
-  if ((await act(() => api.keepBoth(d.ids), () => '都留著，以後不會再問', load)) !== undefined) return
+  if (
+    (await act(
+      () => api.keepBoth(d.ids),
+      () => '都留著，以後不會再問',
+      load,
+    )) !== undefined
+  )
+    return
   mark(d, undefined)
   trail = trail.filter((t) => t !== undo)
 }
@@ -104,10 +111,27 @@ export async function toss() {
 
 export async function find(l: Lost) {
   const folder = 'folder' in l.what
-  const to = await open({ directory: folder, title: folder ? `「${l.name}」現在在哪裡？` : `「${l.name}」這個檔案現在在哪裡？` })
+  const to = await open({
+    directory: folder,
+    title: folder ? `「${l.name}」現在在哪裡？` : `「${l.name}」這個檔案現在在哪裡？`,
+  })
   if (typeof to !== 'string') return
-  if ((await act(() => api.relink(l.what, to), (k) => (k > 1 ? `找回 ${n(k)} 張` : '找回來了'), load)) !== undefined) done()
+  if (
+    (await act(
+      () => api.relink(l.what, to),
+      (k) => (k > 1 ? `找回 ${n(k)} 張` : '找回來了'),
+      load,
+    )) !== undefined
+  )
+    done()
 }
 export async function forget(l: Lost) {
-  if ((await act(() => api.forget(l.what), (k) => `${n(k)} 張從圖庫移除了，檔案沒有動`, load)) !== undefined) done()
+  if (
+    (await act(
+      () => api.forget(l.what),
+      (k) => `${n(k)} 張從圖庫移除了，檔案沒有動`,
+      load,
+    )) !== undefined
+  )
+    done()
 }

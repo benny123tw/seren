@@ -4,6 +4,13 @@ import { defineConfig } from 'vite'
 export default defineConfig({
   plugins: [vue()],
   clearScreen: false,
-  server: { host: '127.0.0.1', port: 1430, strictPort: true, watch: { ignored: ['**/src-tauri/**'] } },
+  server: {
+    host: '127.0.0.1',
+    port: 1430,
+    strictPort: true,
+    watch: { ignored: ['**/src-tauri/**'] },
+    // 外層有 pnpm-workspace.yaml，不寫的話整個 repo 都讀得到
+    fs: { allow: ['.'] },
+  },
   build: { target: 'esnext' },
 })

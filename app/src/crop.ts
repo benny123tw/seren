@@ -21,7 +21,12 @@ export function around(all: Box[]): Box {
 export function piece(img: number, all: Box[], one: Box, at: Focus): Box {
   const b = around(all)
   const c = crop(img, b.w / b.h, at)
-  return { x: c.x + ((one.x - b.x) / b.w) * c.w, y: c.y + ((one.y - b.y) / b.h) * c.h, w: (one.w / b.w) * c.w, h: (one.h / b.h) * c.h }
+  return {
+    x: c.x + ((one.x - b.x) / b.w) * c.w,
+    y: c.y + ((one.y - b.y) / b.h) * c.h,
+    w: (one.w / b.w) * c.w,
+    h: (one.h / b.h) * c.h,
+  }
 }
 
 export function drag(img: number, box: number, at: Focus, x: number, y: number): Focus {

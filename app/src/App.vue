@@ -18,7 +18,47 @@ import Head from './Head.vue'
 import Into from './Into.vue'
 import Settings from './Settings.vue'
 import Tidy from './Tidy.vue'
-import { add, album, albums, around, arriving, big, broken, browse, choose, chosen, clearFilter, drag, empty, filtering, found, go, list, load, loaded, many, notice, opened, outdated, page, picked, say, screen, screens, search, SIZES, size, sorry, start, step, tiles, toggle, trying, tryOn, type Page } from './shelf'
+import {
+  add,
+  album,
+  albums,
+  around,
+  arriving,
+  big,
+  broken,
+  browse,
+  choose,
+  chosen,
+  clearFilter,
+  drag,
+  empty,
+  filtering,
+  found,
+  go,
+  list,
+  load,
+  loaded,
+  many,
+  notice,
+  opened,
+  outdated,
+  page,
+  picked,
+  say,
+  screen,
+  screens,
+  search,
+  SIZES,
+  size,
+  sorry,
+  start,
+  step,
+  tiles,
+  toggle,
+  trying,
+  tryOn,
+  type Page,
+} from './shelf'
 import { Wall } from './wall'
 
 follow(() => screens.value.find((s) => s.main)?.palette ?? [])
@@ -76,10 +116,14 @@ onMounted(async () => {
     { flush: 'sync' },
   )
   watch(
-    () => screens.value.filter((s) => s.image !== null).map((s) => [s.image!, opened.value && s.album === album.value ? '現在這張' : s.name] as const),
+    () =>
+      screens.value
+        .filter((s) => s.image !== null)
+        .map((s) => [s.image!, opened.value && s.album === album.value ? '現在這張' : s.name] as const),
     (on) => {
       const uses = new Map<number, string>()
-      for (const [id, name] of on) if (uses.get(id) !== name) uses.set(id, uses.has(id) ? `${uses.get(id)}、${name}` : name)
+      for (const [id, name] of on)
+        if (uses.get(id) !== name) uses.set(id, uses.has(id) ? `${uses.get(id)}、${name}` : name)
       wall!.use(uses)
     },
     { immediate: true },
@@ -149,7 +193,12 @@ const ghost = computed(() => {
   const d = drag.value
   if (!d) return null
   const w = (112 * d.tile.w) / d.tile.h
-  return { left: `${d.x - w * 0.35}px`, top: `${d.y - 112 * (d.over ? 1.02 : 0.6)}px`, width: `${w}px`, background: d.tile.color }
+  return {
+    left: `${d.x - w * 0.35}px`,
+    top: `${d.y - 112 * (d.over ? 1.02 : 0.6)}px`,
+    width: `${w}px`,
+    background: d.tile.color,
+  }
 })
 const wheel = (e: WheelEvent) => !big.value && box.value!.scrollBy({ top: e.deltaY, behavior: 'instant' })
 
@@ -176,7 +225,14 @@ function roll(e: WheelEvent) {
 
 const typing = () => document.activeElement instanceof HTMLInputElement && document.activeElement.type === 'text'
 const peek = () => (picked.value === null ? say('先選一張圖') : (big.value = !big.value))
-const put = () => (many.value.length ? (opened.value ? say('一次只能掛一張') : spinChosen()) : picked.value === null ? say('先選一張圖') : screen.value && hang(screen.value.id, picked.value))
+const put = () =>
+  many.value.length
+    ? opened.value
+      ? say('一次只能掛一張')
+      : spinChosen()
+    : picked.value === null
+      ? say('先選一張圖')
+      : screen.value && hang(screen.value.id, picked.value)
 const turn = (to: Page) => (empty.value ? say('先加入放桌布的資料夾') : go(to))
 const revert = () => (page.value === 'tidy' ? back() : undo())
 const acts: Record<string, () => void> = {
@@ -206,7 +262,23 @@ const acts: Record<string, () => void> = {
   smaller: () => zoom(-1),
   undo: () => (typing() ? document.execCommand('undo') : revert()),
 }
-const KEYS: Record<string, string> = { n: 'new', l: 'into', a: 'all', 1: 'library', 2: 'albums', 3: 'desk', 4: 'tidy', ',': 'settings', o: 'add', f: 'find', '=': 'bigger', '+': 'bigger', '-': 'smaller', t: 'try', z: 'undo' }
+const KEYS: Record<string, string> = {
+  n: 'new',
+  l: 'into',
+  a: 'all',
+  1: 'library',
+  2: 'albums',
+  3: 'desk',
+  4: 'tidy',
+  ',': 'settings',
+  o: 'add',
+  f: 'find',
+  '=': 'bigger',
+  '+': 'bigger',
+  '-': 'smaller',
+  t: 'try',
+  z: 'undo',
+}
 
 const more = ref(false)
 const MORE = computed<([string, string, string] | null)[]>(() => [
@@ -279,7 +351,9 @@ function landing(at: { x: number; y: number }) {
   const k = mac ? 1 : devicePixelRatio
   const belt = document.elementFromPoint(at.x / k, at.y / k)?.closest<HTMLElement>('[data-album]')
   const a = opened.value ?? albums.value.find((a) => String(a.id) === belt?.dataset.album)
-  return a ? { text: `放開就放進「${a.name}」`, goal: { old: a.id } } : { text: '放開就開一個新合輯', goal: 'new' as const }
+  return a
+    ? { text: `放開就放進「${a.name}」`, goal: { old: a.id } }
+    : { text: '放開就開一個新合輯', goal: 'new' as const }
 }
 const guesses = shallowRef<{ path: string; count: number }[]>([])
 watch(empty, async (on) => (guesses.value = on ? await api.guess().catch(() => []) : []))
@@ -287,7 +361,8 @@ const offs: (() => void)[] = []
 onMounted(async () => {
   window.addEventListener('keydown', key)
   offs.push(() => window.removeEventListener('keydown', key))
-  for (const t of ['gesturestart', 'gesturechange', 'gestureend']) box.value!.addEventListener(t, pinch as (e: Event) => void)
+  for (const t of ['gesturestart', 'gesturechange', 'gestureend'])
+    box.value!.addEventListener(t, pinch as (e: Event) => void)
   // 會擋下捲動的監聽器讓每次捲動都要等主執行緒，mac 用不到就不裝
   if (!mac) box.value!.addEventListener('wheel', roll, { passive: false })
   offs.push(await listen<string>('menu', (e) => !trying.value && acts[e.payload]?.()))
@@ -332,9 +407,24 @@ async function jump(id: number) {
 </script>
 
 <template>
-  <div v-show="!empty && !broken" ref="box" class="wall" :class="{ away: !walled }" tabindex="0" :inert="!!large || !walled" @pointerdown="down" @pointermove="move" @pointerup="up" @pointercancel="drop" @pointerleave="wall?.hover(-1)" @dblclick="twice">
+  <div
+    v-show="!empty && !broken"
+    ref="box"
+    class="wall"
+    :class="{ away: !walled }"
+    tabindex="0"
+    :inert="!!large || !walled"
+    @pointerdown="down"
+    @pointermove="move"
+    @pointerup="up"
+    @pointercancel="drop"
+    @pointerleave="wall?.hover(-1)"
+    @dblclick="twice"
+  >
     <div ref="sheet" class="sheet" role="listbox" aria-multiselectable="true" :aria-label="opened?.name ?? '圖庫'" />
-    <div v-if="opened" ref="head" class="head"><Head :key="opened.id" :album="opened" @done="box?.focus({ preventScroll: true })" /></div>
+    <div v-if="opened" ref="head" class="head"
+      ><Head :key="opened.id" :album="opened" @done="box?.focus({ preventScroll: true })"
+    /></div>
     <div v-if="opened && !list.length" class="none" :style="{ top: `${over + edge.top + 40}px` }">
       <p class="kai" style="font-size: 28px; margin-bottom: 8px">這裡還沒有圖</p>
       <p class="dim" style="margin-bottom: 16px">在圖庫選幾張，再按「加入合輯」。也可以把圖檔拖進這個視窗。</p>
@@ -369,10 +459,19 @@ async function jump(id: number) {
   <div v-else-if="first" class="start">
     <h1 class="kai">{{ list.length ? '桌面上現在的圖，已經在圖庫裡了' : '你的桌布放在哪裡？' }}</h1>
     <p class="dim">{{ list.length ? '再告訴 Seren 其他桌布放在哪。' : '' }}檔案會留在原處，不搬動也不改名。</p>
-    <div class="stage" :style="{ width: `${stage?.map.w ?? 0}px`, height: `${stage?.map.h ?? 0}px` }"><Screens ref="stage" big :width="600" :height="196" /></div>
+    <div class="stage" :style="{ width: `${stage?.map.w ?? 0}px`, height: `${stage?.map.h ?? 0}px` }"
+      ><Screens ref="stage" big :width="600" :height="196"
+    /></div>
     <div class="places">
       <div v-for="g in guesses" :key="g.path" class="row">
-        <svg width="26" height="22" viewBox="0 0 54 46"><path d="M3 9a5 5 0 0 1 5-5h11l5 6h22a5 5 0 0 1 5 5v22a5 5 0 0 1-5 5H8a5 5 0 0 1-5-5z" fill="none" stroke="var(--ink2)" stroke-width="4" /></svg>
+        <svg width="26" height="22" viewBox="0 0 54 46">
+          <path
+            d="M3 9a5 5 0 0 1 5-5h11l5 6h22a5 5 0 0 1 5 5v22a5 5 0 0 1-5 5H8a5 5 0 0 1-5-5z"
+            fill="none"
+            stroke="var(--ink2)"
+            stroke-width="4"
+          />
+        </svg>
         <div class="grow">
           <div class="cut"><b>{{ g.path }}</b></div>
           <div class="dim cut">{{ g.count.toLocaleString() }} 張，現在的桌布就放在這裡</div>
@@ -381,7 +480,9 @@ async function jump(id: number) {
       </div>
       <div class="row">
         <span class="grow dim">也可以把圖片或資料夾直接拖進這個視窗。</span>
-        <button :class="guesses.length ? 'soft' : 'main'" @click="browse">選擇資料夾… <small>{{ mac ? '⌘O' : 'Ctrl+O' }}</small></button>
+        <button :class="guesses.length ? 'soft' : 'main'" @click="browse"
+          >選擇資料夾… <small>{{ mac ? '⌘O' : 'Ctrl+O' }}</small></button
+        >
       </div>
     </div>
   </div>
@@ -392,31 +493,96 @@ async function jump(id: number) {
   <div class="bar row" data-tauri-drag-region @wheel.passive="wheel">
     <span v-if="!mac" class="logo" />
     <template v-if="large">
-      <div class="round glass"><button class="back" @click="big = false"><svg width="8" height="12" viewBox="0 0 8 12"><path d="M7 1L2 6l5 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></svg><span class="cut" style="max-width: 200px">{{ opened?.name ?? (page === 'desk' ? '桌面' : '圖庫') }}</span></button></div>
+      <div class="round glass"
+        ><button class="back" @click="big = false"
+          ><svg width="8" height="12" viewBox="0 0 8 12">
+            <path
+              d="M7 1L2 6l5 5"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.6"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            /></svg
+          ><span class="cut" style="max-width: 200px">{{
+            opened?.name ?? (page === 'desk' ? '桌面' : '圖庫')
+          }}</span></button
+        ></div
+      >
       <span class="grow" data-tauri-drag-region />
       <div class="round glass row">
-        <button class="icon" aria-label="上一張" title="上一張" @click="step(-1)"><svg width="8" height="12" viewBox="0 0 8 12"><path d="M7 1L2 6l5 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></svg></button>
-        <button class="icon" aria-label="下一張" title="下一張" @click="step(1)"><svg width="8" height="12" viewBox="0 0 8 12"><path d="M1 1l5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></svg></button>
+        <button class="icon" aria-label="上一張" title="上一張" @click="step(-1)"
+          ><svg width="8" height="12" viewBox="0 0 8 12">
+            <path
+              d="M7 1L2 6l5 5"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.6"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            /></svg
+        ></button>
+        <button class="icon" aria-label="下一張" title="下一張" @click="step(1)"
+          ><svg width="8" height="12" viewBox="0 0 8 12">
+            <path
+              d="M1 1l5 5-5 5"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.6"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            /></svg
+        ></button>
       </div>
     </template>
     <template v-else-if="!first && !broken">
       <nav class="nav glass">
-        <button :class="{ on: page === 'library' }" :aria-current="page === 'library'" @click="go('library')">圖庫</button>
+        <button :class="{ on: page === 'library' }" :aria-current="page === 'library'" @click="go('library')"
+          >圖庫</button
+        >
         <button :class="{ on: page === 'albums' }" :aria-current="page === 'albums'" @click="go('albums')">合輯</button>
         <button :class="{ on: page === 'desk' }" :aria-current="page === 'desk'" @click="go('desk')">桌面</button>
-        <button :class="{ on: page === 'tidy' }" :aria-current="page === 'tidy'" @click="go('tidy')">整理<small v-if="untidy" class="num">{{ untidy.toLocaleString() }}</small></button>
+        <button :class="{ on: page === 'tidy' }" :aria-current="page === 'tidy'" @click="go('tidy')"
+          >整理<small v-if="untidy" class="num">{{ untidy.toLocaleString() }}</small></button
+        >
       </nav>
       <span v-if="mac" class="grow" data-tauri-drag-region />
       <Finder v-if="page === 'library'" ref="finder" />
-      <div v-if="page === 'library'" class="round glass"><button class="icon" aria-label="加入資料夾" title="加入資料夾" @click="browse"><svg width="15" height="15" viewBox="0 0 15 15"><path d="M7.5 1.5v12M1.5 7.5h12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /></svg></button></div>
+      <div v-if="page === 'library'" class="round glass"
+        ><button class="icon" aria-label="加入資料夾" title="加入資料夾" @click="browse"
+          ><svg width="15" height="15" viewBox="0 0 15 15">
+            <path
+              d="M7.5 1.5v12M1.5 7.5h12"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+            /></svg></button
+      ></div>
     </template>
     <template v-if="!mac">
       <span v-if="!large" class="grow" data-tauri-drag-region />
-      <button v-if="!broken" class="icon" aria-label="更多" title="更多" aria-haspopup="menu" :aria-expanded="more" @click="more = !more"><svg width="16" height="4" viewBox="0 0 16 4"><path d="M2 2h.01M8 2h.01M14 2h.01" stroke="currentColor" stroke-width="3" stroke-linecap="round" /></svg></button>
+      <button
+        v-if="!broken"
+        class="icon"
+        aria-label="更多"
+        title="更多"
+        aria-haspopup="menu"
+        :aria-expanded="more"
+        @click="more = !more"
+        ><svg width="16" height="4" viewBox="0 0 16 4">
+          <path d="M2 2h.01M8 2h.01M14 2h.01" stroke="currentColor" stroke-width="3" stroke-linecap="round" /></svg
+      ></button>
       <div class="caps">
-        <button aria-label="縮到最小" @click="win.minimize()"><svg width="10" height="10"><path d="M0 5h10" stroke="currentColor" /></svg></button>
-        <button aria-label="放到最大" @click="win.toggleMaximize()"><svg width="10" height="10"><rect x=".5" y=".5" width="9" height="9" rx="1.4" fill="none" stroke="currentColor" /></svg></button>
-        <button aria-label="關閉" @click="win.close()"><svg width="10" height="10"><path d="M0 0l10 10M10 0L0 10" stroke="currentColor" /></svg></button>
+        <button aria-label="縮到最小" @click="win.minimize()"
+          ><svg width="10" height="10"><path d="M0 5h10" stroke="currentColor" /></svg
+        ></button>
+        <button aria-label="放到最大" @click="win.toggleMaximize()"
+          ><svg width="10" height="10">
+            <rect x=".5" y=".5" width="9" height="9" rx="1.4" fill="none" stroke="currentColor" /></svg
+        ></button>
+        <button aria-label="關閉" @click="win.close()"
+          ><svg width="10" height="10"><path d="M0 0l10 10M10 0L0 10" stroke="currentColor" /></svg
+        ></button>
       </div>
     </template>
   </div>
@@ -425,17 +591,26 @@ async function jump(id: number) {
     <div style="position: absolute; inset: 0" @pointerdown="more = false" />
     <div class="pop menu rise more" role="menu" @keydown.esc.stop="more = false">
       <template v-for="(m, k) in MORE" :key="k">
-        <button v-if="m" role="menuitem" @click="((more = false), acts[m[0]]())"><span>{{ m[1] }}</span><small class="dim">{{ m[2] }}</small></button>
+        <button v-if="m" role="menuitem" @click="((more = false), acts[m[0]]())"
+          ><span>{{ m[1] }}</span><small class="dim">{{ m[2] }}</small></button
+        >
         <hr v-else />
       </template>
     </div>
   </template>
 
-  <div v-show="!large && !['desk', 'tidy', 'settings'].includes(page)"><Console v-if="loaded && !broken" ref="desk" @roll="wheel" @jump="jump" /></div>
+  <div v-show="!large && !['desk', 'tidy', 'settings'].includes(page)"
+    ><Console v-if="loaded && !broken" ref="desk" @roll="wheel" @jump="jump"
+  /></div>
 
   <Into v-if="filing && chosen.length" />
 
-  <div v-if="notice" class="pop toast" :class="{ high: page === 'desk' && !large, brief: page === 'tidy' && !empty, last: page === 'settings' }" role="status">
+  <div
+    v-if="notice"
+    class="pop toast"
+    :class="{ high: page === 'desk' && !large, brief: page === 'tidy' && !empty, last: page === 'settings' }"
+    role="status"
+  >
     <span>{{ notice.text }}</span><button v-if="notice.undo" @click="revert">復原 {{ mac ? '⌘Z' : 'Ctrl+Z' }}</button>
   </div>
   <img v-if="drag" class="ghost" :src="thumb(drag.tile.hash, 320)" alt="" :style="ghost!" />
