@@ -1,0 +1,11 @@
+{
+  "name": "seren",
+  "private": true,
+  "scripts": {
+    "prepare": "skills install"
+  },
+  "devDependencies": {
+    "skills": "1.13.1"
+  },
+  "packageManager": "pnpm@12.31.0"
+}

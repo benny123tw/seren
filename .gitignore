@@ -3,5 +3,7 @@ target/
 dist/
 
 .DS_Store
-__pycache__/
-*.pyc
+
+# 由 skills-lock.json 還原，不進版控
+.agents/skills/
+.agents/settings.local.json
