@@ -20,8 +20,8 @@ vi.mock('./shelf', async () => {
     screens,
     refresh,
     albums: ref([{ id: 1, name: '夜裡', plan: { paused: false } }]),
-    say: vi.fn(),
-    sorry: vi.fn(),
+    say: vi.fn<() => void>(),
+    sorry: vi.fn<() => void>(),
     others: () => 0,
   }
 })

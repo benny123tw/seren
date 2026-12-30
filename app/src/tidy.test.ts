@@ -37,8 +37,8 @@ vi.mock('./shelf', async () => {
     refresh: load,
     notice: shallowRef(null),
     screens: shallowRef([]),
-    say: vi.fn(),
-    sorry: vi.fn(),
+    say: vi.fn<() => void>(),
+    sorry: vi.fn<() => void>(),
     others: () => 0,
   }
 })

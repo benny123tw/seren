@@ -12,9 +12,8 @@
     "unicorn/consistent-function-scoping": "off",
     // 型別已經寫明是長度
     "unicorn/no-new-array": "off",
-    // 排的都是剛產生的陣列，而且 toSorted 要 macOS 13 以上
+    // 排的都是剛產生的陣列
     "unicorn/no-array-sort": "off",
-    "vitest/require-mock-type-parameters": "off",
     "import/no-unassigned-import": ["error", { "allow": ["**/*.css"] }],
     "no-underscore-dangle": ["error", { "allow": ["__TAURI_INTERNALS__"] }],
     "promise/always-return": ["error", { "ignoreLastCallback": true }]

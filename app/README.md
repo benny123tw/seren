@@ -82,7 +82,7 @@ pnpm lint
 pnpm format
 ```
 
-`pnpm lint` 是 oxlint，`pnpm format` 是 oxfmt，規則和理由寫在 `.oxlintrc.json`、`.oxfmtrc.json`。只管 `app/` 的 TypeScript、Vue 和 CSS。TypeScript 先留在 6：`vue-tsc` 3.4.5 遇到 7 會直接壞掉（2026-12-30 試過）。
+`pnpm lint` 是 oxlint，`pnpm format` 是 oxfmt，規則和理由寫在 `.oxlintrc.json`、`.oxfmtrc.json`。管 `app/` 的 TypeScript、JavaScript 和 Vue；CSS、HTML 和 JSON 只排版，不檢查。TypeScript 先留在 6：`vue-tsc` 3.4.5 遇到 7 會直接壞掉（2026-12-30 試過）。
 
 ```bash
 cd src-tauri && cargo test
