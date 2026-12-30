@@ -213,6 +213,8 @@ fn place(app: &AppHandle) -> tauri::Result<(LogicalPosition<f64>, LogicalSize<f6
     });
     let here = match here {
         Some(m) => Some(m),
+        // mac 上問主螢幕可能會當掉（見 prefs.rs），清單的第一個就是主螢幕
+        None if cfg!(target_os = "macos") => app.available_monitors()?.into_iter().next(),
         None => app.primary_monitor()?,
     };
     let Some(m) = here else { return Ok((LogicalPosition::new(0.0, 0.0), LogicalSize::new(SIZE.0, SIZE.1))) };
@@ -227,8 +229,11 @@ fn place(app: &AppHandle) -> tauri::Result<(LogicalPosition<f64>, LogicalSize<f6
 fn stay(w: &WebviewWindow) {
     use objc2::{msg_send, runtime::AnyObject};
     const STATIONARY: usize = 1 << 4;
+    // always_on_top 是 3，和別的 app 的浮動視窗同一層，會被蓋住
+    const ABOVE_FLOATING: isize = 5;
     let _ = w.with_webview(|v| unsafe {
         let win: *mut AnyObject = v.ns_window().cast();
         let _: () = msg_send![win, setCollectionBehavior: STATIONARY];
+        let _: () = msg_send![win, setLevel: ABOVE_FLOATING];
     });
 }
