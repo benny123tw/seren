@@ -1,6 +1,6 @@
 # Seren（重做版）
 
-Tauri + Vue 的新版，現在有圖牆、看大圖、試看、合輯、桌面頁、整理頁、設定和選單列圖示。圖庫和換桌布都交給 [`core/`](../core/README.md)。自己是一個 workspace，不影響外面的舊版，圖庫也分開放。
+Tauri + Vue 的新版，現在有圖牆、看大圖、試看、合輯、桌面頁、整理頁、設定和選單列圖示。圖庫和換桌布都交給 [`core/`](../core/README.md)。自己是一個 workspace。
 
 ```bash
 pnpm install

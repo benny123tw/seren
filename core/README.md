@@ -1,6 +1,6 @@
 # seren-core
 
-Seren 重做版的核心：圖庫、匯入、螢幕、輪播。不含介面，也不依賴 Tauri。自己是一個 workspace，不影響外面的專案。
+Seren 重做版的核心：圖庫、匯入、螢幕、輪播。不含介面，也不依賴 Tauri。自己是一個 workspace。
 
 ```bash
 cargo test

@@ -1,6 +1,6 @@
 # ADR 0001: Local-first wallpaper library architecture
 
-- Status: Accepted
+- Status: Superseded on 2026-12-30 by the rebuild in `app/` and `core/`. The code this ADR describes was removed from the repository root; its last version is at `f6d76d2`.
 - Decided: 2026-06-01 (change `add-wallpaper-library-management`)
 - Recorded: 2026-12-28, when Spectra was retired from this project
 
@@ -8,7 +8,7 @@
 
 Seren is a personal atmosphere app. Its first product surface is a library for gathering, reviewing, organizing, and applying wallpapers from files the user already owns. It has to feel visually polished, keep data on the machine, and leave room for later work such as daily rotation without rewriting the library model.
 
-This ADR keeps the decisions that still shape the code. The full proposal, design, specs, and task list are in git history at `282df304` under `openspec/`.
+This ADR records the decisions that shaped the first version. The full proposal, design, specs, and task list are in git history at `282df304` under `openspec/`.
 
 ## Decisions
 

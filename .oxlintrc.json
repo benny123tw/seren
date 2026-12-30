@@ -1,7 +1,0 @@
-{
-  "plugins": ["vue"],
-  "categories": {
-    "correctness": "error",
-    "suspicious": "error"
-  }
-}
