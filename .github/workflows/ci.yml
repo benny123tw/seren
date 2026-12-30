@@ -1,0 +1,67 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+# 同一個 PR 有新的 commit 就停掉舊的。main 上的每次都跑完。
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  frontend:
+    name: 前端
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v7
+      # 版本看 app/package.json 的 packageManager
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: app/package.json
+          cache: true
+          cache_dependency_path: app/pnpm-lock.yaml
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm format:check
+        if: ${{ !cancelled() }}
+      - run: pnpm build
+        if: ${{ !cancelled() }}
+      - run: pnpm test
+        if: ${{ !cancelled() }}
+
+  rust:
+    name: ${{ matrix.dir }}（${{ matrix.os }}）
+    strategy:
+      # 一邊失敗時，另一邊的結果還是要看得到
+      fail-fast: false
+      matrix:
+        dir: [core, app/src-tauri]
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: ${{ matrix.dir }}
+    steps:
+      - uses: actions/checkout@v7
+      # 和 Cargo.toml 的 rust-version 一樣
+      - uses: dtolnay/rust-toolchain@1.96
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ${{ matrix.dir }}
+          key: ${{ matrix.dir }}
+          cache-on-failure: true
+      # 標了 ignored 的會用到真的垃圾桶或掛載磁碟，這裡不跑
+      - run: cargo test --locked --no-fail-fast
