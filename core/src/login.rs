@@ -1,7 +1,7 @@
 use crate::{Error, Result};
 use std::path::{Path, PathBuf};
 
-/// 登入時帶著這個參數打開，看到它就不要跳出視窗。
+/// Passed when opened at login; when the app sees it, it shouldn't show a window.
 pub const QUIET: &str = "--quiet";
 
 #[cfg(target_os = "macos")]
@@ -43,7 +43,7 @@ impl Login {
         )
     }
 
-    /// app 搬走後，舊的設定指不到它，算是沒開。
+    /// After the app is moved, the old setting no longer points to it, so it counts as off.
     pub fn on(&self) -> bool {
         std::fs::read_to_string(&self.file).is_ok_and(|t| t == self.text())
     }
@@ -56,7 +56,7 @@ impl Login {
                 _ => Ok(()),
             };
         }
-        // 剛下載的 app，macOS 會從一個暫時的位置打開
+        // macOS opens a freshly downloaded app from a temporary location
         if self.exe.components().any(|c| c.as_os_str() == "AppTranslocation") {
             return Err(Error::Login("先把 Seren 搬進「應用程式」資料夾".into()));
         }
@@ -76,7 +76,7 @@ pub struct Login {
 mod keys {
     use windows::core::{PCWSTR, w};
     pub const RUN: PCWSTR = w!("Software\\Microsoft\\Windows\\CurrentVersion\\Run");
-    /// 使用者在工作管理員裡關掉時記在這裡。
+    /// Recorded here when the user turns it off in Task Manager.
     pub const SAID: PCWSTR = w!("Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\Run");
 }
 
@@ -132,8 +132,8 @@ mod tests {
     #[test]
     fn turning_it_on_leaves_a_file_the_system_can_read() {
         let tmp = tempfile::tempdir().unwrap();
-        let mut l = Login::at(&tmp.path().join("還沒有"), "test.seren").unwrap();
-        l.exe = "/Applications/<Seren> & 朋友.app/Contents/MacOS/seren".into();
+        let mut l = Login::at(&tmp.path().join("not-yet"), "test.seren").unwrap();
+        l.exe = "/Applications/<Seren> & 朋友.app/Contents/MacOS/seren".into(); // Chinese on purpose: a non-English path
         assert!(!l.on());
         l.set(false).unwrap();
         l.set(true).unwrap();

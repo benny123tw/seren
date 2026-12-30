@@ -1,18 +1,18 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
-  // 寫了 plugins 就會取代預設的那組，所以要全部列出來
+  // Setting plugins replaces the default set, so list them all
   "plugins": ["typescript", "unicorn", "oxc", "import", "promise", "vue", "vitest"],
   "categories": {
     "correctness": "error",
     "suspicious": "error"
   },
   "rules": {
-    // 短的箭頭函式常用同樣的單字母參數，放在用到的地方旁邊比較好讀
+    // Short arrow functions often share one-letter parameters and read better next to where they are used
     "no-shadow": "off",
     "unicorn/consistent-function-scoping": "off",
-    // 型別已經寫明是長度
+    // The type already says it is a length
     "unicorn/no-new-array": "off",
-    // 排的都是剛產生的陣列
+    // Only freshly made arrays are sorted
     "unicorn/no-array-sort": "off",
     "import/no-unassigned-import": ["error", { "allow": ["**/*.css"] }],
     "no-underscore-dangle": ["error", { "allow": ["__TAURI_INTERNALS__"] }],

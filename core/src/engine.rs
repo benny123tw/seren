@@ -26,12 +26,12 @@ pub struct Before {
     pub display: String,
     pub wall: Option<Wall>,
     pub file: Option<PathBuf>,
-    /// 使用者自己的桌布怎麼擺。Seren 掛的都是填滿，不用記。
+    /// How the user laid out their own wallpaper. Everything Seren hangs is fill, so that isn't recorded.
     #[serde(default)]
     pub style: Option<Style>,
 }
 
-/// `files` 是 Seren 換上去的。螢幕上還是其中一張，才需要換回 `before`。
+/// `files` are what Seren put up. Only if the screen still shows one of them does it need to go back to `before`.
 #[derive(Clone, Serialize, Deserialize)]
 struct Trying {
     before: Before,
@@ -70,11 +70,11 @@ impl Trying {
         self.files.iter().any(|f| same(f, now))
     }
     fn json(&self) -> String {
-        serde_json::to_string(self).expect("一定能轉成 JSON")
+        serde_json::to_string(self).expect("always serializes to JSON")
     }
 }
 
-/// 再試也不會成功。檔案不見了，但資料夾也不在的話，可能只是硬碟沒接上。
+/// Retrying won't succeed either. But if the file is gone and its folder is too, the drive may just be unplugged.
 fn hopeless(e: &Error) -> bool {
     match e {
         Error::Missing(f) => f.parent().is_some_and(Path::is_dir),
@@ -82,7 +82,7 @@ fn hopeless(e: &Error) -> bool {
     }
 }
 
-/// mac 換完桌布要 0.2 到 0.3 秒才問得到新的，這段時間以自己記的為準。
+/// After changing the wallpaper, macOS takes 0.2 to 0.3 s to report the new one; until then trust our own record.
 const LAG: Duration = Duration::from_secs(2);
 
 impl<'a> Engine<'a> {
@@ -107,7 +107,7 @@ impl<'a> Engine<'a> {
         Ok(render::pieces(&i.path, &i.hash, &[(want, d.px)], &self.store.dir().join("walls"))?.remove(0))
     }
 
-    /// 掛著的檔案被改名或搬走了，就照圖庫現在的位置重找。
+    /// If the hung file was renamed or moved, find it again from where the library has it now.
     fn hung(&self, desk: &dyn Desktop, w: &Wall, d: &Display) -> PathBuf {
         if w.file.exists() {
             return w.file.clone();
@@ -213,7 +213,7 @@ impl<'a> Engine<'a> {
         self.give_back(desk, t)
     }
 
-    /// 現在換不回去的先記著，之後再試：螢幕拔掉了、系統拒絕，或是試看的那個空間不在眼前。
+    /// What can't be put back right now is recorded and retried later: the screen was unplugged, the system refused, or the try-on's Space isn't showing.
     fn give_back(&self, desk: &dyn Desktop, t: Trying) -> Result<()> {
         let id = &t.before.display;
         let away = desk.spaces() && self.current(desk, id).is_none_or(|f| !t.on(&f));
@@ -353,7 +353,7 @@ impl<'a> Engine<'a> {
         Ok(done)
     }
 
-    /// 裁切位置或螢幕間隔改了，正掛著這張的螢幕照新的重裁。
+    /// The crop or the screen gap changed, so screens currently hanging this picture are cropped again.
     pub fn refit(&self, desk: &dyn Desktop, image: i64, now: Timestamp) -> Result<()> {
         let (all, i) = (desk.displays()?, self.store.image(image)?);
         for w in self.store.walls()?.into_iter().filter(|w| w.image == image && !self.tried(&w.display)) {
@@ -537,7 +537,7 @@ impl<'a> Engine<'a> {
             }
         }
         let walls = self.store.walls()?;
-        // 使用者可能在別的地方換過，照真正掛著的算
+        // The user may have changed it elsewhere, so go by what is actually up
         let facing: Vec<Option<i64>> = on
             .iter()
             .map(|d| {
@@ -556,20 +556,20 @@ impl<'a> Engine<'a> {
         for (d, mine) in on.iter().zip(&facing) {
             let (seen, mut refused) = (round.seen.clone(), 0);
             let result = loop {
-                // 使用者自己要換，暗的又只剩眼前這張，就也挑亮的，不然按了像沒反應
+                // The user asked for a change and the only dark one left is the current one, so pick bright ones too, or the press seems to do nothing
                 if pool.is_empty() || asked && pool.iter().all(|i| showing.contains(&i.id)) {
                     pool.append(&mut light);
                 }
                 let ids: Vec<i64> = pool.iter().map(|i| i.id).collect();
                 let done: Vec<i64> = out.iter().map(|c: &Change| c.image).collect();
-                // 圖不夠分時，寧可換成別的螢幕原本那張，也不要兩個螢幕一樣
+                // When there aren't enough pictures, rather take another screen's previous one than show the same on two screens
                 let taken = [[&done[..], &showing].concat(), [&done[..], mine.as_slice()].concat(), done];
                 let taken = taken.into_iter().find(|t| ids.iter().any(|i| !t.contains(i))).unwrap_or_default();
                 let Some(&id) = round.draw(1, &ids, &taken, plan.shuffle, &mut self.rng).first() else { return if out.is_empty() { Err(Error::Empty) } else { Ok(out) } };
                 let at = pool.iter().position(|i| i.id == id).unwrap();
                 match self.file(desk, &pool[at], d) {
                     Ok(f) => match self.put(desk, d, Target::Album(album), &pool[at], f, now.timestamp()) {
-                        // 可能是系統不收這張，換幾張試試；都不收就是別的問題
+                        // The system may reject this picture, so try a few more; if it rejects them all, the problem is something else
                         Err(Error::Desktop(_)) if refused < 3 && pool.len() + light.len() > 1 => {
                             refused += 1;
                             pool.remove(at);

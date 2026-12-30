@@ -37,7 +37,7 @@ pub fn analyze(bytes: &[u8]) -> Result<Analysis> {
     })
 }
 
-/// JPEG 最寬只能到 65,535 像素。
+/// JPEG can be at most 65,535 pixels wide.
 fn jpeg(img: &RgbImage) -> Result<Vec<u8>> {
     let mut out = vec![];
     JpegEncoder::new_with_quality(&mut out, 84).encode_image(img).map_err(|_| Error::TooBig)?;

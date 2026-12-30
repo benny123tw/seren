@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-Hant"><head><meta charset="utf-8"><title>圖牆實驗</title>
+<html lang="en"><head><meta charset="utf-8"><title>Photo wall experiment</title>
 <style>
 :root{--bg:#e6e9ec;--bg2:#f5f6f8;--ink:#1c232a;--ink2:#4c5762;--acc:#2d5f86;--glass:rgba(245,246,248,.80);--soft:rgba(28,35,42,.085);--soft2:rgba(28,35,42,.15)}
 *{box-sizing:border-box;margin:0}
@@ -26,9 +26,9 @@ body{height:100vh;overflow:hidden;background:var(--bg);color:var(--ink);font:13p
 </style></head>
 <body>
 <div id="wall"><div id="inner"></div></div>
-<div class="top"><div class="gl"><b class="on">圖庫</b><b>桌面</b><b>合輯</b><b>整理</b></div><div style="display:flex;gap:8px;padding:0"><div class="gl s" style="height:36px;border-radius:18px;display:flex;align-items:center">找顏色、明暗、名字</div><div class="gl p" style="height:36px;border-radius:18px;display:flex;align-items:center">＋</div></div></div>
+<div class="top"><div class="gl"><b class="on">Library</b><b>Desktop</b><b>Albums</b><b>Tidy</b></div><div style="display:flex;gap:8px;padding:0"><div class="gl s" style="height:36px;border-radius:18px;display:flex;align-items:center">Color, brightness, name</div><div class="gl p" style="height:36px;border-radius:18px;display:flex;align-items:center">+</div></div></div>
 <div class="con gl"><i style="left:20px;top:52px;width:60px;height:38px"></i><i style="left:84px;top:44px;width:100px;height:44px"></i><i style="left:190px;top:24px;width:36px;height:64px"></i>
-<div class="r"><span id="hud"></span><label><input type="checkbox" id="g" checked> 玻璃</label><input type="range" id="z" min="0" max="4" step="1" value="0"></div>
+<div class="r"><span id="hud"></span><label><input type="checkbox" id="g" checked> Glass</label><input type="range" id="z" min="0" max="4" step="1" value="0"></div>
 <div id="sw"><canvas id="strip"></canvas><div id="vp"></div></div></div>
 <script src="app.js"></script>
 </body></html>

@@ -15,7 +15,7 @@ use std::{
 pub struct Tidy {
     pub twins: Vec<Vec<i64>>,
     pub small: Vec<Small>,
-    /// 太小的圖在哪個螢幕上看起來最好，就用哪個當外框。
+    /// The screen where the small pictures look best; it is used as their frame.
     pub frame: Option<String>,
     pub lost: Vec<Lost>,
     pub about: HashMap<i64, About>,
@@ -51,7 +51,7 @@ pub struct Lost {
     pub hash: String,
 }
 
-/// 同一張圖的幾個版本，或是幾張太小的（這時 `keep` 是空的）。
+/// Several versions of one picture, or several that are too small (`keep` is empty then).
 #[derive(Debug, Deserialize)]
 pub struct Pile {
     pub keep: Vec<i64>,
@@ -116,7 +116,7 @@ impl Shelf {
 
     pub fn toss(&self, piles: &[Pile]) -> Result<Tossed> {
         let mut last = hold(&self.undo);
-        // 留下的那張如果剛好不見了，丟掉別的版本就一張都不剩
+        // If the kept one has gone missing, trashing the other versions would leave none
         let lost = |p: &Pile| p.keep.first().and_then(|k| self.store.image(*k).map_or_else(Some, |i| (!i.path.exists()).then_some(Error::Missing(i.path))));
         let (safe, risky): (Vec<&Pile>, Vec<&Pile>) = piles.iter().partition(|p| lost(p).is_none());
         let out: Vec<i64> = safe.iter().flat_map(|p| p.out.iter().copied()).collect();
@@ -135,7 +135,7 @@ impl Shelf {
         rest.map(|_| tossed)
     }
 
-    /// 丟掉的那張如果在合輯裡，換成留下的那張。
+    /// A trashed picture that is in an album is replaced by the kept one.
     fn stand_in(&self, piles: &[&Pile], done: &[Trashed], albums: Vec<(i64, Vec<i64>)>, steps: &mut Vec<Step>) -> Result<()> {
         let instead: HashMap<i64, i64> = done
             .iter()
@@ -224,14 +224,14 @@ mod tests {
             self.shelf.store.album_images(a).unwrap()
         }
     }
-    /// 三個版本、一張夠大的、一張太小的。
+    /// Three versions, one big enough and one too small.
     fn five() -> (Bench, [i64; 5]) {
         let b = bench();
-        let names = ["大.png", "中.png", "小.png", "夠大.png", "太小.png"];
+        let names = ["large.png", "medium.png", "small.png", "big-enough.png", "tiny.png"];
         for (n, (seed, w)) in names.iter().zip([(1, 1920), (1, 1280), (1, 640), (4, 1920), (9, 960)]) {
-            b.draw(&format!("圖/{n}"), seed, w, w * 9 / 16);
+            b.draw(&format!("pics/{n}"), seed, w, w * 9 / 16);
         }
-        b.read("圖");
+        b.read("pics");
         let ids = names.map(|n| b.id(n));
         (b, ids)
     }
@@ -241,21 +241,21 @@ mod tests {
         let (b, [big, mid, small, _, tiny]) = five();
         let t = b.shelf.tidy().unwrap();
         assert_eq!(t.twins, [[big, mid, small]]);
-        assert_eq!(t.small.iter().map(|s| s.id).collect::<Vec<_>>(), [small, tiny, mid], "最糊的在前面");
+        assert_eq!(t.small.iter().map(|s| s.id).collect::<Vec<_>>(), [small, tiny, mid], "the blurriest comes first");
         assert!((t.small[0].scale - 3.0).abs() < 1e-9 && t.frame.is_some() && t.lost.is_empty());
-        assert!(t.about.len() == 3 && t.about[&big].folder.ends_with("圖") && t.about[&big].bytes > t.about[&small].bytes);
+        assert!(t.about.len() == 3 && t.about[&big].folder.ends_with("pics") && t.about[&big].bytes > t.about[&small].bytes);
 
-        fs::remove_file(b.root.join("圖/大.png")).unwrap();
-        b.draw("硬碟/桌布/x.png", 2, 960, 540);
-        b.draw("硬碟/桌布/y.png", 1, 1600, 900);
-        b.read("硬碟/桌布");
-        fs::rename(b.root.join("硬碟"), b.root.join("拔掉")).unwrap();
+        fs::remove_file(b.root.join("pics/large.png")).unwrap();
+        b.draw("drive/wallpapers/x.png", 2, 960, 540);
+        b.draw("drive/wallpapers/y.png", 1, 1600, 900);
+        b.read("drive/wallpapers");
+        fs::rename(b.root.join("drive"), b.root.join("unplugged")).unwrap();
         b.scan(Job::default());
         let t = b.shelf.tidy().unwrap();
-        assert_eq!(t.twins, [[mid, small]], "拿不到的檔案不比");
+        assert_eq!(t.twins, [[mid, small]], "files out of reach are not compared");
         assert_eq!(t.small.len(), 3);
         let lost: Vec<_> = t.lost.iter().map(|l| (l.name.as_str(), l.count, l.unplugged)).collect();
-        assert_eq!(lost, [("桌布", 2, true), ("大.png", 1, false)]);
+        assert_eq!(lost, [("wallpapers", 2, true), ("large.png", 1, false)]);
         assert_eq!(t.lost[1].what, What::Image(big));
     }
 
@@ -264,14 +264,14 @@ mod tests {
         let (b, [big, mid, small, fine, tiny]) = five();
         let one = b.shelf.new_album(&[fine, small, tiny], None).unwrap();
         let two = b.shelf.new_album(&[mid, small, big], None).unwrap();
-        b.shelf.hang("左", small).unwrap();
+        b.shelf.hang("left", small).unwrap();
         let was = b.shelf.store.images().unwrap();
 
         let r = b.shelf.toss(&[Pile { keep: vec![big, mid], out: vec![small] }, Pile { keep: vec![], out: vec![tiny] }]).unwrap();
         assert_eq!((r.done, r.failed), (2, 0));
-        assert!(b.root.join("垃圾桶/小.png").exists() && !b.root.join("圖/小.png").exists());
+        assert!(b.root.join("trash/small.png").exists() && !b.root.join("pics/small.png").exists());
         assert_eq!((b.list(one), b.list(two)), (vec![fine, big], vec![mid, big]));
-        assert!(b.desk.current("左").unwrap().exists(), "桌面不能變空白");
+        assert!(b.desk.current("left").unwrap().exists(), "the desktop must not go blank");
         let t = b.shelf.tidy().unwrap();
         assert!(t.twins.is_empty() && t.small.len() == 1);
 
@@ -286,38 +286,38 @@ mod tests {
     fn what_cannot_be_tossed_or_fetched_is_reported_and_the_rest_goes_on() {
         let (b, [big, mid, small, fine, tiny]) = five();
         let a = b.shelf.new_album(&[small], None).unwrap();
-        fs::remove_file(b.root.join("圖/小.png")).unwrap();
+        fs::remove_file(b.root.join("pics/small.png")).unwrap();
         let r = b.shelf.toss(&[Pile { keep: vec![big], out: vec![small] }]).unwrap();
         assert_eq!((r.done, r.failed, r.why.unwrap().code), (0, 1, "missing"));
         assert_eq!(b.list(a), [small]);
-        assert!(b.shelf.undo().unwrap(), "什麼都沒丟，復原的還是上一件事");
+        assert!(b.shelf.undo().unwrap(), "nothing was trashed, so undo still takes back the thing before");
         assert!(b.shelf.albums().unwrap().is_empty());
 
         let r = b.shelf.toss(&[Pile { keep: vec![], out: vec![mid, small, fine, tiny] }]).unwrap();
         assert_eq!((r.done, r.failed), (3, 1));
-        fs::remove_file(b.root.join("垃圾桶/中.png")).unwrap();
-        fs::write(b.root.join("圖/太小.png"), "別人的檔案").unwrap();
+        fs::remove_file(b.root.join("trash/medium.png")).unwrap();
+        fs::write(b.root.join("pics/tiny.png"), "someone else's file").unwrap();
         assert_eq!(b.shelf.undo().unwrap_err().code(), "taken");
-        assert!(b.root.join("圖/夠大.png").exists() && b.shelf.tiles().iter().any(|t| t.id == fine));
-        fs::remove_file(b.root.join("圖/太小.png")).unwrap();
-        assert!(b.shelf.undo().unwrap(), "讓出位置後再按一次就回來");
-        assert!(b.root.join("圖/太小.png").exists());
+        assert!(b.root.join("pics/big-enough.png").exists() && b.shelf.tiles().iter().any(|t| t.id == fine));
+        fs::remove_file(b.root.join("pics/tiny.png")).unwrap();
+        assert!(b.shelf.undo().unwrap(), "once the place is free, undoing again brings it back");
+        assert!(b.root.join("pics/tiny.png").exists());
 
         b.shelf.toss(&[Pile { keep: vec![], out: vec![fine, tiny] }]).unwrap();
-        fs::remove_file(b.root.join("垃圾桶/夠大.png")).unwrap();
+        fs::remove_file(b.root.join("trash/big-enough.png")).unwrap();
         assert_eq!(b.shelf.undo().unwrap_err().code(), "missing");
         assert!(b.shelf.tiles().iter().any(|t| t.id == tiny));
-        assert!(!b.shelf.undo().unwrap(), "不會卡在這一步");
+        assert!(!b.shelf.undo().unwrap(), "it does not get stuck on this step");
     }
 
     #[test]
     fn the_last_copy_is_never_tossed() {
         let (b, [big, mid, small, _, tiny]) = five();
-        fs::remove_file(b.root.join("圖/大.png")).unwrap();
+        fs::remove_file(b.root.join("pics/large.png")).unwrap();
         let r = b.shelf.toss(&[Pile { keep: vec![big], out: vec![mid, small] }, Pile { keep: vec![], out: vec![tiny] }]).unwrap();
         assert_eq!((r.done, r.failed, r.why.unwrap().code), (1, 2, "missing"));
-        assert!(b.root.join("圖/中.png").exists() && b.root.join("圖/小.png").exists());
-        assert!(b.shelf.undo().unwrap() && b.root.join("圖/太小.png").exists());
+        assert!(b.root.join("pics/medium.png").exists() && b.root.join("pics/small.png").exists());
+        assert!(b.shelf.undo().unwrap() && b.root.join("pics/tiny.png").exists());
     }
 
     #[test]
@@ -333,15 +333,15 @@ mod tests {
     fn lost_files_can_be_found_again_or_forgotten() {
         let (b, [big, mid, ..]) = five();
         let a = b.shelf.new_album(&[mid, big], None).unwrap();
-        fs::create_dir_all(b.root.join("新")).unwrap();
-        for n in ["大.png", "中.png"] {
-            fs::rename(b.root.join("圖").join(n), b.root.join("新").join(n)).unwrap();
+        fs::create_dir_all(b.root.join("new")).unwrap();
+        for n in ["large.png", "medium.png"] {
+            fs::rename(b.root.join("pics").join(n), b.root.join("new").join(n)).unwrap();
         }
         b.scan(Job::default());
         assert_eq!((b.shelf.tidy().unwrap().lost.len(), b.shelf.tiles().len()), (2, 3));
-        assert_eq!(b.shelf.relink(What::Image(big), &b.root.join("新/中.png")).unwrap_err().code(), "other");
-        assert_eq!(b.shelf.relink(What::Image(big), &b.root.join("新/沒有.png")).unwrap_err().code(), "missing");
-        assert_eq!(b.shelf.relink(What::Image(big), &b.root.join("新/大.png")).unwrap(), 2);
+        assert_eq!(b.shelf.relink(What::Image(big), &b.root.join("new/medium.png")).unwrap_err().code(), "other");
+        assert_eq!(b.shelf.relink(What::Image(big), &b.root.join("new/none.png")).unwrap_err().code(), "missing");
+        assert_eq!(b.shelf.relink(What::Image(big), &b.root.join("new/large.png")).unwrap(), 2);
         assert_eq!((b.shelf.tidy().unwrap().lost.len(), b.shelf.tiles().len()), (0, 5));
         assert!(b.shelf.undo().unwrap());
         assert_eq!((b.shelf.tidy().unwrap().lost.len(), b.shelf.tiles().len()), (2, 3));
@@ -357,8 +357,8 @@ mod tests {
         let (b, ids) = five();
         let f = b.shelf.folders().unwrap();
         let a = b.shelf.new_album(&ids, None).unwrap();
-        fs::rename(b.root.join("圖"), b.root.join("改名")).unwrap();
-        fs::create_dir_all(b.root.join("空的")).unwrap();
+        fs::rename(b.root.join("pics"), b.root.join("renamed")).unwrap();
+        fs::create_dir_all(b.root.join("empty")).unwrap();
         b.scan(Job::default());
         let state = || (b.shelf.folders().unwrap(), b.shelf.store.images().unwrap(), b.list(a));
         let was = state();
@@ -366,12 +366,12 @@ mod tests {
         assert_eq!(what, [(What::Folder(f[0].id), 5, false)]);
         let what = what[0].0;
 
-        assert_eq!(b.shelf.relink(what, &b.root.join("空的")).unwrap_err().code(), "other");
+        assert_eq!(b.shelf.relink(what, &b.root.join("empty")).unwrap_err().code(), "other");
         assert_eq!(state(), was);
-        assert_eq!(b.shelf.relink(what, &b.root.join("改名")).unwrap(), 5);
+        assert_eq!(b.shelf.relink(what, &b.root.join("renamed")).unwrap(), 5);
         b.scan(Job::default());
         assert_eq!((b.shelf.tidy().unwrap().lost.len(), b.shelf.tiles().len()), (0, 5));
-        assert!(b.shelf.folders().unwrap()[0].path.ends_with("改名"));
+        assert!(b.shelf.folders().unwrap()[0].path.ends_with("renamed"));
         assert!(b.shelf.undo().unwrap());
         assert_eq!(state(), was);
 

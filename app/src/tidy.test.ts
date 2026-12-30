@@ -7,12 +7,12 @@ const back = vi.hoisted(() => ({
   twins: [] as number[][],
   tidy: null as unknown as { value: Tidy },
 }))
-vi.mock('@tauri-apps/plugin-dialog', () => ({ open: async () => '/新/a.jpg' }))
+vi.mock('@tauri-apps/plugin-dialog', () => ({ open: async () => '/new/a.jpg' }))
 vi.mock('./api', () => ({
   mac: true,
   api: {
     keepBoth: async (ids: number[]) => {
-      if (back.fail) throw { code: 'db', message: '寫不進去' }
+      if (back.fail) throw { code: 'db', message: 'cannot write' }
       back.calls.push(['both', ids])
       back.twins = back.twins.filter((g) => String(g) !== String(ids))
       return true
@@ -82,7 +82,7 @@ beforeEach(async () => {
   forgetTrail()
 })
 
-test('三個版本一次比兩個，留下的那張繼續比', () => {
+test('three versions are compared two at a time, and the kept one goes on', () => {
   const d = begin([3, 4, 5])
   expect(rival(d)).toBe(4)
   const second = decide(d, 'right')
@@ -93,7 +93,7 @@ test('三個版本一次比兩個，留下的那張繼續比', () => {
   expect(rival(decide(both, 'left'))).toBeUndefined()
 })
 
-test('挑完一組就到下一組，按下去才動檔案', async () => {
+test('deciding a group moves on to the next, and files only move on confirm', async () => {
   await pick('left')
   expect(duel.value?.ids).toEqual([3, 4, 5])
   await pick('both')
@@ -116,7 +116,7 @@ test('挑完一組就到下一組，按下去才動檔案', async () => {
   expect(out.value).toEqual([])
 })
 
-test('都留著就馬上記住，不用等最後一步', async () => {
+test('keeping both is remembered at once, without the last step', async () => {
   await pick('both')
   expect(back.calls).toEqual([['both', [1, 2]]])
   expect(duels.value.map((d) => d.ids)).toEqual([
@@ -125,7 +125,7 @@ test('都留著就馬上記住，不用等最後一步', async () => {
   ])
 })
 
-test('很快地連按，每一下都算在下一組', async () => {
+test('quick repeated presses each count for the next group', async () => {
   await Promise.all([pick('both'), pick('left'), pick('left')])
   expect(back.calls).toEqual([['both', [1, 2]]])
   expect([duel.value?.ids, out.value]).toEqual([
@@ -139,14 +139,14 @@ test('很快地連按，每一下都算在下一組', async () => {
   expect(back.calls).toEqual([['both', [1, 2]], ['undo']])
 })
 
-test('沒存成就回到同一組', async () => {
+test('a failed save returns to the same group', async () => {
   back.fail = true
   await pick('both')
   back.fail = false
   expect([duel.value?.ids, duels.value.length]).toEqual([[1, 2], 3])
 })
 
-test('復原一次退一步，退完才輪到後端', async () => {
+test('undo goes back one step at a time and reaches the backend last', async () => {
   await pick('left')
   await pick('both')
   await pick('left')
@@ -161,7 +161,7 @@ test('復原一次退一步，退完才輪到後端', async () => {
   expect(back.calls).toEqual([['undo']])
 })
 
-test('丟完再復原，復原的是丟的那次', async () => {
+test('undo after moving to the trash undoes that move', async () => {
   await pick('left')
   await toss()
   await pick('left')
@@ -170,7 +170,7 @@ test('丟完再復原，復原的是丟的那次', async () => {
   expect(back.calls.map((c) => (c as string[])[0])).toEqual(['toss', 'undo'])
 })
 
-test('可以回頭重挑', async () => {
+test('a decided group can be reopened', async () => {
   await pick('left')
   visit(duels.value[0])
   expect([duel.value?.ids, out.value]).toEqual([[1, 2], []])
@@ -178,7 +178,7 @@ test('可以回頭重挑', async () => {
   expect(out.value).toEqual([1])
 })
 
-test('太小的各自算，圖不在了就不算', async () => {
+test('small pictures count one by one, and missing ones do not count', async () => {
   await pick('left')
   tab.value = 'small'
   toggle(8)

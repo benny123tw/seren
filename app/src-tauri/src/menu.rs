@@ -52,7 +52,7 @@ pub fn set(app: &AppHandle) -> tauri::Result<()> {
                 "圖片",
                 true,
                 &[
-                    // 空白鍵和 ↩ 不能當選單的快速鍵，會搶走打字，所以由介面自己聽
+                    // Space and ↩ can't be menu shortcuts, they would steal typing, so the interface listens for them itself
                     &MenuItem::with_id(app, "big", "看大圖", true, None::<&str>)?,
                     &own("try", "在真的桌面上試看", "Cmd+T")?,
                     &MenuItem::with_id(app, "hang", "掛到選定的螢幕", true, None::<&str>)?,
@@ -65,7 +65,7 @@ pub fn set(app: &AppHandle) -> tauri::Result<()> {
     )?;
     app.set_menu(menu)?;
     app.on_menu_event(|app, e| {
-        // 在設定視窗按 ⌘Z，要復原的是設定，不是主視窗裡挑到一半的東西
+        // ⌘Z in the settings window should undo a setting, not the half-made picks in the main window
         let there = app.get_webview_window(crate::prefs::WINDOW).is_some_and(|w| w.is_focused().unwrap_or(false));
         let _ = app.emit(if there { "settings-menu" } else { "menu" }, e.id().as_ref());
     });

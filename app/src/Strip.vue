@@ -39,7 +39,7 @@ function draw() {
   const W = (c.width = Math.round(width.value * devicePixelRatio))
   const H = (c.height = Math.round(props.tall * devicePixelRatio))
   const pen = c.getContext('2d')!
-  // 圓角自己裁：交給 CSS 的話，WebKit 重畫時角落會留下上一次的顏色
+  // Clip the round corners here: with CSS, WebKit leaves the previous color in the corners when it repaints
   pen.beginPath()
   pen.roundRect(0, 0, W * share.value, H, (mac ? 6 : 2) * devicePixelRatio)
   pen.clip()
@@ -128,7 +128,7 @@ function view(first: number | null, last: number | null) {
 }
 defineExpose({ view })
 
-/** 字盡量置中，靠邊時往裡面挪，箭頭不動。 */
+/** Center the text where possible and move it inward near an edge. The arrow stays put. */
 const inward = (x: number) => ({
   transform: `translateX(clamp(${-x - 8}px, -50%, calc(${width.value + 8 - x}px - 100%)))`,
 })

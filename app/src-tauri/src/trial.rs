@@ -92,7 +92,7 @@ pub fn try_info(h: State<House>, trial: State<Trial>) -> Reply<Option<Info>> {
 #[tauri::command(async)]
 pub fn try_ready(app: AppHandle, trial: State<Trial>, panel: WebviewWindow) -> Reply<()> {
     let main = app.get_webview_window("main");
-    // 全螢幕自己占一個空間，看不到桌布，要先離開
+    // Full screen has a Space of its own that hides the wallpaper, so leave it first
     if let Some(w) = &main
         && leave_full(w).map_err(trouble)?
         && let Some(n) = &mut *trial.now()
@@ -120,7 +120,7 @@ fn leave_full(w: &WebviewWindow) -> tauri::Result<bool> {
     Ok(true)
 }
 
-/// mac 全螢幕時直接收，會留下一個空的空間。
+/// Hiding a full-screen window on macOS leaves an empty Space behind.
 pub fn tuck(w: &WebviewWindow) {
     let _ = leave_full(w);
     let _ = w.hide();
@@ -183,7 +183,7 @@ fn panel(app: &AppHandle) -> tauri::Result<()> {
     #[cfg(target_os = "macos")]
     let w = {
         use tauri::window::{Effect, EffectState, EffectsBuilder};
-        // 後面是桌面，不是網頁，CSS 模糊不到，要用系統的玻璃
+        // Behind it is the desktop, not the page, so CSS can't blur it; use the system's glass
         w.transparent(true).effects(EffectsBuilder::new().effect(Effect::Popover).state(EffectState::Active).radius(18.0).build())
     };
     #[cfg(all(feature = "probe", target_os = "macos"))]
@@ -205,7 +205,7 @@ fn panel(app: &AppHandle) -> tauri::Result<()> {
 fn place(app: &AppHandle) -> tauri::Result<(LogicalPosition<f64>, LogicalSize<f64>)> {
     let trial = app.state::<Trial>();
     let frame = trial.now().as_ref().map(|n| n.display.frame);
-    // mac 的排列用點，Windows 用像素；Tauri 的都是像素
+    // The display layout is in points on macOS and pixels on Windows; Tauri's is always pixels
     let unit = |k: f64| if cfg!(target_os = "macos") { k } else { 1.0 };
     let here = app.available_monitors()?.into_iter().find(|m| {
         let (p, k) = (m.position(), unit(m.scale_factor()));
@@ -213,7 +213,7 @@ fn place(app: &AppHandle) -> tauri::Result<(LogicalPosition<f64>, LogicalSize<f6
     });
     let here = match here {
         Some(m) => Some(m),
-        // mac 上問主螢幕可能會當掉（見 prefs.rs），清單的第一個就是主螢幕
+        // Asking for the primary monitor can crash on macOS (see prefs.rs); the first in the list is the primary
         None if cfg!(target_os = "macos") => app.available_monitors()?.into_iter().next(),
         None => app.primary_monitor()?,
     };
@@ -229,7 +229,7 @@ fn place(app: &AppHandle) -> tauri::Result<(LogicalPosition<f64>, LogicalSize<f6
 fn stay(w: &WebviewWindow) {
     use objc2::{msg_send, runtime::AnyObject};
     const STATIONARY: usize = 1 << 4;
-    // always_on_top 是 3，和別的 app 的浮動視窗同一層，會被蓋住
+    // always_on_top is level 3, the same as other apps' floating windows, which would cover it
     const ABOVE_FLOATING: isize = 5;
     let _ = w.with_webview(|v| unsafe {
         let win: *mut AnyObject = v.ns_window().cast();

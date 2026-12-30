@@ -4,10 +4,10 @@ dist/
 
 .DS_Store
 
-# pnpm install 會照 skills-lock.json 還原這個 skill；自己寫的 skill 照常進版控
+# pnpm install restores this skill from skills-lock.json; skills written here are tracked as usual
 .agents/skills/ui-ux-pro-max/
 .claude/skills/ui-ux-pro-max
 
-# Claude Code 的個人設定和 worktree
+# Personal Claude Code settings and worktrees
 .claude/settings.local.json
 .claude/worktrees/

@@ -5,7 +5,7 @@ vi.mock('./api', () => ({
   api: {
     albumSpin: async (id: number, displays: string[]) => {
       await new Promise((r) => setTimeout(r, 5))
-      if (desk.fail) throw { code: 'desktop', message: '系統不讓換' }
+      if (desk.fail) throw { code: 'desktop', message: 'the system refused' }
       for (const d in desk.on) if (desk.on[d] === id) desk.on[d] = null
       for (const d of displays) desk.on[d] = id
     },
@@ -19,7 +19,7 @@ vi.mock('./shelf', async () => {
   return {
     screens,
     refresh,
-    albums: ref([{ id: 1, name: '夜裡', plan: { paused: false } }]),
+    albums: ref([{ id: 1, name: 'Night', plan: { paused: false } }]),
     say: vi.fn<() => void>(),
     sorry: vi.fn<() => void>(),
     others: () => 0,
@@ -29,7 +29,7 @@ vi.mock('./shelf', async () => {
 const { spin } = await import('./albums')
 const { refresh } = await import('./shelf')
 
-test('很快地連點兩個螢幕，兩個都會輪播', async () => {
+test('clicking two displays quickly rotates on both', async () => {
   desk.on = { A: null, B: null }
   await refresh()
   await Promise.all([spin(1, 'A'), spin(1, 'B')])
@@ -38,7 +38,7 @@ test('很快地連點兩個螢幕，兩個都會輪播', async () => {
   expect(desk.on).toEqual({ A: 1, B: 1 })
 })
 
-test('一件失敗了，後面的照做', async () => {
+test('one failure does not stop the next action', async () => {
   desk.on = { A: null, B: null }
   await refresh()
   desk.fail = true

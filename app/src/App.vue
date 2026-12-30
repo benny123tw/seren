@@ -137,7 +137,7 @@ function down(e: PointerEvent) {
   if (e.button || (e.target as Element).closest('.head :is(button, input)')) return
   box.value!.focus({ preventScroll: true })
   const tile = wall!.at(e.clientX, e.clientY)
-  // mac 的 ⌃ 加點一下是右鍵
+  // On a Mac, ⌃ plus click is a right click
   const more = e.shiftKey || (mac ? e.metaKey : e.ctrlKey)
   if (!tile) return more ? undefined : choose([])
   grab = { tile, x: e.clientX, y: e.clientY, more }
@@ -202,7 +202,7 @@ const ghost = computed(() => {
 })
 const wheel = (e: WheelEvent) => !big.value && box.value!.scrollBy({ top: e.deltaY, behavior: 'instant' })
 
-// 觸控板兩指縮放：mac 是 gesture 事件，Windows 是按著 Ctrl 的滾輪
+// Pinch to zoom on a trackpad: gesture events on a Mac, the wheel with Ctrl held on Windows
 let spread = 1
 const zoom = (by: number) => !big.value && (size.value = Math.min(SIZES.length - 1, Math.max(0, size.value + by)))
 function pinch(e: Event & { scale?: number }) {
@@ -336,7 +336,7 @@ async function see(id: number) {
   go('library')
   clearFilter()
   around.value = true
-  // 條件一變會自己找一次，讓它先找，才不會蓋掉下面這次
+  // Changing a filter searches by itself. Let that go first, so it does not overwrite the search below
   await nextTick()
   await search()
   picked.value = id
@@ -347,7 +347,7 @@ async function see(id: number) {
 const dropping = shallowRef<{ text: string; goal: Goal | null } | null>(null)
 function landing(at: { x: number; y: number }) {
   if (page.value !== 'albums' || empty.value) return { text: '放開就加進圖庫', goal: null }
-  // Tauri 說是像素，但 mac 上其實是點
+  // Tauri says pixels, but on a Mac these are points
   const k = mac ? 1 : devicePixelRatio
   const belt = document.elementFromPoint(at.x / k, at.y / k)?.closest<HTMLElement>('[data-album]')
   const a = opened.value ?? albums.value.find((a) => String(a.id) === belt?.dataset.album)
@@ -363,7 +363,7 @@ onMounted(async () => {
   offs.push(() => window.removeEventListener('keydown', key))
   for (const t of ['gesturestart', 'gesturechange', 'gestureend'])
     box.value!.addEventListener(t, pinch as (e: Event) => void)
-  // 會擋下捲動的監聽器讓每次捲動都要等主執行緒，mac 用不到就不裝
+  // A listener that can block scrolling makes every scroll wait for the main thread. A Mac does not need it
   if (!mac) box.value!.addEventListener('wheel', roll, { passive: false })
   offs.push(await listen<string>('menu', (e) => !trying.value && acts[e.payload]?.()))
   offs.push(await listen<number>('see', (e) => !trying.value && see(e.payload).catch(sorry)))

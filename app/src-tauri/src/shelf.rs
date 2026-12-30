@@ -65,7 +65,7 @@ pub struct Screen {
     pub main: bool,
     pub px: (u32, u32),
     pub place: Rect,
-    /// 照真正的間隔排，橫跨時用。`place` 的間隔是為了好看。
+    /// Laid out with the real gap, for spanning. The gap in `place` is only for looks.
     pub real: Rect,
     pub image: Option<i64>,
     pub album: Option<i64>,
@@ -73,11 +73,11 @@ pub struct Screen {
     pub focus: Focus,
     pub hash: Option<String>,
     pub palette: Vec<Swatch>,
-    /// 掛著的合輯裡，還有別張可以換。
+    /// The album on this screen has another picture to change to.
     pub more: bool,
 }
 
-/// 只改有給的。兩個視窗同時改不同的設定，才不會互相蓋掉。
+/// Only the given fields change, so two windows changing different settings don't overwrite each other.
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
 pub struct Change {
@@ -184,10 +184,10 @@ pub struct Shelf {
     pub store: &'static Store,
     pub(crate) desk: Desk,
     pub(crate) bin: Can,
-    /// 不要在主執行緒上鎖它：mac 換桌布要等主執行緒，會互相等。
+    /// Never lock it on the main thread: changing the wallpaper on macOS waits for the main thread, so they would deadlock.
     pub(crate) engine: Mutex<Engine<'static>>,
     pub(crate) images: RwLock<Vec<Image>>,
-    /// 改合輯或換桌布時要從頭鎖到尾，讀和寫之間才不會插進別的改動。
+    /// Held from start to end when changing an album or a wallpaper, so nothing slips in between the read and the write.
     pub(crate) undo: Mutex<Vec<Step>>,
     strangers: Mutex<HashMap<PathBuf, (Option<SystemTime>, Option<Look>)>>,
     ctl: Mutex<Control>,
@@ -242,7 +242,7 @@ impl Shelf {
         self.folders()?.into_iter().find(|f| f.id == id).ok_or_else(|| Error::NotFound(format!("資料夾 {id}")))
     }
 
-    /// 只收這個寬度以上的圖。回傳拿掉了幾張。
+    /// Takes only pictures at least this wide. Returns how many were removed.
     pub fn narrow(&self, folder: i64, width: u32) -> Result<usize> {
         let mut last = hold(&self.undo);
         let was = self.folder(folder)?.min_width;
@@ -394,7 +394,7 @@ impl Shelf {
             };
             match done {
                 Ok(()) => {}
-                // 再按一次也沒用，其他的照樣復原
+                // Trying again would not help; undo the rest anyway
                 Err(e @ Error::Original) => lost = Some(e),
                 Err(e) => return Err(e),
             }
@@ -403,7 +403,7 @@ impl Shelf {
         lost.map_or(Ok(any), Err)
     }
 
-    /// 垃圾桶裡已經沒有的就算了，其他拿不回來的留著下次再試。
+    /// What is no longer in the trash is given up; anything else that can't be fetched is kept to try again.
     fn fetch(&self, all: &mut Vec<Trashed>, lost: &mut Option<Error>) -> Result<()> {
         let bad = hold(&self.engine).untrash(&*self.bin, all);
         self.reload()?;
@@ -473,7 +473,7 @@ impl Shelf {
         Ok(())
     }
 
-    /// app 要關了，在主執行緒叫。引擎正忙就算了：它在等主執行緒，再等下去會卡死，下次打開會補。
+    /// The app is quitting; called on the main thread. A busy engine is skipped: it is waiting for the main thread, so waiting would deadlock. The next launch catches up.
     pub fn leave(&self) {
         if let Ok(mut e) = self.engine.try_lock() {
             let _ = e.try_back(&*self.desk);
@@ -626,7 +626,7 @@ pub(crate) fn short(p: &Path) -> String {
     }
 }
 
-/// Windows 解開捷徑後會多出 `\\?\`，存起來會和別處的路徑對不上。
+/// Resolving links on Windows adds `\\?\`, and a stored path with it would not match paths from elsewhere.
 pub(crate) fn plain(p: PathBuf) -> PathBuf {
     match p.to_str().and_then(|s| s.strip_prefix(r"\\?\")) {
         Some(s) if !s.starts_with("UNC") => s.into(),
@@ -653,7 +653,7 @@ pub(crate) mod tests {
                 px: (1920, 1080),
                 mm: (600.0, 340.0),
             };
-            Ok(vec![d("左", 0.0), d("右", 1920.0)])
+            Ok(vec![d("left", 0.0), d("right", 1920.0)])
         }
         fn current(&self, d: &str) -> Option<PathBuf> {
             self.0.lock().unwrap().get(d).cloned()
@@ -684,12 +684,13 @@ pub(crate) mod tests {
     }
     pub(crate) fn bench() -> Bench {
         let tmp = tempfile::tempdir().unwrap();
-        // 和 app 存的、桌面回報的路徑一樣，Windows 上沒有 `\\?\`
-        let root = plain(tmp.path().canonicalize().unwrap());
-        fs::create_dir_all(root.join("圖")).unwrap();
+        // Like the paths the app stores and the desktop reports: no `\\?\` on Windows
+        // The folder name is Chinese with a space so that every test runs on a non-English path
+        let root = plain(tmp.path().canonicalize().unwrap()).join("圖 片");
+        fs::create_dir_all(root.join("pics")).unwrap();
         let desk = Fake::default();
-        fs::create_dir_all(root.join("垃圾桶")).unwrap();
-        let shelf = Shelf::open(&root.join("庫"), Box::new(desk.clone()), Box::new(Crate(root.join("垃圾桶")))).unwrap();
+        fs::create_dir_all(root.join("trash")).unwrap();
+        let shelf = Shelf::open(&root.join("library"), Box::new(desk.clone()), Box::new(Crate(root.join("trash")))).unwrap();
         Bench { _tmp: tmp, root, desk, shelf }
     }
     impl Bench {
@@ -705,7 +706,7 @@ pub(crate) mod tests {
             all.into_inner().unwrap()
         }
         pub fn id(&self, name: &str) -> i64 {
-            self.shelf.tiles().iter().find(|t| t.name == name).unwrap_or_else(|| panic!("沒有 {name}")).id
+            self.shelf.tiles().iter().find(|t| t.name == name).unwrap_or_else(|| panic!("no {name}")).id
         }
     }
 
@@ -713,10 +714,10 @@ pub(crate) mod tests {
     fn adding_a_folder_reports_every_picture_exactly_once() {
         let b = bench();
         for n in 0..40 {
-            b.save(&format!("圖/{n}.jpg"), [n as u8 * 6, 80, 120]);
+            b.save(&format!("pics/{n}.jpg"), [n as u8 * 6, 80, 120]);
         }
-        fs::write(b.root.join("圖/壞.jpg"), "不是圖").unwrap();
-        let job = b.shelf.add(&[b.root.join("圖")], None).unwrap().unwrap();
+        fs::write(b.root.join("pics/broken.jpg"), "not a picture").unwrap();
+        let job = b.shelf.add(&[b.root.join("pics")], None).unwrap().unwrap();
         assert!(job.asked && job.files.is_empty());
         let told = b.scan(job);
         let mut fresh: Vec<i64> = told.iter().flat_map(|s| s.fresh.iter().map(|t| t.id)).collect();
@@ -733,46 +734,46 @@ pub(crate) mod tests {
     #[test]
     fn a_folder_can_be_told_to_take_wide_pictures_only() {
         let b = bench();
-        let dir = b.root.join("下載");
-        for (n, w) in [("窄", 300), ("寬", 900)] {
+        let dir = b.root.join("downloads");
+        for (n, w) in [("narrow", 300), ("wide", 900)] {
             fs::create_dir_all(&dir).unwrap();
             RgbImage::from_pixel(w, 200, Rgb([w as u8, 80, 90])).save(dir.join(format!("{n}.png"))).unwrap();
         }
         b.scan(b.shelf.add(&[dir], None).unwrap().unwrap());
         let look = || b.shelf.places().unwrap().into_iter().map(|p| (p.min_width, p.count)).collect::<Vec<_>>();
-        let (id, narrow) = (b.shelf.places().unwrap()[0].id, b.id("窄.png"));
+        let (id, narrow) = (b.shelf.places().unwrap()[0].id, b.id("narrow.png"));
         assert_eq!(look(), [(0, 2)]);
         assert_eq!(b.shelf.narrow(id, 600).unwrap(), 1);
         b.scan(Job::default());
         assert_eq!((look(), b.shelf.tiles().len()), (vec![(600, 1)], 1));
         assert!(b.shelf.undo().unwrap());
         b.scan(Job::default());
-        assert_eq!((look(), b.id("窄.png")), (vec![(0, 2)], narrow));
+        assert_eq!((look(), b.id("narrow.png")), (vec![(0, 2)], narrow));
 
         b.shelf.narrow(id, 600).unwrap();
         assert_eq!(b.shelf.narrow(id, 0).unwrap(), 0);
         b.scan(Job::default());
         assert_eq!(look(), [(0, 2)]);
         assert!(b.shelf.undo().unwrap());
-        assert_eq!(look(), [(600, 1)], "復原後，剛補進來的又拿掉");
+        assert_eq!(look(), [(600, 1)], "after the undo, what had just been added back is removed again");
         assert_eq!(b.shelf.narrow(99, 0).unwrap_err().code(), "not-found");
     }
 
     #[test]
     fn removing_a_folder_and_undoing_brings_everything_back() {
         let b = bench();
-        let dir = b.root.join("下載");
+        let dir = b.root.join("downloads");
         fs::create_dir_all(&dir).unwrap();
         for n in 1..4 {
             RgbImage::from_pixel(300, 200, Rgb([n * 60, 80, 90])).save(dir.join(format!("{n}.png"))).unwrap();
         }
         b.scan(b.shelf.add(&[dir], None).unwrap().unwrap());
         let (was, id) = (b.shelf.tiles(), b.shelf.places().unwrap()[0].id);
-        b.shelf.hang("左", b.id("2.png")).unwrap();
+        b.shelf.hang("left", b.id("2.png")).unwrap();
         assert_eq!(b.shelf.forget(crate::tidy::What::Folder(id)).unwrap(), 3);
         b.scan(Job::default());
         assert!(b.shelf.places().unwrap().is_empty() && b.shelf.tiles().is_empty());
-        assert!(b.shelf.screens().unwrap()[0].hash.is_some(), "正掛著的還是看得到");
+        assert!(b.shelf.screens().unwrap()[0].hash.is_some(), "what is on screen can still be seen");
         assert!(b.shelf.undo().unwrap());
         b.scan(Job::default());
         assert_eq!((b.shelf.tiles(), b.shelf.places().unwrap()[0].count), (was, 3));
@@ -781,8 +782,8 @@ pub(crate) mod tests {
     #[test]
     fn deleted_files_leave_the_wall() {
         let b = bench();
-        let (a, _) = (b.save("圖/a.jpg", [200, 30, 30]), b.save("圖/b.jpg", [30, 30, 200]));
-        let job = b.shelf.add(&[b.root.join("圖")], None).unwrap().unwrap();
+        let (a, _) = (b.save("pics/a.jpg", [200, 30, 30]), b.save("pics/b.jpg", [30, 30, 200]));
+        let job = b.shelf.add(&[b.root.join("pics")], None).unwrap().unwrap();
         b.scan(job);
         fs::remove_file(a).unwrap();
         b.scan(Job::default());
@@ -793,12 +794,13 @@ pub(crate) mod tests {
     #[test]
     fn finding_keeps_the_whole_library_for_the_strip() {
         let b = bench();
-        for (n, c) in [("暗.jpg", [10, 10, 12]), ("藍.jpg", [30, 60, 200]), ("亮.jpg", [240, 240, 235])] {
-            b.save(&format!("圖/{n}"), c);
+        // One name is Chinese on purpose: searching must work for non-English file names
+        for (n, c) in [("dark.jpg", [10, 10, 12]), ("藍.jpg", [30, 60, 200]), ("light.jpg", [240, 240, 235])] {
+            b.save(&format!("pics/{n}"), c);
         }
-        let job = b.shelf.add(&[b.root.join("圖")], None).unwrap().unwrap();
+        let job = b.shelf.add(&[b.root.join("pics")], None).unwrap().unwrap();
         b.scan(job);
-        let all = [b.id("暗.jpg"), b.id("藍.jpg"), b.id("亮.jpg")];
+        let all = [b.id("dark.jpg"), b.id("藍.jpg"), b.id("light.jpg")];
         let find = |f: Filter| b.shelf.find(&f, Sort::Light);
         assert_eq!((find(Filter::default()).all, find(Filter::default()).hit), (all.to_vec(), None));
         assert_eq!(find(Filter { text: "  ".into(), ..Default::default() }).hit, None);
@@ -812,10 +814,10 @@ pub(crate) mod tests {
     #[test]
     fn hanging_shows_on_the_screen_and_can_be_undone() {
         let b = bench();
-        let was = b.save("別處/原本.jpg", [90, 90, 30]);
-        b.desk.set("左", &was).unwrap();
-        b.save("圖/a.jpg", [200, 30, 30]);
-        let job = b.shelf.add(&[b.root.join("圖")], None).unwrap().unwrap();
+        let was = b.save("elsewhere/original.jpg", [90, 90, 30]);
+        b.desk.set("left", &was).unwrap();
+        b.save("pics/a.jpg", [200, 30, 30]);
+        let job = b.shelf.add(&[b.root.join("pics")], None).unwrap().unwrap();
         b.scan(job);
         let s = b.shelf.screens().unwrap();
         assert_eq!((s[0].image, s[0].hash.is_some(), s[0].palette.is_empty()), (None, true, false));
@@ -825,29 +827,29 @@ pub(crate) mod tests {
 
         let a = b.id("a.jpg");
         assert!(!b.shelf.undo().unwrap());
-        b.shelf.hang("左", a).unwrap();
+        b.shelf.hang("left", a).unwrap();
         assert_eq!(b.shelf.screens().unwrap()[0].image, Some(a));
         assert_eq!(b.shelf.find(&Filter { unused: true, ..Default::default() }, Sort::Light).hit, Some(vec![]));
         assert!(b.shelf.undo().unwrap());
-        assert_eq!(b.desk.current("左"), Some(was));
+        assert_eq!(b.desk.current("left"), Some(was));
         assert!(!b.shelf.undo().unwrap());
-        b.shelf.hang("左", a).unwrap();
-        fs::remove_file(b.root.join("圖/a.jpg")).unwrap();
-        assert_eq!(b.shelf.hang("右", a).unwrap_err().code(), "missing");
+        b.shelf.hang("left", a).unwrap();
+        fs::remove_file(b.root.join("pics/a.jpg")).unwrap();
+        assert_eq!(b.shelf.hang("right", a).unwrap_err().code(), "missing");
         assert!(b.shelf.undo().unwrap());
     }
 
     #[test]
     fn the_first_run_takes_in_the_desktop_and_guesses_the_folder() {
         let b = bench();
-        let now = b.save("桌布們/現在.jpg", [30, 120, 90]);
-        b.save("桌布們/夏天/海.jpg", [30, 60, 200]);
-        b.desk.set("左", &now).unwrap();
-        b.desk.set("右", &now).unwrap();
+        let now = b.save("wallpapers/now.jpg", [30, 120, 90]);
+        b.save("wallpapers/summer/sea.jpg", [30, 60, 200]);
+        b.desk.set("left", &now).unwrap();
+        b.desk.set("right", &now).unwrap();
         let job = b.shelf.first().unwrap();
         assert_eq!((&job.files, job.asked), (&vec![now.clone()], false));
         b.scan(job);
-        assert_eq!(b.shelf.screens().unwrap()[1].image, Some(b.id("現在.jpg")));
+        assert_eq!(b.shelf.screens().unwrap()[1].image, Some(b.id("now.jpg")));
         let g = b.shelf.guess().unwrap();
         assert_eq!((g.len(), g[0].count, g[0].path.as_path()), (1, 2, now.parent().unwrap()));
         assert!(b.shelf.first().unwrap().files.is_empty());
@@ -858,10 +860,10 @@ pub(crate) mod tests {
     #[test]
     fn only_pictures_and_folders_can_be_added() {
         let b = bench();
-        let txt = b.root.join("筆記.txt");
+        let txt = b.root.join("notes.txt");
         fs::write(&txt, "x").unwrap();
-        assert!(b.shelf.add(&[txt.clone(), b.root.join("沒有這個")], None).unwrap().is_none());
-        let pic = b.save("單張.jpg", [1, 2, 3]);
+        assert!(b.shelf.add(&[txt.clone(), b.root.join("no-such-thing")], None).unwrap().is_none());
+        let pic = b.save("single.jpg", [1, 2, 3]);
         assert_eq!(b.shelf.add(&[txt, pic.clone()], None).unwrap().unwrap().files, [pic]);
         assert!(b.shelf.folders().unwrap().is_empty());
     }
@@ -869,8 +871,8 @@ pub(crate) mod tests {
     #[test]
     fn thumbnail_urls_cannot_reach_other_files() {
         let b = bench();
-        b.save("圖/a.jpg", [200, 30, 30]);
-        let job = b.shelf.add(&[b.root.join("圖")], None).unwrap().unwrap();
+        b.save("pics/a.jpg", [200, 30, 30]);
+        let job = b.shelf.add(&[b.root.join("pics")], None).unwrap().unwrap();
         b.scan(job);
         let hash = b.shelf.tiles()[0].hash.clone();
         assert!(b.shelf.thumb(&format!("/{hash}/320")).is_some());
@@ -882,23 +884,23 @@ pub(crate) mod tests {
     #[test]
     fn the_big_picture_knows_its_facts_and_remembers_the_crop() {
         let b = bench();
-        let p = b.save("圖/夏天/紅.jpg", [200, 40, 40]);
-        for (n, c) in [("粉.jpg", [210, 60, 60]), ("藍.jpg", [30, 60, 200])] {
-            b.save(&format!("圖/{n}"), c);
+        let p = b.save("pics/summer/red.jpg", [200, 40, 40]);
+        for (n, c) in [("pink.jpg", [210, 60, 60]), ("blue.jpg", [30, 60, 200])] {
+            b.save(&format!("pics/{n}"), c);
         }
-        let job = b.shelf.add(&[b.root.join("圖")], None).unwrap().unwrap();
+        let job = b.shelf.add(&[b.root.join("pics")], None).unwrap().unwrap();
         b.scan(job);
-        let id = b.id("紅.jpg");
+        let id = b.id("red.jpg");
         let d = b.shelf.detail(id).unwrap();
         assert_eq!((d.kind.as_str(), d.bytes, d.used), ("JPG", fs::metadata(&p).unwrap().len(), 0));
-        assert!(d.folder.ends_with("夏天") && !d.palette.is_empty());
-        assert_eq!(d.near, [b.id("粉.jpg"), b.id("藍.jpg")]);
+        assert!(d.folder.ends_with("summer") && !d.palette.is_empty());
+        assert_eq!(d.near, [b.id("pink.jpg"), b.id("blue.jpg")]);
         assert_eq!(b.shelf.path(id).unwrap(), p);
 
         let left = Focus { x: 0.1, y: 0.5 };
         b.shelf.focus(id, left).unwrap();
         assert_eq!(b.shelf.detail(id).unwrap().focus, left);
-        b.shelf.hang("左", id).unwrap();
+        b.shelf.hang("left", id).unwrap();
         assert_eq!(b.shelf.screens().unwrap()[0].focus, left);
         assert_eq!(b.shelf.detail(id).unwrap().used, 1);
 
@@ -913,16 +915,16 @@ pub(crate) mod tests {
     #[test]
     fn one_picture_covers_every_screen_and_one_undo_takes_it_back() {
         let b = bench();
-        let was = ["左", "右"].map(|d| {
-            let p = b.save(&format!("別處/{d}.jpg"), [90, 90, 30]);
+        let was = ["left", "right"].map(|d| {
+            let p = b.save(&format!("elsewhere/{d}.jpg"), [90, 90, 30]);
             b.desk.set(d, &p).unwrap();
             Some(p)
         });
-        b.save("圖/a.jpg", [200, 30, 30]);
-        let job = b.shelf.add(&[b.root.join("圖")], None).unwrap().unwrap();
+        b.save("pics/a.jpg", [200, 30, 30]);
+        let job = b.shelf.add(&[b.root.join("pics")], None).unwrap().unwrap();
         b.scan(job);
         let a = b.id("a.jpg");
-        let now = || ["左", "右"].map(|d| b.desk.current(d));
+        let now = || ["left", "right"].map(|d| b.desk.current(d));
         let at = Focus { x: 0.5, y: 0.0 };
         for span in [None, Some(at)] {
             b.shelf.hang_all(a, span).unwrap();
@@ -934,7 +936,7 @@ pub(crate) mod tests {
             assert_eq!(now(), was);
             assert_eq!(b.shelf.detail(a).unwrap().focus, Focus::default());
         }
-        std::fs::remove_file(b.root.join("圖/a.jpg")).unwrap();
+        std::fs::remove_file(b.root.join("pics/a.jpg")).unwrap();
         assert!(b.shelf.hang_all(a, Some(Focus { x: 0.5, y: 1.0 })).is_err());
         assert_eq!((now(), b.shelf.detail(a).unwrap().focus), (was, Focus::default()));
     }
@@ -942,48 +944,48 @@ pub(crate) mod tests {
     #[test]
     fn changing_the_gap_moves_the_screens_and_the_picture_on_them() {
         let b = bench();
-        b.save("圖/a.jpg", [200, 30, 30]);
-        let job = b.shelf.add(&[b.root.join("圖")], None).unwrap().unwrap();
+        b.save("pics/a.jpg", [200, 30, 30]);
+        let job = b.shelf.add(&[b.root.join("pics")], None).unwrap().unwrap();
         b.scan(job);
         b.shelf.hang_all(b.id("a.jpg"), Some(Focus::default())).unwrap();
-        let look = || (b.desk.current("右").unwrap(), b.shelf.screens().unwrap()[1].real.x);
+        let look = || (b.desk.current("right").unwrap(), b.shelf.screens().unwrap()[1].real.x);
         let was = look();
         let s = b.shelf.settings().unwrap();
         b.shelf.configure(Change { follow_spaces: Some(false), ..Default::default() }).unwrap();
         assert_eq!(look(), was);
         b.shelf.configure(Change { gap: Some(s.gap + 24.0), ..Default::default() }).unwrap();
         assert!(look().0 != was.0 && look().1 == was.1 + 24.0);
-        assert_eq!(b.shelf.settings().unwrap(), Settings { follow_spaces: false, gap: s.gap + 24.0, ..s }, "沒提到的不動");
+        assert_eq!(b.shelf.settings().unwrap(), Settings { follow_spaces: false, gap: s.gap + 24.0, ..s }, "what was not mentioned stays");
     }
 
     #[test]
     fn trying_goes_back_unless_kept() {
         let b = bench();
-        let was = b.save("別處/原本.jpg", [90, 90, 30]);
-        b.desk.set("左", &was).unwrap();
+        let was = b.save("elsewhere/original.jpg", [90, 90, 30]);
+        b.desk.set("left", &was).unwrap();
         for (n, c) in [("a.jpg", [200, 30, 30]), ("b.jpg", [30, 30, 200])] {
-            b.save(&format!("圖/{n}"), c);
+            b.save(&format!("pics/{n}"), c);
         }
-        let job = b.shelf.add(&[b.root.join("圖")], None).unwrap().unwrap();
+        let job = b.shelf.add(&[b.root.join("pics")], None).unwrap().unwrap();
         b.scan(job);
         let [x, y] = ["a.jpg", "b.jpg"].map(|n| b.id(n));
         assert_eq!(b.shelf.some(&[y, -1, x]).iter().map(|t| t.id).collect::<Vec<_>>(), [y, x]);
-        let now = || b.desk.current("左").unwrap();
+        let now = || b.desk.current("left").unwrap();
         for end in [|s: &Shelf| s.try_back().unwrap(), |s: &Shelf| s.leave()] {
-            b.shelf.try_on("左", x).unwrap();
-            b.shelf.try_on("左", y).unwrap();
+            b.shelf.try_on("left", x).unwrap();
+            b.shelf.try_on("left", y).unwrap();
             assert_ne!(now(), was);
             end(&b.shelf);
             assert_eq!(now(), was);
         }
-        assert!(!b.shelf.undo().unwrap(), "試看不算換過");
-        b.shelf.try_on("左", x).unwrap();
-        b.shelf.try_on("左", y).unwrap();
+        assert!(!b.shelf.undo().unwrap(), "a try-on does not count as a change");
+        b.shelf.try_on("left", x).unwrap();
+        b.shelf.try_on("left", y).unwrap();
         b.shelf.try_keep(y).unwrap();
         assert_eq!(b.shelf.screens().unwrap()[0].image, Some(y));
         b.shelf.leave();
-        assert_eq!(b.shelf.screens().unwrap()[0].image, Some(y), "留下的不會在關掉時被換回去");
+        assert_eq!(b.shelf.screens().unwrap()[0].image, Some(y), "a kept picture is not swapped back on quit");
         assert!(b.shelf.undo().unwrap());
-        assert_eq!(now(), was, "復原一次就回到試看之前");
+        assert_eq!(now(), was, "one undo goes back to before the try-on");
     }
 }

@@ -23,10 +23,10 @@ pub fn decode(bytes: &[u8], min_height: Option<u32>) -> Result<Picture> {
     return portable::decode(bytes, min_height);
 }
 
-/// 檔案有沒有結尾。下載到一半的圖，解碼器大多照收，下半截會變成灰的，所以自己檢查。
+/// Whether the file has an ending. Decoders mostly accept a half-downloaded picture and leave the bottom gray, so check it ourselves.
 fn complete(b: &[u8]) -> bool {
     if b.starts_with(&[0xFF, 0xD8]) {
-        // 跳過前面的區段（裡面可能藏著有自己結尾的小縮圖），從真正的影像資料開始找結尾
+        // Skip the leading segments (they may hide a small thumbnail with its own ending) and look for the end from the real image data
         let mut i = 2;
         while i + 4 <= b.len() && b[i] == 0xFF {
             match b[i + 1] {
@@ -54,12 +54,12 @@ fn complete(b: &[u8]) -> bool {
         let mut i = 0;
         while i + 8 <= b.len() {
             let n = match u32::from_be_bytes(b[i..i + 4].try_into().unwrap()) {
-                0 => return true, // 0 表示一路到檔尾，沒辦法判斷
+                0 => return true, // 0 means it runs to the end of the file, so there is no way to tell
                 1 if i + 16 <= b.len() => u64::from_be_bytes(b[i + 8..i + 16].try_into().unwrap()) as usize,
                 1 => return false,
                 n => n as usize,
             };
-            // 名字不像盒子，就是手機塞在後面的額外資料，前面的都完整了
+            // A name that doesn't look like a box is extra data a phone tacked on; everything before it is complete
             if n < 8 || !b[i + 4..i + 8].iter().all(|c| c.is_ascii_graphic() || *c == b' ') {
                 return i > 0;
             }
@@ -96,7 +96,7 @@ pub mod portable {
         let (w, h) = dec.dimensions();
         check(w, h)?;
         let turn = dec.orientation().map_err(bad)?;
-        // 壞檔可能讓解碼器 panic，不能拖垮整個匯入
+        // A broken file can make the decoder panic, which must not take down the whole import
         let mut img = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| DynamicImage::from_decoder(dec)))
             .map_err(|_| Error::Broken)?
             .map_err(bad)?;
@@ -314,9 +314,9 @@ mod tests {
             let b = b.into_inner();
             assert_eq!(decode(&b, None).unwrap().size, (300, 200), "{f:?}");
             for part in [10, 50, 90, 99] {
-                assert!(matches!(decode(&b[..b.len() * part / 100], None), Err(Error::Broken)), "{f:?} 只有 {part}%");
+                assert!(matches!(decode(&b[..b.len() * part / 100], None), Err(Error::Broken)), "{f:?} with only {part}%");
             }
-            assert!(decode(&[&b[..], &[0; 64]].concat(), None).is_ok(), "{f:?} 結尾有多餘資料");
+            assert!(decode(&[&b[..], &[0; 64]].concat(), None).is_ok(), "{f:?} with extra data at the end");
         }
         let heic = [&[0, 0, 0, 16][..], b"ftypheic", &[0; 4], &[0, 0, 0, 12], b"mdat", &[1; 4]].concat();
         assert!(complete(&heic) && !complete(&heic[..heic.len() - 1]));

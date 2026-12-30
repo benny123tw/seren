@@ -34,7 +34,7 @@ onMounted(async () => {
   await nextTick()
   await win.show()
   await win.setFocus()
-  // 不然系統會把焦點放在第一個按鈕上，看起來像選了什麼
+  // Otherwise the system focuses the first button, which looks as if something were selected
   body.value?.focus()
 })
 </script>

@@ -51,8 +51,8 @@ impl Desktop for Fake {
         !*self.picky.borrow() || f.extension().unwrap() == "jpg"
     }
     fn lock(&self, f: &Path) -> Result<()> {
-        if self.broken.borrow().as_deref() == Some("鎖定畫面") {
-            return Err(Error::Desktop("鎖定畫面不給換".into()));
+        if self.broken.borrow().as_deref() == Some("lock screen") {
+            return Err(Error::Desktop("the lock screen cannot be changed".into()));
         }
         self.locked.borrow_mut().push(f.into());
         Ok(())
@@ -73,7 +73,7 @@ impl Desktop for Fake {
     }
     fn set(&self, d: &str, f: &Path) -> Result<()> {
         if self.broken.borrow().as_deref() == Some(d) || self.hated.borrow().as_deref() == Some(f) {
-            return Err(Error::Desktop("壞了".into()));
+            return Err(Error::Desktop("broken".into()));
         }
         if !f.exists() {
             return Err(Error::Missing(f.into()));
@@ -136,9 +136,9 @@ fn bench(lights: &[u8]) -> Bench {
 }
 
 impl Bench {
-    /// 使用者自己掛的，和 Seren 無關。
+    /// Hung by the user, nothing to do with Seren.
     fn own(&self, d: &str) -> PathBuf {
-        let p = self.store.dir().with_file_name(format!("我的{d}.png"));
+        let p = self.store.dir().with_file_name(format!("mine-{d}.png"));
         RgbImage::from_pixel(60, 30, Rgb([9, 9, 9])).save(&p).unwrap();
         self.desk.set(d, &p).unwrap();
         p
@@ -147,7 +147,7 @@ impl Bench {
         self.store.wall(d).unwrap().unwrap().image
     }
     fn album(&self, s: Schedule) -> i64 {
-        let a = self.store.create_album("合輯", &self.ids).unwrap();
+        let a = self.store.create_album("album", &self.ids).unwrap();
         self.store.set_schedule(a, s).unwrap();
         a
     }
@@ -160,7 +160,7 @@ fn one_display_changes_and_the_other_does_not() {
     let (e, now) = (Engine::new(&b.store), at("2026-12-29T12:00").timestamp());
     let original = b.store.image(b.ids[0]).unwrap().path;
     let before = e.hang(&b.desk, "A", b.ids[0], now).unwrap();
-    assert_eq!(b.desk.current("A"), Some(original.clone()), "系統從中間裁就對時，用原圖");
+    assert_eq!(b.desk.current("A"), Some(original.clone()), "use the original when the system's center crop is right");
     assert_eq!(b.desk.current("B"), None);
     assert_eq!(b.store.image(b.ids[0]).unwrap().used, 1);
     assert_eq!(before.wall, None);
@@ -220,10 +220,10 @@ fn a_span_is_recut_when_a_display_goes_away() {
     let all = b.desk.screens.borrow().clone();
     b.desk.screens.replace(all[..1].to_vec());
     e.signal(&b.desk, Signal::Displays, false, &now).unwrap();
-    assert_ne!(b.desk.current("A").unwrap(), a, "剩一個螢幕，要重新裁");
+    assert_ne!(b.desk.current("A").unwrap(), a, "one screen left, so it must be cropped again");
     b.desk.screens.replace(all);
     e.signal(&b.desk, Signal::Displays, false, &now).unwrap();
-    assert_eq!((b.desk.current("A").unwrap(), b.desk.current("B").unwrap()), (a, bb), "插回來就恢復");
+    assert_eq!((b.desk.current("A").unwrap(), b.desk.current("B").unwrap()), (a, bb), "restored once plugged back in");
 }
 
 #[test]
@@ -235,9 +235,9 @@ fn an_album_turns_on_time_on_every_display() {
     e.hang_album(&b.desk, "B", a, &at("2026-12-29T12:30")).unwrap();
     assert_eq!((b.showing("A"), b.showing("B")), (b.ids[0], b.ids[1]));
     let one = at("2026-12-29T13:00");
-    assert_eq!(e.next(&b.desk, &at("2026-12-29T12:30")).unwrap(), Some(one.timestamp()), "後來掛的跟著先掛的時間");
+    assert_eq!(e.next(&b.desk, &at("2026-12-29T12:30")).unwrap(), Some(one.timestamp()), "one hung later follows the first one's timing");
     assert!(e.signal(&b.desk, Signal::Tick, false, &at("2026-12-29T12:59")).unwrap().is_empty());
-    assert!(e.signal(&b.desk, Signal::Tick, true, &one).unwrap().is_empty(), "用電池時先不換");
+    assert!(e.signal(&b.desk, Signal::Tick, true, &one).unwrap().is_empty(), "no change yet on battery");
     assert_eq!(e.signal(&b.desk, Signal::Tick, false, &one).unwrap().len(), 2);
     assert_eq!((b.showing("A"), b.showing("B")), (b.ids[2], b.ids[3]));
     e.skip(&b.desk, a, &at("2026-12-29T13:05")).unwrap();
@@ -268,7 +268,7 @@ fn nights_are_dark_and_do_not_reset_the_days() {
     day(&mut e, "2026-12-30T22:00");
     let (third, fourth) = (day(&mut e, "2026-12-31T12:00"), day(&mut e, "2026-12-31T13:00"));
     assert_eq!([first, second], b.ids[2..4]);
-    assert_eq!([third, fourth], [b.ids[1], b.ids[4]], "白天暗的也能出，但看過的亮圖不能提早回來");
+    assert_eq!([third, fourth], [b.ids[1], b.ids[4]], "dark ones may show by day, but seen bright ones must not return early");
 }
 
 #[test]
@@ -279,11 +279,11 @@ fn asking_for_the_next_one_at_night_never_gives_the_same_picture() {
     e.hang_album(&b.desk, "A", a, &at("2026-12-29T20:00")).unwrap();
     assert_eq!(b.showing("A"), b.ids[0]);
     e.signal(&b.desk, Signal::Tick, false, &at("2026-12-29T21:00")).unwrap();
-    assert_eq!(b.showing("A"), b.ids[0], "時間到了還是只挑暗的");
+    assert_eq!(b.showing("A"), b.ids[0], "still only dark ones when it is time");
     e.hang_album(&b.desk, "A", a, &at("2026-12-29T21:10")).unwrap();
     assert_ne!(b.showing("A"), b.ids[0]);
     e.signal(&b.desk, Signal::Tick, false, &at("2026-12-29T23:00")).unwrap();
-    assert_eq!(b.showing("A"), b.ids[0], "下一次照樣回到暗的");
+    assert_eq!(b.showing("A"), b.ids[0], "the next one goes back to dark as usual");
 }
 
 #[test]
@@ -360,13 +360,13 @@ fn trying_leaves_no_trace_unless_kept() {
         assert_ne!(b.desk.current("A"), was);
     }
     let one = at("2026-12-29T13:00");
-    assert!(e.signal(&b.desk, Signal::Tick, false, &one).unwrap().is_empty(), "試看時不輪播");
+    assert!(e.signal(&b.desk, Signal::Tick, false, &one).unwrap().is_empty(), "no rotation during a try-on");
     assert!(e.signal(&b.desk, Signal::Space, false, &one).unwrap().is_empty());
-    assert_eq!(e.next(&b.desk, &one).unwrap(), None, "計時器不能空轉");
+    assert_eq!(e.next(&b.desk, &one).unwrap(), None, "the timer must not spin");
     e.try_back(&b.desk).unwrap();
     assert_eq!((b.desk.current("A"), b.showing("A")), (was.clone(), b.ids[0]));
     assert_eq!(b.store.image(b.ids[3]).unwrap().used, 0);
-    assert_eq!(e.signal(&b.desk, Signal::Tick, false, &one).unwrap().len(), 1, "試看完照常輪播");
+    assert_eq!(e.signal(&b.desk, Signal::Tick, false, &one).unwrap().len(), 1, "rotation resumes after the try-on");
 
     let was = b.desk.current("A");
     e.try_on(&b.desk, "A", b.ids[2]).unwrap();
@@ -377,21 +377,21 @@ fn trying_leaves_no_trace_unless_kept() {
     assert_eq!((b.showing("A"), b.store.image(b.ids[3]).unwrap().used), (b.ids[3], 1));
     e.undo(&b.desk, &before).unwrap();
     assert_eq!(b.desk.current("A"), was);
-    assert!(matches!(b.store.wall("A").unwrap().unwrap().target, Target::Album(_)), "復原後繼續跟著合輯");
+    assert!(matches!(b.store.wall("A").unwrap().unwrap().target, Target::Album(_)), "keeps following the album after undo");
 }
 
 #[test]
 fn trying_again_right_away_still_goes_back_to_the_original() {
     let b = bench(&[50, 60]);
     let mut e = Engine::new(&b.store);
-    let mine = b.store.dir().join("我的.jpg");
+    let mine = b.store.dir().join("mine.jpg");
     fs::write(&mine, "x").unwrap();
     b.desk.on.borrow_mut().insert("A".into(), mine.clone());
     b.desk.slow.replace(true);
     for n in [0, 1] {
         e.try_on(&b.desk, "A", b.ids[n]).unwrap();
         e.try_back(&b.desk).unwrap();
-        assert_eq!(b.desk.on.borrow()["A"], mine, "第 {} 次", n + 1);
+        assert_eq!(b.desk.on.borrow()["A"], mine, "try {}", n + 1);
     }
     let before = e.hang(&b.desk, "A", b.ids[0], at("2026-12-29T12:00").timestamp()).unwrap();
     assert_eq!(before.file, Some(mine));
@@ -404,7 +404,7 @@ fn going_back_respects_a_wallpaper_the_user_set_elsewhere() {
     let noon = at("2026-12-29T12:00").timestamp();
     e.hang(&b.desk, "A", b.ids[0], noon).unwrap();
     let ours = b.desk.current("A").unwrap();
-    let theirs = b.store.dir().join("我的.jpg");
+    let theirs = b.store.dir().join("mine.jpg");
     fs::write(&theirs, "x").unwrap();
     let change = || Engine::new(&b.store);
     b.desk.on.borrow_mut().insert("A".into(), theirs.clone());
@@ -426,7 +426,7 @@ fn going_back_respects_a_wallpaper_the_user_set_elsewhere() {
 #[test]
 fn a_crash_while_trying_is_put_right_next_time() {
     let b = bench(&[50, 60, 70]);
-    let mine = b.store.dir().join("我的.jpg");
+    let mine = b.store.dir().join("mine.jpg");
     fs::write(&mine, "x").unwrap();
     let put = |f: &Path| _ = b.desk.on.borrow_mut().insert("A".into(), f.into());
     let crash = || {
@@ -446,7 +446,7 @@ fn a_crash_while_trying_is_put_right_next_time() {
 
     put(&mine);
     crash();
-    let other = b.store.dir().join("別的.jpg");
+    let other = b.store.dir().join("other.jpg");
     fs::write(&other, "x").unwrap();
     put(&other);
     recover();
@@ -469,7 +469,7 @@ fn bad_pictures_are_passed_over() {
     b.store.set_hidden(b.ids[1], true).unwrap();
     e.hang_album(&b.desk, "A", a, &at("2026-12-29T12:00")).unwrap();
     assert_eq!(b.showing("A"), b.ids[2]);
-    assert!(!b.store.image(b.ids[0]).unwrap().missing, "可能只是硬碟沒接上，由掃描判斷");
+    assert!(!b.store.image(b.ids[0]).unwrap().missing, "the drive may just be unplugged; the scan decides");
 
     b.store.set_hidden(b.ids[2], true).unwrap();
     assert!(e.signal(&b.desk, Signal::Tick, false, &at("2026-12-29T14:00")).unwrap().is_empty());
@@ -483,10 +483,10 @@ fn other_spaces_catch_up_but_waking_leaves_the_desktop_alone() {
     let mut e = Engine::new(&b.store);
     let now = at("2026-12-29T12:00");
     e.hang(&b.desk, "A", b.ids[0], now.timestamp()).unwrap();
-    let (mine, other) = (b.desk.current("A").unwrap(), PathBuf::from("/別的/桌布.jpg"));
+    let (mine, other) = (b.desk.current("A").unwrap(), PathBuf::from("/other/wallpaper.jpg"));
     let sets = *b.desk.sets.borrow();
     e.signal(&b.desk, Signal::Space, false, &now).unwrap();
-    assert_eq!(*b.desk.sets.borrow(), sets, "已經是對的就不重設");
+    assert_eq!(*b.desk.sets.borrow(), sets, "not set again when already right");
     b.desk.on.borrow_mut().insert("A".into(), other.clone());
     e.signal(&b.desk, Signal::Woke(now.timestamp()), false, &now).unwrap();
     assert_eq!(b.desk.current("A"), Some(other));
@@ -498,7 +498,7 @@ struct Can(PathBuf, RefCell<bool>);
 impl Bin for Can {
     fn put(&self, f: &Path) -> Result<PathBuf> {
         if *self.1.borrow() {
-            return Err(Error::Trash("這顆硬碟沒有垃圾桶".into()));
+            return Err(Error::Trash("this drive has no trash".into()));
         }
         let to = self.0.join(f.file_name().unwrap());
         fs::rename(f, &to).unwrap();
@@ -527,8 +527,8 @@ fn trash_can_be_undone_completely() {
     assert_eq!(b.store.album_images(album).unwrap(), b.ids[..1]);
 
     assert!(e.untrash(&bin, &gone).is_empty());
-    assert_eq!(b.store.images().unwrap(), was, "編號、使用次數、焦點都要一樣");
-    assert_eq!(b.store.album_images(album).unwrap(), order, "合輯裡的順序也是");
+    assert_eq!(b.store.images().unwrap(), was, "ids, use counts and focus points must all match");
+    assert_eq!(b.store.album_images(album).unwrap(), order, "the order in the album too");
     assert!(was[1].path.exists());
 }
 
@@ -549,9 +549,9 @@ fn trash_problems_leave_everything_in_place() {
     assert_eq!(b.store.images().unwrap(), was);
 
     let (gone, _) = e.trash(&b.desk, &bin, &b.ids[..1]);
-    fs::write(&was[0].path, "別人的檔案").unwrap();
+    fs::write(&was[0].path, "someone else's file").unwrap();
     assert_eq!(e.untrash(&bin, &gone)[0].1.code(), "taken");
-    assert_eq!(fs::read_to_string(&was[0].path).unwrap(), "別人的檔案");
+    assert_eq!(fs::read_to_string(&was[0].path).unwrap(), "someone else's file");
     assert!(gone[0].inside.exists() && b.store.images().unwrap().len() == 1);
 
     fs::remove_file(&was[0].path).unwrap();
@@ -570,10 +570,10 @@ fn trashing_what_is_on_the_desktop_does_not_blank_it() {
     e.trash(&b.desk, &bin, &b.ids[..1]);
     for d in ["A", "B"] {
         let f = b.desk.current(d).unwrap();
-        assert!(f.exists() && f != path, "{d}：{f:?}");
+        assert!(f.exists() && f != path, "{d}: {f:?}");
     }
     assert_eq!(b.store.wall("A").unwrap().unwrap().file, b.desk.current("A").unwrap());
-    assert!(b.store.wall("B").unwrap().is_none(), "不是 Seren 掛的就不記");
+    assert!(b.store.wall("B").unwrap().is_none(), "not recorded unless Seren hung it");
 }
 
 #[test]
@@ -584,7 +584,7 @@ fn formats_the_system_cannot_show_are_converted_first() {
     e.hang(&b.desk, "A", b.ids[0], Timestamp::now()).unwrap();
     let f = b.desk.current("A").unwrap();
     assert!(f.extension().unwrap() == "jpg" && f.starts_with(b.store.dir()), "{f:?}");
-    assert_eq!(image::image_dimensions(&f).unwrap(), (200, 100), "剛好是螢幕的大小");
+    assert_eq!(image::image_dimensions(&f).unwrap(), (200, 100), "exactly the size of the screen");
 }
 
 #[test]
@@ -602,12 +602,12 @@ fn the_lock_screen_follows_the_main_display() {
     e.try_back(&b.desk).unwrap();
     let second = e.hang(&b.desk, "A", b.ids[1], now).unwrap();
     e.undo(&b.desk, &second).unwrap();
-    assert_eq!(b.desk.locked.borrow().last(), Some(&a), "復原時一起回來");
+    assert_eq!(b.desk.locked.borrow().last(), Some(&a), "comes back together on undo");
     let n = b.desk.locked.borrow().len();
     e.undo(&b.desk, &first).unwrap();
     assert_eq!(b.desk.locked.borrow().len(), n);
 
-    b.desk.broken.replace(Some("鎖定畫面".into()));
+    b.desk.broken.replace(Some("lock screen".into()));
     e.hang(&b.desk, "A", b.ids[2], now).unwrap();
     assert_eq!(b.showing("A"), b.ids[2]);
     assert_eq!(e.lock_error().unwrap().code(), "desktop");
@@ -640,7 +640,7 @@ impl Bench {
                 }
             });
             resident::run(&e, &self.desk, battery, rx, &pace, &|r| {
-                assert!(e.try_lock().is_ok(), "通知介面時不能還鎖著");
+                assert!(e.try_lock().is_ok(), "must not still be locked when notifying the interface");
                 out.borrow_mut().extend(r.unwrap().into_iter().map(|c| (start.elapsed().as_millis() as u64, c.display)));
             });
         });
@@ -694,7 +694,7 @@ fn battery_holds_rotation_and_power_makes_up_for_it() {
 fn switching_spaces_quickly_catches_up_once() {
     let b = bench(&[50]);
     let space = Note::System(Event::Space);
-    let other = PathBuf::from("/別的/桌布.jpg");
+    let other = PathBuf::from("/other/wallpaper.jpg");
     for follow in [true, false] {
         let mut e = Engine::new(&b.store);
         e.configure(Settings { follow_spaces: follow, ..e.settings }).unwrap();
@@ -708,7 +708,7 @@ fn switching_spaces_quickly_catches_up_once() {
             assert!(log.is_empty(), "{log:?}");
         }
         assert_eq!(b.desk.current("A").unwrap(), if follow { mine } else { other.clone() });
-        assert_eq!(b.store.settings().unwrap().follow_spaces, follow, "設定要存得起來");
+        assert_eq!(b.store.settings().unwrap().follow_spaces, follow, "the setting must be saved");
     }
 }
 
@@ -718,11 +718,11 @@ fn starting_up_catches_up_but_does_not_put_back_what_the_user_changed() {
     let mut e = Engine::new(&b.store);
     b.rotating(&mut e, "A", every(Every::Hour), 9_000_000);
     e.hang(&b.desk, "B", b.ids[0], Timestamp::now()).unwrap();
-    let mine = b.desk.picture("我換的");
+    let mine = b.desk.picture("my-own");
     b.desk.set("B", &mine).unwrap();
     let log = b.play(Engine::new(&b.store), false, &[(50, Note::System(Event::Space))], 400);
     assert!(matches!(&log[..], [(_, d)] if d == "A"), "{log:?}");
-    assert_eq!(b.desk.current("B").unwrap(), mine, "切換空間也不會補回去");
+    assert_eq!(b.desk.current("B").unwrap(), mine, "switching Spaces does not put it back either");
     e.hang(&b.desk, "B", b.ids[1], Timestamp::now()).unwrap();
     let ours = b.desk.current("B").unwrap();
     Engine::new(&b.store).yield_changed(&b.desk).unwrap();
@@ -744,14 +744,14 @@ fn a_screen_can_leave_an_album_and_keep_its_picture() {
     }
     let (left, sets) = (b.desk.current("A").unwrap(), *b.desk.sets.borrow());
     let before = e.release(&b.desk, "A").unwrap().unwrap();
-    assert_eq!((b.desk.current("A").unwrap(), *b.desk.sets.borrow()), (left.clone(), sets), "桌布不用動");
+    assert_eq!((b.desk.current("A").unwrap(), *b.desk.sets.borrow()), (left.clone(), sets), "the wallpaper need not change");
     assert_eq!(b.store.wall("A").unwrap().unwrap().target, Target::Image(b.ids[0]));
     let turned = e.signal(&b.desk, Signal::Tick, false, &at("2026-12-28T11:00")).unwrap();
     assert_eq!(turned.iter().map(|c| c.display.as_str()).collect::<Vec<_>>(), ["B"]);
     e.undo(&b.desk, &before).unwrap();
     assert_eq!((b.store.wall("A").unwrap().unwrap().target, b.desk.current("A").unwrap()), (Target::Album(a), left));
 
-    let mine = b.desk.picture("我換的");
+    let mine = b.desk.picture("my-own");
     b.desk.set("A", &mine).unwrap();
     let mut e = Engine::new(&b.store);
     let before = e.release(&b.desk, "A").unwrap().unwrap();
@@ -773,7 +773,7 @@ fn an_empty_album_does_not_keep_the_computer_busy() {
     let before = *b.desk.asked.borrow();
     assert!(b.play(e, false, &[], 1300).is_empty());
     let n = *b.desk.asked.borrow() - before;
-    assert!(n < 30, "1.3 秒問了螢幕 {n} 次");
+    assert!(n < 30, "asked for the screens {n} times in 1.3 s");
 }
 
 #[test]
@@ -790,7 +790,7 @@ fn a_try_that_cannot_start_leaves_nothing_behind() {
     e.hang(&b.desk, "A", b.ids[1], now.timestamp()).unwrap();
     let hung = b.desk.current("A");
     b.own("A");
-    assert_eq!(e.signal(&b.desk, Signal::Space, false, &now).unwrap().len(), 1, "沒有卡在試看");
+    assert_eq!(e.signal(&b.desk, Signal::Space, false, &now).unwrap().len(), 1, "not stuck in the try-on");
     e.try_on(&b.desk, "A", b.ids[2]).unwrap();
     e.try_back(&b.desk).unwrap();
     assert_eq!(b.desk.current("A"), hung);
@@ -807,7 +807,7 @@ fn a_failed_way_back_is_tried_again() {
     b.desk.broken.replace(None);
     e.try_on(&b.desk, "A", b.ids[1]).unwrap();
     e.try_back(&b.desk).unwrap();
-    assert_eq!(b.desk.current("A"), Some(mine.clone()), "再試一張，還是回到最早的");
+    assert_eq!(b.desk.current("A"), Some(mine.clone()), "trying another still goes back to the earliest");
 
     e.try_on(&b.desk, "A", b.ids[0]).unwrap();
     b.desk.broken.replace(Some("A".into()));
@@ -815,7 +815,7 @@ fn a_failed_way_back_is_tried_again() {
     b.desk.broken.replace(None);
     e = Engine::new(&b.store);
     e.signal(&b.desk, Signal::Woke(now.timestamp()), true, &now).unwrap();
-    assert_eq!(b.desk.current("A"), Some(mine), "重開之後也會補");
+    assert_eq!(b.desk.current("A"), Some(mine), "filled in after reopening too");
 
     e.try_on(&b.desk, "A", b.ids[0]).unwrap();
     b.desk.broken.replace(Some("A".into()));
@@ -824,7 +824,7 @@ fn a_failed_way_back_is_tried_again() {
     e.hang(&b.desk, "A", b.ids[0], now.timestamp()).unwrap();
     let hung = b.desk.current("A");
     Engine::new(&b.store).signal(&b.desk, Signal::Space, true, &now).unwrap();
-    assert_eq!(b.desk.current("A"), hung, "後來正式掛了，就不再換回去");
+    assert_eq!(b.desk.current("A"), hung, "once hung for real, it no longer goes back");
 }
 
 #[test]
@@ -847,12 +847,12 @@ fn a_screen_unplugged_during_a_try_is_put_right_when_it_returns() {
     let d = b.desk.unplug();
     e = Engine::new(&b.store);
     e.try_recover(&b.desk).unwrap();
-    assert_eq!(shown(&mut e, d), mine, "試看到一半當掉，打開時螢幕不在");
+    assert_eq!(shown(&mut e, d), mine, "crashed mid try-on, screen absent at reopen");
 
     let before = e.hang(&b.desk, "B", b.ids[1], now.timestamp()).unwrap();
     let d = b.desk.unplug();
     e.undo(&b.desk, &before).unwrap();
-    assert_eq!(shown(&mut e, d), mine, "復原時螢幕不在也一樣");
+    assert_eq!(shown(&mut e, d), mine, "same when the screen is absent at undo");
 }
 
 #[test]
@@ -884,7 +884,7 @@ fn the_users_own_layout_comes_back_too() {
     assert_eq!(before.style, Some(centered));
     e.hang(&b.desk, "B", b.ids[1], now).unwrap();
     e.undo(&b.desk, &before).unwrap();
-    assert_eq!(b.desk.style("A"), None, "另一個螢幕還掛著 Seren 的，不能一起改掉");
+    assert_eq!(b.desk.style("A"), None, "the other screen still shows Seren's, so it must not change with it");
 }
 
 #[test]
@@ -896,7 +896,7 @@ fn a_renamed_wallpaper_still_follows() {
     let before = e.hang(&b.desk, "A", b.ids[1], now.timestamp()).unwrap();
     for (n, id) in [(0, b.ids[0]), (1, b.ids[1])] {
         let old = b.store.image(id).unwrap().path;
-        let new = old.with_file_name(format!("改名{n}.png"));
+        let new = old.with_file_name(format!("renamed{n}.png"));
         fs::rename(&old, &new).unwrap();
         import::run(&b.store, &[new], &Options { threads: 1 }, &Control::default(), &|_| {}).unwrap();
     }
@@ -939,17 +939,17 @@ fn ending_a_try_on_another_space_leaves_that_space_alone() {
     let b = bench(&[50, 60]);
     let now = at("2026-12-29T12:00");
     let space = |f: &Path| _ = b.desk.on.borrow_mut().insert("A".into(), f.into());
-    let (mine, other) = (b.own("A"), b.desk.picture("另一個空間"));
+    let (mine, other) = (b.own("A"), b.desk.picture("another-space"));
     let mut e = Engine::new(&b.store);
     e.try_on(&b.desk, "A", b.ids[0]).unwrap();
     let tried = b.desk.current("A").unwrap();
-    std::thread::sleep(Duration::from_millis(2100)); // 引擎這段時間內只信自己記的
+    std::thread::sleep(Duration::from_millis(2100)); // for this long the engine trusts only its own record
     space(&other);
     e.try_back(&b.desk).unwrap();
     assert_eq!(b.desk.current("A"), Some(other.clone()));
     space(&tried);
     e.signal(&b.desk, Signal::Space, true, &now).unwrap();
-    assert_eq!(b.desk.current("A"), Some(mine.clone()), "回到試看的空間才換回去");
+    assert_eq!(b.desk.current("A"), Some(mine.clone()), "put back only on returning to the try-on's Space");
 
     Engine::new(&b.store).try_on(&b.desk, "A", b.ids[0]).unwrap();
     space(&other);
@@ -958,7 +958,7 @@ fn ending_a_try_on_another_space_leaves_that_space_alone() {
     assert_eq!(b.desk.current("A"), Some(other));
     space(&tried);
     e.signal(&b.desk, Signal::Space, true, &now).unwrap();
-    assert_eq!(b.desk.current("A"), Some(mine), "當掉後在別的空間打開也一樣");
+    assert_eq!(b.desk.current("A"), Some(mine), "same when reopened on another Space after a crash");
 }
 
 #[test]
@@ -979,7 +979,7 @@ fn what_is_owed_is_put_right_at_start_without_any_signal() {
         assert_ne!(b.desk.current("B"), was);
         b.play(Engine::new(&b.store), false, &[], 100);
         assert_eq!(b.desk.current("B"), was);
-        assert_eq!(b.store.wall("B").unwrap().is_some(), hung, "本來是 Seren 掛的就還是");
+        assert_eq!(b.store.wall("B").unwrap().is_some(), hung, "stays Seren's if it was Seren's");
     }
     assert!(mine.exists());
 }
@@ -988,10 +988,10 @@ fn what_is_owed_is_put_right_at_start_without_any_signal() {
 fn an_original_on_an_ejected_drive_comes_back_with_the_drive() {
     let b = bench(&[50]);
     let now = at("2026-12-29T12:00");
-    let (drive, away) = (b.store.dir().with_file_name("硬碟"), b.store.dir().with_file_name("拔掉了"));
+    let (drive, away) = (b.store.dir().with_file_name("drive"), b.store.dir().with_file_name("unplugged"));
     let mine = b.own("A");
     fs::create_dir(&drive).unwrap();
-    let far = drive.join("我的.png");
+    let far = drive.join("mine.png");
     fs::copy(&mine, &far).unwrap();
     b.desk.set("A", &far).unwrap();
     let mut e = Engine::new(&b.store);
@@ -1073,7 +1073,7 @@ fn a_failed_untrash_leaves_the_newcomer_alone() {
     let (gone, _) = e.trash(&b.desk, &bin, &b.ids[..1]);
     fs::copy(b.store.image(b.ids[1]).unwrap().path, &path).unwrap();
     import::run(&b.store, std::slice::from_ref(&path), &Options { threads: 1 }, &Control::default(), &|_| {}).unwrap();
-    let album = b.store.create_album("新的", &b.store.images().unwrap().iter().map(|i| i.id).collect::<Vec<_>>()).unwrap();
+    let album = b.store.create_album("new", &b.store.images().unwrap().iter().map(|i| i.id).collect::<Vec<_>>()).unwrap();
     let was = (b.store.images().unwrap(), b.store.album_images(album).unwrap());
     assert_eq!(e.untrash(&bin, &gone)[0].1.code(), "taken");
     assert_eq!((b.store.images().unwrap(), b.store.album_images(album).unwrap()), was);
@@ -1101,22 +1101,22 @@ fn moving_the_crop_updates_what_is_on_the_desktop() {
     let b = bench(&[50, 60]);
     let mut e = Engine::new(&b.store);
     let now = at("2026-12-29T12:00");
-    let a = b.store.create_album("一張", &b.ids[..1]).unwrap();
+    let a = b.store.create_album("one", &b.ids[..1]).unwrap();
     e.hang_album(&b.desk, "B", a, &now).unwrap();
     e.hang(&b.desk, "A", b.ids[0], now.timestamp()).unwrap();
-    let theirs = b.desk.picture("使用者換的");
-    std::thread::sleep(Duration::from_millis(2100)); // 引擎這段時間內只信自己記的
+    let theirs = b.desk.picture("set-by-user");
+    std::thread::sleep(Duration::from_millis(2100)); // for this long the engine trusts only its own record
     b.desk.set("A", &theirs).unwrap();
     let was = b.desk.current("B").unwrap();
 
     b.store.set_focus(b.ids[0], Focus { x: 0.0, y: 0.0 }).unwrap();
     e.refit(&b.desk, b.ids[0], now.timestamp()).unwrap();
     assert_ne!(b.desk.current("B").unwrap(), was);
-    assert_eq!(b.store.wall("B").unwrap().unwrap().target, Target::Album(a), "照樣輪播");
+    assert_eq!(b.store.wall("B").unwrap().unwrap().target, Target::Album(a), "still rotates");
     assert_eq!(b.desk.current("A"), Some(theirs));
     let sets = *b.desk.sets.borrow();
     e.refit(&b.desk, b.ids[0], now.timestamp()).unwrap();
-    assert_eq!(*b.desk.sets.borrow(), sets, "沒變就不動桌面");
+    assert_eq!(*b.desk.sets.borrow(), sets, "leave the desktop alone when nothing changed");
 }
 
 #[test]

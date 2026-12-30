@@ -8,7 +8,7 @@ export type Tab = 'twins' | 'small' | 'lost'
 export const BIN = mac ? '垃圾桶' : '資源回收筒'
 const n = (v: number) => v.toLocaleString()
 
-/** 一組裡一次比兩張：`keep[0]` 對上還沒比過的下一張。 */
+/** Two at a time within a group: `keep[0]` against the next one not compared yet. */
 export type Duel = Pile & { ids: number[] }
 export type Pick = 'left' | 'right' | 'both'
 export const begin = (ids: number[]): Duel => ({ ids, keep: [ids[0]], out: [] })
@@ -47,7 +47,7 @@ watch(tidy, (t) => {
   unwanted.value = new Set([...unwanted.value].filter((id) => small.has(id)))
 })
 
-// 後端只記得最後一件事，所以它最多佔一格
+// The backend remembers only the last action, so it takes at most one slot
 let trail: (() => unknown)[] = []
 const done = () => (trail = [...trail.filter((t) => t !== undo), undo])
 export const forgetTrail = () => (trail = [])
@@ -73,7 +73,7 @@ export async function pick(how: Pick) {
   if (!d) return
   const now = decide(d, how)
   if (rival(now) !== undefined || now.out.length) return put(d, now)
-  // 先往下一組走，很快地連按才不會按在同一組上
+  // Move to the next group first, so quick repeated presses do not land on the same one
   mark(d, now)
   done()
   if (
@@ -87,7 +87,7 @@ export async function pick(how: Pick) {
   mark(d, undefined)
   trail = trail.filter((t) => t !== undo)
 }
-/** 挑過的再點一次就重挑。 */
+/** Clicking a group that was already decided reopens it. */
 export function visit(d: Duel) {
   if (rival(d) === undefined) put(d, undefined)
   spot.value = keyOf(d.ids)

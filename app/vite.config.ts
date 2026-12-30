@@ -9,7 +9,7 @@ export default defineConfig({
     port: 1430,
     strictPort: true,
     watch: { ignored: ['**/src-tauri/**'] },
-    // 外層有 pnpm-workspace.yaml，不寫的話整個 repo 都讀得到
+    // The parent folder has a pnpm-workspace.yaml; without this the whole repository is served
     fs: { allow: ['.'] },
   },
   build: { target: 'esnext' },

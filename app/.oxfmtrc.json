@@ -3,8 +3,8 @@
   "semi": false,
   "singleQuote": true,
   "printWidth": 120,
-  // 預設值會在按鈕文字前後補空格，畫面可能會跑掉
+  // The default adds spaces around button text, which can shift the layout
   "htmlWhitespaceSensitivity": "strict",
-  // Rust 那邊歸 cargo 管，說明文件裡的中文表格不要重排
+  // cargo looks after the Rust side, and the tables in the docs stay as written
   "ignorePatterns": ["src-tauri/**", "**/*.md"]
 }

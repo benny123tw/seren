@@ -42,7 +42,7 @@ impl Bin for System {
         if file.symlink_metadata().is_err() {
             return Err(Error::Missing(file.into()));
         }
-        // 這個介面規定要在單執行緒的 COM 裡用，所以開一條自己的執行緒
+        // This interface must be used in single-threaded COM, so start a thread of our own
         let path = crate::win::plain(file);
         let to = std::thread::spawn(move || win::recycle(&path)).join().map_err(|_| Error::Trash("內部錯誤".into()))?;
         to.map_err(|e| Error::Trash(e.message())).and_then(|p| p.ok_or_else(|| Error::Trash("系統沒有說放到哪裡".into())))
@@ -56,7 +56,7 @@ impl Bin for System {
             return Err(Error::Taken(to.into()));
         }
         fs::rename(inside, to).at(to)?;
-        // 垃圾桶裡每個 `$R…` 都配一個記錄原位置的 `$I…`，檔案拿走後它就沒用了
+        // Each `$R…` in the Recycle Bin comes with an `$I…` recording the original location, useless once the file is taken out
         if let Some(name) = inside.file_name().and_then(|n| n.to_str()).and_then(|n| n.strip_prefix("$R")) {
             let _ = fs::remove_file(inside.with_file_name(format!("$I{name}")));
         }
@@ -106,7 +106,7 @@ mod win {
 
     impl IFileOperationProgressSink_Impl for Sink_Impl {
         fn PreDeleteItem(&self, flags: u32, _: Ref<IShellItem>) -> Result<()> {
-            // 沒有這個記號，表示這次會直接刪掉（檔案太大、網路磁碟）
+            // Without this flag, this one would be deleted outright (file too large, network drive)
             if flags & TSF_DELETE_RECYCLE_IF_POSSIBLE.0 as u32 == 0 { Err(E_ABORT.into()) } else { Ok(()) }
         }
         fn PostDeleteItem(&self, _: u32, _: Ref<IShellItem>, done: HRESULT, new: Ref<IShellItem>) -> Result<()> {

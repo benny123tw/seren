@@ -17,13 +17,13 @@ pub enum Note {
     Stop,
 }
 
-/// 系統通知後要等多久才動手。動靜常常連續來好幾個，也要等系統自己先忙完。
+/// How long to wait after a system notification before acting. They often come in bursts, and the system needs to finish first.
 #[derive(Clone, Copy, Debug)]
 pub struct Pace {
     pub space: Duration,
     pub displays: Duration,
     pub woke: Duration,
-    /// 醒來後，外接螢幕可能慢慢才出現；這段時間內出現的也算在這次喚醒裡。
+    /// After waking, external screens may show up slowly; ones that appear within this time count as part of this wake.
     pub late: Duration,
     pub retry: Duration,
 }

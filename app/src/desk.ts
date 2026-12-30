@@ -3,7 +3,7 @@ import { api, type Focus, type Settings } from './api'
 import { load, notice, others, refresh, say, screen, screens, sorry } from './shelf'
 
 let line: Promise<unknown> = Promise.resolve()
-/** 一件做完才做下一件：下一件要看做完之後的螢幕和合輯。 */
+/** One action at a time: the next one has to see the displays and albums as the last one left them. */
 export function act<T>(work: () => Promise<T>, done?: (r: T) => string, after = refresh) {
   const mine = line.then(() => run(work, done, after))
   line = mine.catch(() => {})
@@ -50,7 +50,7 @@ export const undo = (after = load) =>
 
 export const settings = shallowRef<Settings | null>(null)
 export const lookSettings = async () => (settings.value = await api.settings())
-/** 所有輪播都停著，選單列的圖示和「更多」可以開關。 */
+/** All rotation is paused. Switched from the menu bar icon and the More (更多) menu. */
 export const halted = computed(() => !!settings.value?.paused)
 export const configure = (change: Partial<Settings>) => act(() => api.configure(change).finally(lookSettings))
 export const halt = (on: boolean) => act(() => api.halt(screen.value?.id ?? '', on).finally(lookSettings))

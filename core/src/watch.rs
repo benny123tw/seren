@@ -9,9 +9,9 @@ use std::{
 
 const QUIET: Duration = Duration::from_millis(1500);
 const MOST: Duration = Duration::from_secs(20);
-/// 多久看一次資料夾還在不在。硬碟插拔時系統不一定會說。
+/// How often to check the folders are still there. The system doesn't always say when a drive is plugged or unplugged.
 const LOOK: Duration = Duration::from_secs(5);
-/// 系統不給監看的資料夾（太多個，或磁碟不支援），改成隔這麼久就掃一次。
+/// Folders the system won't watch (too many, or the disk doesn't support it) are scanned this often instead.
 const BLIND: Duration = Duration::from_secs(60);
 
 enum Say {
@@ -24,16 +24,16 @@ pub struct Watch(Sender<Say>);
 
 struct Root {
     path: PathBuf,
-    /// 解開捷徑後的位置，系統回報的是這個。
+    /// The location with symlinks resolved, which is what the system reports.
     real: PathBuf,
-    /// 現在接著的是不是同一個。換了一顆硬碟、或拔掉又插回來，舊的監看都會失效。
+    /// Whether what is there now is the same one. A swapped drive, or one replugged, invalidates the old watch.
     mark: Option<Mark>,
     blind: Option<Instant>,
 }
 type Mark = (Option<SystemTime>, u64, u64);
 
 impl Watch {
-    /// `own` 是圖庫自己的資料夾，裡面的動靜不算。
+    /// `own` is the library's own folder; activity inside it doesn't count.
     pub fn start(own: &Path, folders: Vec<PathBuf>, mut on: impl FnMut() + Send + 'static) -> Self {
         let (tx, rx) = channel();
         let tell = tx.clone();

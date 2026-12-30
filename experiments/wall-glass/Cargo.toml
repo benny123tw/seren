@@ -1,4 +1,4 @@
-# 自己是一個 workspace，不屬於 Seren 本體。
+# A workspace of its own, not part of Seren itself.
 [workspace]
 
 [package]

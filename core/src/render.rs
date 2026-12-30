@@ -5,7 +5,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-/// 系統會快取桌布，同名換內容不會更新。
+/// The system caches wallpapers; new content under the same name won't show.
 pub fn pieces(src: &Path, hash: &str, pieces: &[(Rect, (u32, u32))], dir: &Path) -> Result<Vec<PathBuf>> {
     let names: Vec<PathBuf> = pieces
         .iter()

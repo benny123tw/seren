@@ -168,8 +168,8 @@ function sync(now, relayout) {
   const span = L.H - vh
   vp.style.transform = `translateX(${(top / span) * ($('#sw').clientWidth - 20)}px)`
 }
-/** 圖層超過約 2,000px 高時，WebKit 會切成 512px 的圖磚隨捲隨畫，甩快了一樣會露白。
- *  所以切成幾張小畫布，每張自己的尺寸都很小，靠 transform 放大，就不會被切 */
+/** WebKit cuts layers taller than about 2,000px into 512px tiles drawn while scrolling, and a fast flick still shows gaps.
+ *  So use several small canvases, each small in its own size and scaled up with transform, which are not cut */
 const under = document.createElement('div'), K = 0.125, CHUNK = 1000
 under.id = 'under'
 function paintUnder() {
@@ -207,12 +207,12 @@ function loop(t) {
   prev = t
   if (M.each) M.each(t)
   sync(t)
-  if (!M.on && acc.length && Math.random() < 0.05) hud.textContent = `${Math.round(1000 / (acc.reduce((a, b) => a + b) / acc.length))} 格／秒，最慢 ${Math.max(...acc).toFixed(0)} ms，${live.size} 塊`
+  if (!M.on && acc.length && Math.random() < 0.05) hud.textContent = `${Math.round(1000 / (acc.reduce((a, b) => a + b) / acc.length))} fps, slowest ${Math.max(...acc).toFixed(0)} ms, ${live.size} tiles`
   requestAnimationFrame(loop)
 }
 const q = (a, p) => a[Math.min(a.length - 1, Math.floor(a.length * p))] ?? 0
 function screen(p) {
-  if (!p.length || p.every((s) => s[1] == null)) throw new Error('螢幕探針沒量到東西')
+  if (!p.length || p.every((s) => s[1] == null)) throw new Error('the screen probe measured nothing')
   const lost = p.filter((s) => s[1] == null).length; p = p.filter((s) => s[1] != null)
   let moving = 0, stuck = 0, run = 0, worst = 0, n = 0, long = 0
   for (let i = 3; i < p.length - 3; i++) {
@@ -227,7 +227,7 @@ function screen(p) {
 async function measure_(name, fn) {
   Object.assign(M, { dt: [], waits: [], vis: 0, miss: 0, maxVis: 0, missFrames: 0, exposed: 0 })
   const s0 = wall.scrollTop, t0 = performance.now()
-  const scr = M.native && /捲動/.test(name)
+  const scr = M.native && /scroll/.test(name)
   if (scr) await invoke('probe', { height: L.H })
   M.on = true
   await fn()
@@ -242,7 +242,7 @@ async function measure_(name, fn) {
     maxVisible: M.maxVis, notReadyPct: +((M.miss * 100) / Math.max(1, M.vis)).toFixed(2), waitP95: +q(w, 0.95).toFixed(0), waitWorst: +(w[w.length - 1] || 0).toFixed(0),
     exposedFrames: M.exposed, ...on, movedPx: Math.round(Math.abs(wall.scrollTop - s0)),
   }
-  await invoke('progress', { line: `${name.padEnd(20)} ${'screenTicks' in r ? `螢幕卡格 ${String(r.screenStuckPct).padStart(5)}% 明顯停頓 ${String(r.screenLongStalls).padStart(2)} 次 最久 ${String(r.screenWorstMs).padStart(5)}ms（${r.screenMoving}/${r.screenTicks} 格在動${r.screenLost ? `，${r.screenLost} 格沒量到` : ''}） ｜ ` : ''}網頁 ${String(r.fps).padStart(5)} fps 掉格 ${String(r.droppedPct).padStart(5)}%  p99 ${String(r.p99).padStart(5)}  最慢 ${String(r.worst).padStart(5)}ms  未好 ${String(r.notReadyPct).padStart(5)}%  等圖最久 ${r.waitWorst}ms  露白 ${r.exposedFrames}  同屏 ${r.maxVisible}` })
+  await invoke('progress', { line: `${name.padEnd(30)} ${'screenTicks' in r ? `screen stuck ${String(r.screenStuckPct).padStart(5)}% long stalls ${String(r.screenLongStalls).padStart(2)} longest ${String(r.screenWorstMs).padStart(5)}ms (${r.screenMoving}/${r.screenTicks} frames moving${r.screenLost ? `, ${r.screenLost} not measured` : ''}) | ` : ''}page ${String(r.fps).padStart(5)} fps dropped ${String(r.droppedPct).padStart(5)}%  p99 ${String(r.p99).padStart(5)}  slowest ${String(r.worst).padStart(5)}ms  not ready ${String(r.notReadyPct).padStart(5)}%  longest wait ${r.waitWorst}ms  gaps ${r.exposedFrames}  on screen ${r.maxVisible}` })
   return r
 }
 
@@ -279,11 +279,11 @@ async function suite(cfg) {
   const measure = async (name, fn) => (!cfg.only || new RegExp(cfg.only).test(name)) && out.push(await measure_(name, fn))
   for (const g of cfg.flip ? [false, true] : [true, false]) {
     glass(g)
-    const n = g ? '玻璃' : '無玻璃'
-    if (cfg.native) for (const [d, v] of [[0, 2800], [2, 7000], [4, 9000]]) { await mid(d); await measure(`${n} 手勢捲動 大小${d + 1}`, () => flings(v)) }
-    await mid(0); await measure(`${n} 程式捲動 大小1`, () => scripted(4000, 4000))
-    await mid(0); await measure(`${n} 五段縮放`, steps)
-    await mid(0); await measure(`${n} 連續縮放`, smooth)
+    const n = g ? 'glass' : 'no glass'
+    if (cfg.native) for (const [d, v] of [[0, 2800], [2, 7000], [4, 9000]]) { await mid(d); await measure(`${n} gesture scroll size ${d + 1}`, () => flings(v)) }
+    await mid(0); await measure(`${n} scripted scroll size 1`, () => scripted(4000, 4000))
+    await mid(0); await measure(`${n} five-step zoom`, steps)
+    await mid(0); await measure(`${n} smooth zoom`, smooth)
   }
   return out
 }
@@ -294,7 +294,7 @@ async function blank(cfg) {
     await invoke('probe', { height: L.H })
     await wait(200)
     const [r0] = await invoke('watch', { ms: 120, name: `${cfg.label}-rest` })
-    if (r0[2] == null) throw new Error('截圖時沒讀到捲動位置')
+    if (r0[2] == null) throw new Error('no scroll position while capturing')
     const zero = r0[2] + wall.scrollTop
     const [seen] = await Promise.all([invoke('watch', { ms: 3300, name: `${cfg.label}-blank-${d + 1}-${v}` }), native(1, v).then(() => native(-1, v))])
     const trace = await invoke('probe', { height: null })
@@ -303,7 +303,7 @@ async function blank(cfg) {
     const inside = seen.filter((p) => far(p) <= 1), beyond = seen.filter((p) => far(p) > 1)
     const b = more(0, inside), f = more(1, inside), r = { size: d + 1, peak: v, shots: seen.length, insideShots: inside.length, blankWorst: top(b), blankShots: many(b), plainWorst: top(f), plainShots: many(f), beyondShots: beyond.length, beyondWorst: top(more(0, beyond)), beyondPx: Math.round(Math.max(0, ...seen.map(far))), lostShots: seen.filter((p) => p[2] == null).length, zero, height: L.H, view: wall.clientHeight, raw: seen, trace }
     out.push(r)
-    await invoke('progress', { line: `大小${d + 1} 每秒 ${v}px：範圍內 ${r.insideShots} 張，空白最多 ${r.blankWorst}%（>3% 有 ${r.blankShots} 張），空白或色塊最多 ${r.plainWorst}%（>3% 有 ${r.plainShots} 張） ｜ 捲過頭 ${r.beyondShots} 張，最遠 ${r.beyondPx}px，空白最多 ${r.beyondWorst}%` })
+    await invoke('progress', { line: `size ${d + 1} at ${v}px per second: ${r.insideShots} shots in range, blank at most ${r.blankWorst}% (${r.blankShots} over 3%), blank or plain color at most ${r.plainWorst}% (${r.plainShots} over 3%) | ${r.beyondShots} shots past the end, ${r.beyondPx}px at most, blank at most ${r.beyondWorst}%` })
   }
   return out
 }
@@ -311,7 +311,7 @@ async function soak(cfg) {
   const mem = [], end = performance.now() + cfg.seconds * 1000, t0 = performance.now()
   glass(true)
   let i = 0
-  const m = await measure_('長時間混合操作', async () => {
+  const m = await measure_('long mixed use', async () => {
     while (performance.now() < end) {
       const d = i++ % 5; setHeight(TH[d]); await wait(100)
       if (cfg.native) { await native(i % 3 ? 1 : -1, 5000 + 1500 * d) } else await scripted(6000, 1600)
@@ -337,10 +337,10 @@ async function main() {
   M.period = await period()
   cfg.flip = cfg.label.endsWith('b')
   const env = { label: cfg.label, mode: cfg.mode || 'flat', os: cfg.os, ua: navigator.userAgent, dpr: devicePixelRatio, size: [innerWidth, innerHeight], count: items.length, periodMs: +M.period.toFixed(2), hidden: document.hidden }
-  await invoke('progress', { line: `環境 ${env.size.join('×')}  dpr ${env.dpr}  一格 ${env.periodMs}ms（${(1000 / M.period).toFixed(0)} 格／秒）` })
-  if (cfg.native) { await mid(1); await invoke('snapshot', { name: `${cfg.label}-glass` }).then((p) => invoke('progress', { line: '截圖 ' + p }), (e) => invoke('progress', { line: '截圖失敗 ' + e })) }
-  if (cfg.only === 'layers') { await mid(0); await invoke('progress', { line: `內容高 ${L.H}\n` + (await invoke('layers')) }); cfg.only = '玻璃 手勢捲動 大小1' }
+  await invoke('progress', { line: `setup ${env.size.join('x')}  dpr ${env.dpr}  one frame ${env.periodMs}ms (${(1000 / M.period).toFixed(0)} fps)` })
+  if (cfg.native) { await mid(1); await invoke('snapshot', { name: `${cfg.label}-glass` }).then((p) => invoke('progress', { line: 'screenshot ' + p }), (e) => invoke('progress', { line: 'screenshot failed ' + e })) }
+  if (cfg.only === 'layers') { await mid(0); await invoke('progress', { line: `content height ${L.H}\n` + (await invoke('layers')) }); cfg.only = 'glass gesture scroll size 1' }
   const data = cfg.run === 'soak' ? await soak(cfg) : cfg.run === 'blank' ? { blank: await blank(cfg) } : { runs: await suite(cfg) }
   await invoke('report', { data: { ...env, ...data } })
 }
-main().catch((e) => invoke('progress', { line: '錯誤 ' + (e.stack || e) }))
+main().catch((e) => invoke('progress', { line: 'error ' + (e.stack || e) }))

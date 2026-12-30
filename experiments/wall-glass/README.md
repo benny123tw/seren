@@ -1,50 +1,50 @@
-# 圖牆加玻璃的流暢度實驗
+# How smooth is a photo wall under glass?
 
-拋棄式的小 Tauri app，不屬於 Seren 本體。回答一個問題：Tauri 的 WebView 能不能順順地捲 1,204 張縮圖，上面還疊著磨砂玻璃？
+A small throwaway Tauri app, not part of Seren itself. It answers one question: can Tauri's WebView scroll 1,204 thumbnails smoothly with frosted glass on top?
 
-縮圖是程式產生的假照片，每台機器都一樣。不會讀你的圖庫，也不會動桌布。
+The thumbnails are fake photos made by the program, the same on every machine. It does not read your library or touch your wallpaper.
 
-## 編譯
+## Build
 
-第一次執行會產生縮圖，約 20 秒、100 MB，放在 `cache/`。
+The first run makes the thumbnails, about 20 seconds and 100 MB, in `cache/`.
 
 ```sh
 cargo build --release
 ```
 
-## 自己玩
+## Try it by hand
 
-捲動、拖右下角的滑桿、勾掉「玻璃」比較。左下的字是網頁這一側的格數。
+Scroll, drag the slider at the bottom right, and turn off Glass to compare. The text at the bottom left is the frame rate as the page sees it.
 
 ```sh
 ./target/release/wall-glass
 ```
 
-## 自動測
+## Automatic measurements
 
-視窗會自己捲動並蓋在最上面，跑完自動關閉，結果在 `results/`。測的時候不要碰視窗，也不要同時編譯東西。
+The window scrolls by itself, stays on top, and closes when done. Results go to `results/`. While it runs, leave the window alone and do not compile anything.
 
-| 想量什麼 | 指令 | 時間 |
+| To measure | Command | Time |
 | --- | --- | --- |
-| 捲動和縮放的速度 | `WALL_RUN=suite ./run.sh 名字` | 約 1 分鐘 |
-| 甩很快時有沒有露白（只有 mac） | `WALL_RUN=blank ./run.sh 名字` | 約 30 秒 |
-| 三分鐘記憶體 | `WALL_RUN=soak WALL_SECONDS=185 ./run.sh 名字 230` | 約 3 分鐘 |
+| Speed of scrolling and zooming | `WALL_RUN=suite ./run.sh name` | about 1 minute |
+| Gaps during a very fast flick (Mac only) | `WALL_RUN=blank ./run.sh name` | about 30 seconds |
+| Memory over three minutes | `WALL_RUN=soak WALL_SECONDS=185 ./run.sh name 230` | about 3 minutes |
 
-其他開關：
+Other switches:
 
-- `WALL_SIZE=1920x1040`：視窗大小。
-- `WALL_ONLY='大小1|縮放'`：只跑名字符合的測試。
-- `WALL_MODE`：圖牆的排法。`flat`（預設）每張圖自己一個圖層，縮放只改 transform。`layer`、`row`、`naive` 是比較用的舊排法。
-- `WALL_OVER=0.4`：上下各預載幾個畫面高。
-- `WALL_NO_UNDER=1`：關掉牆底的平均色色塊。
-- 名字用 `b` 結尾時，先測無玻璃再測玻璃，用來排除先後順序的影響。
+- `WALL_SIZE=1920x1040`: window size.
+- `WALL_ONLY='size 1|zoom'`: run only the tests whose names match.
+- `WALL_MODE`: how the wall is built. With `flat` (the default) every picture is its own layer and zooming only changes the transform. `layer`, `row` and `naive` are older ways kept for comparison.
+- `WALL_OVER=0.4`: how many screen heights to load ahead above and below.
+- `WALL_NO_UNDER=1`: turn off the average color blocks behind the wall.
+- A name ending in `b` measures without glass first and with glass second, to rule out the effect of the order.
 
-## 怎麼看數字
+## Reading the numbers
 
-- **螢幕**：螢幕每更新一次，看捲動的圖層有沒有真的移動。只看「明顯停頓」（連續兩格以上）。單格停頓的百分比不能當掉格率：用 `WALL_PHASE=毫秒` 挪取樣時間，同樣的捲動會從 2% 變到 24%。
-- **網頁**：`requestAnimationFrame` 的間隔，只反映主執行緒。WebKit 的捲動不走主執行緒，所以網頁掉格不等於看得到卡頓。
-- **露白**：捲動途中連續截自己的視窗，算底色佔多少。這跟速度分開測，因為截圖本身會拖慢。
+- **screen**: on every display refresh, whether the scrolled layer really moved. Look only at the long stalls (two frames or more in a row). The percentage of single stuck frames is not a dropped frame rate: moving the sampling time with `WALL_PHASE=milliseconds` takes the same scroll from 2% to 24%.
+- **page**: the interval of `requestAnimationFrame`, which reflects only the main thread. WebKit does not scroll on the main thread, so frames dropped by the page do not have to be visible.
+- **gaps**: captures its own window while scrolling and measures how much of it is background. This is separate from the speed tests, because capturing slows things down.
 
 ## Windows
 
-同一份程式應該能直接編譯，但還沒試過。Windows 上沒有模擬手勢捲動、記憶體和露白檢查，只有程式捲動、縮放和自己玩。
+The same code should compile as is, but nobody has tried. On Windows there are no simulated scroll gestures, no memory figures and no gap check, only scripted scrolling, zooming and trying it by hand.

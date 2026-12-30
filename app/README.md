@@ -1,6 +1,6 @@
-# Seren（重做版）
+# Seren (the rewrite)
 
-Tauri + Vue 的新版，現在有圖牆、看大圖、試看、合輯、桌面頁、整理頁、設定和選單列圖示。圖庫和換桌布都交給 [`core/`](../core/README.md)。自己是一個 workspace。
+The new Tauri + Vue version. It has the photo wall, the big-picture view, try-on, albums, the Desktop page, the Tidy page, settings and the menu bar icon. The library and wallpaper changing are left to [`core/`](../core/README.md). It is its own workspace.
 
 ```bash
 pnpm install
@@ -10,65 +10,65 @@ pnpm install
 pnpm app
 ```
 
-第一次編譯要一兩分鐘。這是真的 app：打開時會把每個螢幕現在的桌布收進新圖庫，**選一張按 Enter 就會真的換桌布**（按「復原」或 ⌘Z 換回來），**試看也是真的換**，按 Esc 換回來。**在桌面頁點底片會馬上換**。**在整理頁按「移到垃圾桶」，檔案真的會進垃圾桶**（按「復原」或 ⌘Z 放回原處）。**合輯掛到螢幕上之後會自己換**，不想要就在合輯頁按「暫停輪播」。原本是動態或空拍桌布的話，只能換回靜態圖。除此之外，原檔不會搬動或改名。現在的桌布如果放在「文件」裡，macOS 可能會先問能不能讀。
+The first build takes a minute or two. This is the real app: on opening it adds each screen's current wallpaper to the new library, **selecting a picture and pressing Enter really changes the wallpaper** (press Undo (復原) or ⌘Z to change it back), and **try-on really changes it too**; press Esc to change it back. **Clicking a picture in the strip on the Desktop page changes it right away**. **Pressing Move to Trash (移到垃圾桶) on the Tidy page really puts files in the trash** (press Undo or ⌘Z to put them back). **An album hung on a screen changes pictures on its own**; if you don't want that, press Pause rotation (暫停輪播) on the album page. If the wallpaper was a dynamic or aerial one, only a still picture can be restored. Apart from that, original files are never moved or renamed. If the current wallpaper is in Documents, macOS may first ask whether it can be read.
 
-圖庫在 `~/Library/Application Support/studio.benny.seren.next`，設 `SEREN_LIBRARY` 可以換地方。
+The library is in `~/Library/Application Support/studio.benny.seren.next`; set `SEREN_LIBRARY` to put it elsewhere.
 
-## 能做什麼
+## What it does
 
-- 選資料夾（⌘O）或直接拖進來。邊讀邊看，可以暫停。資料夾裡的圖增減會自己跟上。
-- 找圖（⌘F）：顏色、明暗、適合哪個螢幕、沒用過、最近兩個月、檔名。
-- 大小五段（⌘=、⌘-、兩指縮放），四種排序。
-- 色帶：總覽、捲軸、篩選結果和讀圖進度都是它。滑過去看圖，點下去就到。
-- 方向鍵選圖，Enter 掛到選定的螢幕，或把圖拖到小螢幕上。
-- 看大圖（空白鍵或點兩下）：每個螢幕會裁到哪、檔案資訊、主色、顏色相近的圖。←→ 換張，Esc 回圖牆。
-- 拖裁切框調整留住哪裡，點兩下回到中間。每張圖記一個位置，所有螢幕共用；這張正掛在桌面上的話，放開滑鼠桌面就跟著重裁。
-- 試看（⌘T）：主視窗收起來，桌面下方留一條小面板。←→ 換張，Enter 留下，Esc 換回原本的。關掉面板、結束 app 也會換回來，當掉的話下次打開時換回來。
+- Choose a folder (⌘O) or drag one in. Browse while it reads; reading can be paused. Pictures added to or removed from the folder are picked up automatically.
+- Search (找圖, ⌘F): color, brightness, which screen it suits, never used, last two months, file name.
+- Five sizes (⌘=, ⌘-, pinch), four sort orders.
+- The color strip is the overview, the scrollbar, the filter results and the reading progress. Hover over it to see pictures, click to jump there.
+- Arrow keys select a picture, Enter hangs it on the chosen screen, or drag it onto a small screen.
+- Big-picture view (看大圖, Space or double-click): where each screen crops it, file information, main colors, pictures with similar colors. ←→ changes picture, Esc returns to the wall.
+- Drag the crop box to adjust what is kept; double-click to go back to the center. Each picture remembers one position, shared by all screens; if the picture is on the desktop now, the desktop is re-cropped as soon as you release the mouse.
+- Try-on (試看, ⌘T): the main window goes away and a small panel stays at the bottom of the desktop. ←→ changes picture, Enter keeps it, Esc restores the original. Closing the panel or quitting the app also restores it, and after a crash it is restored on the next launch.
 
-- 多選：⌘（Windows 是 Ctrl）或 Shift 加點一下，⌘A 全選。選好之後可以直接在選定的螢幕輪播（Enter），或加入合輯（⌘L）。
-- 合輯（⌘2，圖庫是 ⌘1）：⌘N 開新的，把檔案拖進合輯頁也行。點名字就能改；下面那句話決定多久換一張、照不照順序、晚上要不要只挑暗的、掛在哪些螢幕，有底線的都能點。
-- 在合輯裡拖圖可以排順序，⌫ 是從合輯拿掉，圖還在圖庫裡。刪掉合輯時，螢幕留著現在那張。加圖、拿掉、排順序、刪除、開始輪播都能復原，只能復原最近一次。
-- 桌面（⌘3）：照實際大小和位置畫出每個螢幕，還有現在掛什麼。點一個螢幕，再點下面的底片就換上去。掛著合輯的可以換下一張。
-- 全部同一張：點底片，每個螢幕一起換。一張橫跨：先看每個螢幕會分到哪一塊，拖曳調整位置，按「橫跨」才真的換。兩種都是復原一次就全部回來。只切換分頁不會動到桌面。
-- 螢幕間隔：橫跨時跳過的寬度，預設 16 公釐。正在橫跨的圖會跟著重裁。
-- 桌面頁右上角：mac 選要不要套用到所有空間，Windows 選鎖定畫面要不要跟著換。
-- 整理（⌘4）：重複的圖、太小的圖、找不到的檔案。挑的時候都不動檔案，按右下角的按鈕、再確認一次，才會移到垃圾桶。
-- 重複：一次比兩張，←→ 留哪張，↓ 都留，以後不會再問。同一張圖有三個以上的版本時，留下的那張繼續比下一張。丟掉的那張如果在合輯裡，會換成留下的那張。
-- 太小：在每個接著的螢幕上都會糊的才列出來。外框是這些圖看起來最好的那個螢幕。
-- 找不到：檔案搬走了就指給它看，一起搬走的也會認回來，使用次數和合輯都還在。整個資料夾不見或硬碟沒接上時只佔一行。
-- 整理頁的每件事都能復原。⌘Z 一次退一步，離開這一頁之後，只能復原最近一次真的動到圖庫或檔案的事。
-- 設定（⌘,）：mac 是另一個視窗，Windows 是主視窗裡的一頁，從右上角的「⋯」也能進去。
-- 桌布資料夾：移除只是不再列出來，檔案不會動，可以復原。每個資料夾可以只收夠寬的圖；已經在圖庫裡、不夠寬的也會拿掉，在合輯裡或正掛著的留著。
-- 登入時啟動：登入後不跳出視窗，只在選單列（Windows 是系統匣）留一個圖示，打開主視窗後 Dock 才有圖示。macOS 第一次會跳通知說加了背景項目。`pnpm app` 開的開發版不能用。
-- 選單列圖示：點一下打開小視窗，看每個螢幕現在掛什麼，不會把主視窗帶出來。點一個螢幕，下面的按鈕就是對它做的：換下一張、這張以後別再出現、在圖庫裡看這張。
-- 暫停（小視窗裡，Windows 的「⋯」也有）是所有螢幕的輪播一起停。按繼續時，選定的螢幕掛的合輯如果自己也停著，會一起打開。
-- 以後別再出現：輪播不再挑它，圖還在圖庫和合輯裡。小視窗關掉之前可以直接復原，之後看大圖時按「讓它再出現」。
-- 輪播只在 app 開著時進行。關掉視窗只是收起來，圖示還在就會繼續換；mac 按 ⌘Q，或在小視窗按「結束 Seren」才會停。晚上只挑暗的合輯，自己按「換下一張」時如果沒有別張暗的，會換成亮的。錯過的，下次打開時補換一張。用電池時先不換，接上電源再補。
+- Multiple selection: ⌘ (Ctrl on Windows) or Shift plus click, ⌘A selects all. Then you can start a rotation on the chosen screen (Enter), or add to an album (⌘L).
+- Albums (合輯, ⌘2; the library is ⌘1): ⌘N makes a new one, or drag files onto the album page. Click the name to change it; the sentence below decides how often it changes, whether it goes in order, whether only dark pictures are picked at night, and which screens it is on. Everything underlined can be clicked.
+- Drag pictures within an album to reorder them; ⌫ removes from the album and the picture stays in the library. When an album is deleted, the screen keeps its current picture. Adding, removing, reordering, deleting and starting a rotation can be undone, only the latest one.
+- Desktop (桌面, ⌘3): draws each screen at its real size and position, with what is on it now. Click a screen, then a picture in the strip below to hang it. A screen with an album can move on to the next picture.
+- Same on all (全部同一張): click a picture and every screen changes together. Span one picture (一張橫跨): first see which part each screen gets and drag to adjust; nothing changes until you press Span (橫跨). Either one is fully reverted by a single undo. Just switching tabs never touches the desktop.
+- Screen gap (螢幕間隔): the width skipped when spanning, 16 mm by default. A picture that is spanning is re-cropped to match.
+- Top right of the Desktop page: on macOS choose whether to apply to all Spaces, on Windows whether the lock screen changes too.
+- Tidy (整理, ⌘4): duplicate pictures, pictures that are too small, files that can't be found. Choosing does not touch files; they are moved to the trash only after you press the button at the bottom right and confirm.
+- Duplicates: compared two at a time, ←→ picks which to keep, ↓ keeps both and it never asks again. When a picture has three or more versions, the kept one goes on to be compared with the next. If a discarded one is in an album, it is replaced by the kept one.
+- Too small: only those that would be blurry on every connected screen are listed. The frame is the screen where these pictures look best.
+- Missing: if files were moved, point it to them; files moved along with them are recognized too, and use counts and albums are kept. A whole folder that is gone, or a drive that is not connected, takes only one line.
+- Everything on the Tidy page can be undone. ⌘Z goes back one step at a time; after leaving the page, only the latest thing that actually changed the library or files can be undone.
+- Settings (設定, ⌘,): a separate window on macOS, a page in the main window on Windows, also reachable from the "⋯" at the top right.
+- Wallpaper folders: removing one only stops listing it; files are untouched and it can be undone. Each folder can take only pictures that are wide enough; ones already in the library that are too narrow are removed too, except those in an album or currently on screen.
+- Start at login (登入時啟動): no window pops up after login, only an icon in the menu bar (system tray on Windows), and the Dock icon appears only once the main window is opened. The first time, macOS notifies you that a background item was added. It does not work in the development build started with `pnpm app`.
+- Menu bar icon: click it to open a popover showing what is on each screen now, without bringing up the main window. Click a screen and the buttons below act on it: next picture, never show this one again, show it in the library.
+- Pause (暫停, in the popover, and also in "⋯" on Windows) stops rotation on all screens together. When you press Resume (繼續), if the album on the chosen screen is paused itself, it is resumed too.
+- Never show again (這張以後別再出現): rotation no longer picks it; the picture stays in the library and albums. It can be undone directly until the popover closes; later, press Let it show again (讓它再出現) in the big-picture view.
+- Rotation runs only while the app is open. Closing the window only hides it, and pictures keep changing while the icon is there; it stops only with ⌘Q on macOS, or Quit Seren (結束 Seren) in the popover. For an album that picks only dark pictures at night, pressing Next picture (換下一張) yourself switches to a light one if there is no other dark one. A missed change is made up on the next launch. On battery it holds off and catches up when power is connected.
 
-## 檔案
+## Files
 
-| 檔案 | 做什麼 |
+| File | What it does |
 |---|---|
-| `src/wall.ts`、`src/layout.ts` | 圖牆本身。不經過 Vue，只留畫面附近的圖 |
-| `src/shelf.ts` | 介面共用的狀態 |
-| `src/albums.ts`、`src/Albums.vue`、`src/Head.vue`、`src/Into.vue` | 合輯：能做的事、清單、合輯頁的標題、加入合輯的小視窗 |
-| `src/desk.ts`、`src/Desktop.vue`、`src/Reel.vue` | 桌面頁：換桌布和復原、三種掛法、底片 |
-| `src/tidy.ts`、`src/Tidy.vue` | 整理頁：挑了什麼、一次退一步、三個分頁 |
-| `src/settings.ts`、`src/Settings.vue`、`src/Prefs.vue` | 設定：能做的事、三組設定、mac 的設定視窗 |
-| `src/Tray.vue`、`src-tauri/src/tray.rs` | 選單列圖示和它的小視窗 |
-| `src/color.ts` | 從主螢幕的桌布算出整個介面的顏色 |
-| `src/crop.ts` | 裁切的算法，要和 `core` 的 `display::cover`、`display::span` 一致 |
-| `src/Detail.vue` | 看大圖 |
-| `src/Try.vue`、`src-tauri/src/trial.rs` | 試看的面板，是另一個視窗，用同一份網頁 |
-| 其他 `src/*.vue` | 找圖、主控台、色帶、小螢幕 |
-| `src-tauri/src/shelf.rs` | 接 `core` 的那層，不依賴 Tauri，所以能直接測 |
-| `src-tauri/src/albums.rs` | 合輯和常駐的輪播，同上 |
-| `src-tauri/src/tidy.rs` | 整理頁的查詢、丟垃圾桶、認回檔案，同上 |
-| `src-tauri/src/prefs.rs` | 設定視窗、資料夾、登入時啟動 |
-| `src-tauri/icons/` | 圖示。`Seren.icon` 是 macOS 的分層圖示，打包時自動編譯，要 Xcode 26，沒有的話只會用 `icon.icns`。不要用 `tauri icon` 重做，小圖示會被 macOS 放進灰框。選單列用 `menubar.png`，Windows 系統匣用 `icon.ico` |
-| `src-tauri/src/probe.rs`、`probe/` | 自動檢查用，不會編進正式版。桌面、垃圾桶和登入時啟動都是假的 |
+| `src/wall.ts`, `src/layout.ts` | The photo wall itself. Bypasses Vue and keeps only the pictures near the viewport |
+| `src/shelf.ts` | State shared across the interface |
+| `src/albums.ts`, `src/Albums.vue`, `src/Head.vue`, `src/Into.vue` | Albums: available actions, the list, the album page header, the add-to-album popup |
+| `src/desk.ts`, `src/Desktop.vue`, `src/Reel.vue` | Desktop page: changing wallpaper and undo, the three hanging modes, the picture strip |
+| `src/tidy.ts`, `src/Tidy.vue` | Tidy page: what has been chosen, undoing one step at a time, the three tabs |
+| `src/settings.ts`, `src/Settings.vue`, `src/Prefs.vue` | Settings: available actions, the three groups of settings, the macOS settings window |
+| `src/Tray.vue`, `src-tauri/src/tray.rs` | The menu bar icon and its popover |
+| `src/color.ts` | Derives the whole interface's colors from the main screen's wallpaper |
+| `src/crop.ts` | The crop math; must match `display::cover` and `display::span` in `core` |
+| `src/Detail.vue` | Big-picture view |
+| `src/Try.vue`, `src-tauri/src/trial.rs` | The try-on panel, a separate window using the same web page |
+| Other `src/*.vue` | Search, console, color strip, small screens |
+| `src-tauri/src/shelf.rs` | The layer on top of `core`; does not depend on Tauri, so it can be tested directly |
+| `src-tauri/src/albums.rs` | Albums and the resident rotation, likewise |
+| `src-tauri/src/tidy.rs` | The Tidy page's queries, trashing and finding files again, likewise |
+| `src-tauri/src/prefs.rs` | Settings window, folders, start at login |
+| `src-tauri/icons/` | Icons. `Seren.icon` is the layered macOS icon, compiled automatically when bundling; it needs Xcode 26, and without it only `icon.icns` is used. Don't regenerate with `tauri icon`: macOS would put the small icons in a gray box. The menu bar uses `menubar.png`, the Windows system tray uses `icon.ico` |
+| `src-tauri/src/probe.rs`, `probe/` | For the automated checks; not compiled into release builds. The desktop, trash and start at login are all fake |
 
-## 檢查
+## Checks
 
 ```bash
 pnpm test
@@ -82,7 +82,7 @@ pnpm lint
 pnpm format
 ```
 
-`pnpm lint` 是 oxlint，`pnpm format` 是 oxfmt，規則和理由寫在 `.oxlintrc.json`、`.oxfmtrc.json`。管 `app/` 的 TypeScript、JavaScript 和 Vue；CSS、HTML 和 JSON 只排版，不檢查。TypeScript 先留在 6：`vue-tsc` 3.4.5 遇到 7 會直接壞掉（2026-12-30 試過）。
+`pnpm lint` is oxlint and `pnpm format` is oxfmt; the rules and reasons are in `.oxlintrc.json` and `.oxfmtrc.json`. They cover the TypeScript, JavaScript and Vue in `app/`; CSS, HTML and JSON are only formatted, not linted. TypeScript stays on 6 for now: `vue-tsc` 3.4.5 breaks outright with 7 (tried 2026-12-30).
 
 ```bash
 cd src-tauri && cargo test
@@ -92,37 +92,37 @@ cd src-tauri && cargo test
 ./check-windows.sh
 ```
 
-推到 `main` 和每個 PR，GitHub Actions 都會跑（`.github/workflows/ci.yml`）：這裡的 `lint`、`format:check`、`build`、`test`，還有 `core/` 和 `src-tauri/` 在 mac 和 Windows 上的 `cargo test`。`check.sh` 和標了 ignored 的測試不在裡面。
+On every push to `main` and every PR, GitHub Actions runs (`.github/workflows/ci.yml`) `lint`, `format:check`, `build` and `test` here, plus `cargo test` for `core/` and `src-tauri/` on macOS and Windows. `check.sh` and tests marked ignored are not included.
 
-`check-windows.sh` 只看 Windows 的程式能不能編譯。`check.sh` 會開真的視窗走過每個操作並截圖，用假的桌面、假的垃圾桶和暫時的圖庫，用法寫在檔案開頭。跑之前一定要照它寫的重新編譯：`cargo test` 之類的會把執行檔換成一般版，那個用的是真的桌面、垃圾桶和登入時啟動。
+`check-windows.sh` only checks that the Windows code compiles. `check.sh` opens real windows, walks through each operation and takes screenshots, using a fake desktop, a fake trash and a temporary library; usage is at the top of the file. Before running it, be sure to rebuild as it says: `cargo test` and the like replace the executable with the normal build, which uses the real desktop, trash and start at login.
 
-## 改圖牆時要留意
+## Watch out when changing the photo wall
 
-- mac 的圖牆上不能有會擋下捲動的 `wheel` 監聽器（沒寫 passive 的）。2026-12-29 用模擬的手勢試，加了就完全捲不動。用程式改 `scrollTop` 測不出來，要用 `check.sh` 的手勢。
-- `.wall` 的 `isolation: isolate` 不要拿掉。沒有它還是能捲，但 WebKit 會替每張圖各包一層裁切，圖層變多。
+- On macOS the wall must not have a `wheel` listener that can block scrolling (one not marked passive). Tried with simulated gestures on 2026-12-29: with one added, it would not scroll at all. Changing `scrollTop` from code does not reveal this; use the gestures in `check.sh`.
+- Don't remove `isolation: isolate` from `.wall`. It still scrolls without it, but WebKit then wraps each picture in its own clip, adding layers.
 
-## 改小視窗時要留意
+## Watch out when changing the popover
 
-mac 上一般視窗收得到鍵盤，就會啟動整個 app，所以小視窗建好後會換成系統的 `NSPanel`（`tray.rs` 的 `float`）。試過另外兩種做法：從視窗原本的類別往下接一個，AppKit 一給它鍵盤就中止；不換類別，小視窗收不到鍵盤，按 Esc 和切換 app 都不會收起來。其中 `_setPreventsActivation:` 是 Apple 沒公開的方法。拿掉它畫面看起來都對，但用滑鼠點小視窗時主視窗會跳出來。`check.sh` 的 `prefs` 會查這個標記。
+On macOS, a normal window that receives keyboard input activates the whole app, so the popover is switched to the system's `NSPanel` after it is built (`float` in `tray.rs`). Two other approaches were tried: subclassing the window's original class, which makes AppKit abort as soon as it gives the window the keyboard; and not switching classes, where the popover gets no keyboard input, so neither Esc nor switching apps closes it. `_setPreventsActivation:` is a method Apple does not document. Without it everything looks right, but clicking the popover with the mouse brings up the main window. The `prefs` part of `check.sh` checks this flag.
 
-## 還沒做
+## Not done yet
 
-在圖庫裡直接丟垃圾桶、右鍵選單，核心都有了，介面還沒接。設計稿裡打開 Seren 的全域快速鍵（⌥⌘S）也還沒做。
+Trashing directly from the library and a context menu: the core has both, the interface is not wired up yet. The global shortcut from the design (⌥⌘S) that opens Seren is not done either.
 
-在系統設定的「登入項目」裡把 Seren 關掉，mac 的設定視窗看不出來，還是顯示開著。
+If Seren is turned off under Login Items in System Settings, the macOS settings window can't tell and still shows it as on.
 
-「套用到所有空間」預設是開的：切換空間時補回 Seren 掛的那張。所以 Seren 開著時你自己在系統設定換了桌布，切換空間後會被換回去；不想要就在設定關掉「切換空間時補上同一張」。Seren 關著時換的不會，除非在 mac 上剛好換回 Seren 掛圖之前的那張。
+"Apply to all Spaces (套用到所有空間)" is on by default: when you switch Spaces, the picture Seren hung is put back. So if you change the wallpaper yourself in System Settings while Seren is open, it is changed back after you switch Spaces; if you don't want that, turn off "Reapply the picture when switching Spaces (切換空間時補上同一張)" in settings. Changes made while Seren is closed are not, unless on macOS you happen to change back to the picture from before Seren hung one.
 
-## 還沒試過
+## Not tried yet
 
-- Windows：`cargo test` 在 GitHub Actions 上通過（2026-12-31），用的是假的桌面和垃圾桶。app 沒有真的打開過，畫面是在 mac 上模擬的。
-- Retina 螢幕，還有超過 1,207 張的圖庫。
-- 在真的桌面上只試看過一次（一個螢幕、一張圖、按 Esc 換回來），桌布和系統的設定都回到原樣。連續換、留下、復原、關面板或結束 app 時還原，還有從圖牆直接掛上去，都只用假桌面測過。
-- 輪播在真的桌面上只試過一次（一個螢幕、系統內建的圖）：掛上合輯、時間到換下一張、復原，桌布和系統的設定都回到原樣。「時間到」是把上次換的時間改早兩小時，不是真的等。睡醒後換圖、切換空間補圖、視窗收起來時換圖，在真的桌面上都還沒試。
-- 全部同一張、一張橫跨、螢幕間隔、拖裁切時桌面跟著動，都只用假桌面測過。橫跨的裁切在 2026-12-29 拿兩個真螢幕（內建 Retina 和 27 吋外接）的資料算過，兩邊比例一樣、間隔 16 公釐、高度沒有差；但那兩個螢幕離太遠，用眼睛看不出接縫齊不齊。真的掛成桌布還沒試。
-- 整理頁：檔案只移進假的垃圾桶。硬碟沒接上是把資料夾改名模擬的，選新位置的視窗也是假的。
-- 選單列圖示：測的時候是對圖示送出模擬的滑鼠事件，也確認過系統記著「點小視窗不啟動 app」。別的 app 在前面和全螢幕時，用另外寫的小 app 量過：不會被搶走，切換 app 小視窗就收起來。用真的滑鼠點別處、選單列在好幾個螢幕上都有時，還沒試。
-- Windows 的系統匣、關掉視窗後再打開一次 Seren，只有型別檢查。
-- 登入時啟動：只確認過寫出來的檔案格式對、帶著同樣的參數打開不會跳出視窗。還沒真的登出再登入。
-- 從 Finder 真的拖檔案進合輯，測的是模擬的拖放。
-- 試看的面板在兩個以上的真螢幕上，會不會出現在對的那個；按「顯示桌面」時會不會留在原地。
+- Windows: `cargo test` passes on GitHub Actions (2026-12-31), with a fake desktop and trash. The app has never actually been opened there; its screens were simulated on mac.
+- Retina displays, and libraries larger than 1,207 pictures.
+- Try-on has been run only once on the real desktop (one screen, one picture, Esc to restore), and the wallpaper and system settings returned to how they were. Changing repeatedly, keeping, undo, restoring when the panel closes or the app quits, and hanging directly from the wall have only been tested with the fake desktop.
+- Rotation has been tried only once on the real desktop (one screen, a built-in system picture): hanging an album, moving to the next picture when due, undo; the wallpaper and system settings returned to how they were. "When due" was done by moving the last change time two hours earlier, not by actually waiting. Changing after wake, restoring on Space switch and changing while the window is hidden have not been tried on the real desktop.
+- Same on all, spanning one picture, the screen gap and the desktop following the crop drag have only been tested with the fake desktop. The span crop was computed on 2026-12-29 from two real screens (built-in Retina and a 27-inch external): both had the same scale, a 16 mm gap and no height difference; but the two screens are too far apart to tell by eye whether the seam lines up. Actually setting it as wallpaper has not been tried.
+- Tidy page: files were only moved to a fake trash. A disconnected drive was simulated by renaming the folder, and the window for choosing a new location is fake too.
+- Menu bar icon: tested by sending simulated mouse events to the icon, and confirmed that the system records "clicking the popover does not activate the app". With another app in front and in full screen, measured with a separately written small app: focus is not stolen, and switching apps closes the popover. Clicking elsewhere with a real mouse, and menu bars on several screens, have not been tried.
+- The Windows system tray, and opening Seren again after closing the window, are only type-checked.
+- Start at login: only confirmed that the written file has the right format and that launching with the same argument pops up no window. Not yet tried by actually logging out and in.
+- Really dragging files from Finder into an album: tested with a simulated drop.
+- With two or more real screens, whether the try-on panel appears on the right one, and whether it stays in place on Show Desktop.
