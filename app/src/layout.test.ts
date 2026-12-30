@@ -10,15 +10,15 @@ const opts = { width: 1296, target: 142, top: 60, bottom: 146 }
 test('每一列都填滿寬度，不重疊，也不超過高度', () => {
   const l = layout(many, opts)
   expect(l.rows[0].y).toBe(60)
-  l.rows.forEach((r, n) => {
+  l.rows.forEach((r) => {
     expect(r.h).toBeLessThanOrEqual(142)
-    const [x, , w] = l.pos[r.b]
-    if (n < l.rows.length - 1) {
-      expect(x + w).toBeCloseTo(1296, 6)
-      expect(l.rows[n + 1].y).toBeCloseTo(r.y + r.h + 3, 6)
-      expect(l.rows[n + 1].a).toBe(r.b + 1)
-    }
     for (let k = r.a; k < r.b; k++) expect(l.pos[k][0] + l.pos[k][2] + 3).toBeCloseTo(l.pos[k + 1][0], 6)
+  })
+  l.rows.slice(0, -1).forEach((r, n) => {
+    const [x, , w] = l.pos[r.b]
+    expect(x + w).toBeCloseTo(1296, 6)
+    expect(l.rows[n + 1].y).toBeCloseTo(r.y + r.h + 3, 6)
+    expect(l.rows[n + 1].a).toBe(r.b + 1)
   })
   const last = l.rows.at(-1)!
   expect(last.b).toBe(many.length - 1)

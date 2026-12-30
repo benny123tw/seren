@@ -7,6 +7,9 @@
     "dev": "vite",
     "build": "vue-tsc --noEmit && vite build",
     "test": "vitest run",
+    "lint": "oxlint",
+    "format": "oxfmt",
+    "format:check": "oxfmt --check",
     "app": "tauri dev",
     "tauri": "tauri"
   },
@@ -19,6 +22,8 @@
   "devDependencies": {
     "@tauri-apps/cli": "^2.13.1",
     "@vitejs/plugin-vue": "^6.1.2",
+    "oxfmt": "^0.85.0",
+    "oxlint": "^1.100.0",
     "typescript": "^6.0.3",
     "vite": "^8.4.6",
     "vitest": "^5.1.2",

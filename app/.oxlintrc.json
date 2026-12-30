@@ -1,0 +1,22 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  // 寫了 plugins 就會取代預設的那組，所以要全部列出來
+  "plugins": ["typescript", "unicorn", "oxc", "import", "promise", "vue", "vitest"],
+  "categories": {
+    "correctness": "error",
+    "suspicious": "error"
+  },
+  "rules": {
+    // 短的箭頭函式常用同樣的單字母參數，放在用到的地方旁邊比較好讀
+    "no-shadow": "off",
+    "unicorn/consistent-function-scoping": "off",
+    // 型別已經寫明是長度
+    "unicorn/no-new-array": "off",
+    // 排的都是剛產生的陣列，而且 toSorted 要 macOS 13 以上
+    "unicorn/no-array-sort": "off",
+    "vitest/require-mock-type-parameters": "off",
+    "import/no-unassigned-import": ["error", { "allow": ["**/*.css"] }],
+    "no-underscore-dangle": ["error", { "allow": ["__TAURI_INTERNALS__"] }],
+    "promise/always-return": ["error", { "ignoreLastCallback": true }]
+  }
+}

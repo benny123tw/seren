@@ -319,7 +319,10 @@ window.addEventListener('DOMContentLoaded', async () => {
       await wait(900)
       await shot('70-重複')
 
-      while (!$('.tools').textContent.includes('3 個版本')) key('ArrowLeft'), await wait(60)
+      while (!$('.tools').textContent.includes('3 個版本')) {
+        key('ArrowLeft')
+        await wait(60)
+      }
       const before = sum()
       const [one, two] = names()
       key('ArrowRight')
@@ -334,7 +337,10 @@ window.addEventListener('DOMContentLoaded', async () => {
       await wait(60)
       ok('三個版本比完，挑出兩張', sum() === before + 2)
 
-      while (names().length) key('ArrowLeft'), await wait(60)
+      while (names().length) {
+        key('ArrowLeft')
+        await wait(60)
+      }
       ok('全部挑完就說挑完了', $('.none').textContent.includes('都挑完了') && sum() === 4 && $$('.queue .done').length === 3)
       await shot('71-挑完了')
       $$('.queue button')[1].click()
@@ -345,7 +351,10 @@ window.addEventListener('DOMContentLoaded', async () => {
       ok('都留著，這組就不再問', tabs()[0] === 2)
       await undo()
       ok('復原後又回來了', tabs()[0] === 3 && names().length === 2 && sum() === again)
-      while (names().length) key('ArrowLeft'), await wait(60)
+      while (names().length) {
+        key('ArrowLeft')
+        await wait(60)
+      }
       ok('挑的時候檔案都沒動', (await count()) === all)
 
       await press(`把 ${sum()} 張移到垃圾桶…`)
