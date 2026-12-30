@@ -684,7 +684,8 @@ pub(crate) mod tests {
     }
     pub(crate) fn bench() -> Bench {
         let tmp = tempfile::tempdir().unwrap();
-        let root = tmp.path().canonicalize().unwrap();
+        // 和 app 存的、桌面回報的路徑一樣，Windows 上沒有 `\\?\`
+        let root = plain(tmp.path().canonicalize().unwrap());
         fs::create_dir_all(root.join("圖")).unwrap();
         let desk = Fake::default();
         fs::create_dir_all(root.join("垃圾桶")).unwrap();
