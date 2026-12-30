@@ -7,7 +7,9 @@ import { browse, folders, scan, screens, sorry } from './shelf'
 
 onMounted(() => look().catch(sorry))
 
-const reading = computed(() => (scan.value?.asked ? `正在讀取 ${scan.value.done.toLocaleString()} / ${scan.value.found.toLocaleString()}` : null))
+const reading = computed(() =>
+  scan.value?.asked ? `正在讀取 ${scan.value.done.toLocaleString()} / ${scan.value.found.toLocaleString()}` : null,
+)
 
 const menu = ref<{ of: Folder; left: string; top: string } | null>(null)
 function open(of: Folder, e: MouseEvent) {
@@ -27,7 +29,10 @@ const groups = computed<{ title: string; rows: Switch[] }[]>(() => {
       rows: [
         {
           name: '登入時啟動',
-          note: login.value === null ? '打包後的 app 才能用' : `只在${mac ? '選單列' : '系統匣'}留一個圖示，輪播才會照時間換`,
+          note:
+            login.value === null
+              ? '打包後的 app 才能用'
+              : `只在${mac ? '選單列' : '系統匣'}留一個圖示，輪播才會照時間換`,
           on: !!login.value,
           off: login.value === null,
           set: setLogin,
@@ -36,8 +41,28 @@ const groups = computed<{ title: string; rows: Switch[] }[]>(() => {
       ],
     },
     mac
-      ? { title: '空間', rows: [{ name: '切換空間時補上同一張', note: 'macOS 一次只能換目前這個空間的桌布，其他空間會在你切過去時補上', on: s.follow_spaces, set: keep('follow_spaces') }] }
-      : { title: '鎖定畫面', rows: [{ name: `鎖定畫面跟著螢幕 ${main} 換`, note: 'Windows 把鎖定畫面和桌面分開存，Seren 會一起換', on: s.lock_screen, set: keep('lock_screen') }] },
+      ? {
+          title: '空間',
+          rows: [
+            {
+              name: '切換空間時補上同一張',
+              note: 'macOS 一次只能換目前這個空間的桌布，其他空間會在你切過去時補上',
+              on: s.follow_spaces,
+              set: keep('follow_spaces'),
+            },
+          ],
+        }
+      : {
+          title: '鎖定畫面',
+          rows: [
+            {
+              name: `鎖定畫面跟著螢幕 ${main} 換`,
+              note: 'Windows 把鎖定畫面和桌面分開存，Seren 會一起換',
+              on: s.lock_screen,
+              set: keep('lock_screen'),
+            },
+          ],
+        },
   ]
 })
 </script>
@@ -50,7 +75,13 @@ const groups = computed<{ title: string; rows: Switch[] }[]>(() => {
         <div class="grow">
           <div class="cut" :title="f.path">{{ f.path }}</div>
           <div class="dim num">
-            {{ f.count.toLocaleString() }} 張，<button v-if="f.online" class="pick" aria-haspopup="menu" :aria-expanded="menu?.of.id === f.id" @click="open(f, $event)">{{ rule(f.min_width) }}</button><span v-else class="bad">現在找不到這個資料夾</span>
+            {{ f.count.toLocaleString() }} 張，<button
+              v-if="f.online"
+              class="pick"
+              aria-haspopup="menu"
+              :aria-expanded="menu?.of.id === f.id"
+              @click="open(f, $event)"
+              >{{ rule(f.min_width) }}</button><span v-else class="bad">現在找不到這個資料夾</span>
           </div>
         </div>
         <button class="soft" :aria-label="`移除 ${f.path}`" @click="drop(f)">移除</button>
@@ -71,7 +102,14 @@ const groups = computed<{ title: string; rows: Switch[] }[]>(() => {
             <div class="cut">{{ r.name }}</div>
             <div class="dim cut" :title="r.note">{{ r.note }}</div>
           </div>
-          <button class="switch" role="switch" :aria-checked="r.on" :aria-label="r.name" :disabled="r.off" @click="r.set(!r.on)" />
+          <button
+            class="switch"
+            role="switch"
+            :aria-checked="r.on"
+            :aria-label="r.name"
+            :disabled="r.off"
+            @click="r.set(!r.on)"
+          />
         </div>
       </section>
     </template>
@@ -79,7 +117,14 @@ const groups = computed<{ title: string; rows: Switch[] }[]>(() => {
     <template v-if="menu">
       <div style="position: fixed; inset: 0" @pointerdown="menu = null" />
       <div class="pop menu rise" role="menu" :style="{ left: menu.left, top: menu.top }">
-        <button v-for="w in WIDTHS" :key="w" role="menuitemradio" :aria-checked="menu.of.min_width === w" @click="(menu.of.min_width !== w && narrow(menu.of, w), (menu = null))"><span>{{ rule(w) }}</span>{{ menu.of.min_width === w ? '✓' : '' }}</button>
+        <button
+          v-for="w in WIDTHS"
+          :key="w"
+          role="menuitemradio"
+          :aria-checked="menu.of.min_width === w"
+          @click="(menu.of.min_width !== w && narrow(menu.of, w), (menu = null))"
+          ><span>{{ rule(w) }}</span>{{ menu.of.min_width === w ? '✓' : '' }}</button
+        >
       </div>
     </template>
   </div>

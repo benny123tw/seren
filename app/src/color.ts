@@ -25,13 +25,35 @@ const WEIGHT = [1, 0.72, 0.42, 0.28, 0.2]
 
 export function tint(palette: Swatch[], dark: boolean): Record<string, string> {
   const best = palette
-    .map(({ color: { a, b } }, k) => ({ C: Math.hypot(a, b), h: Math.atan2(b, a), w: Math.hypot(a, b) * (WEIGHT[k] ?? 0) }))
+    .map(({ color: { a, b } }, k) => ({
+      C: Math.hypot(a, b),
+      h: Math.atan2(b, a),
+      w: Math.hypot(a, b) * (WEIGHT[k] ?? 0),
+    }))
     .reduce((x, y) => (y.w > x.w ? y : x), { C: 0, h: 0, w: 0 })
   const c = Math.min(1, best.C / 0.1)
   const at = (L: number, C: number, more = 0) => lch(L, C * c + more, best.h)
   const v = dark
-    ? { bg: at(0.232, 0.03), bg2: at(0.285, 0.034), bg3: at(0.335, 0.038), line: at(0.4, 0.036), ink: at(0.955, 0.012), ink2: at(0.785, 0.028), acc: at(0.84, 0.105, 0.01), ai: at(0.21, 0.04) }
-    : { bg: at(0.918, 0.03), bg2: at(0.966, 0.015), bg3: at(0.868, 0.038), line: at(0.8, 0.038), ink: at(0.235, 0.042), ink2: at(0.435, 0.05), acc: at(0.445, 0.115, 0.005), ai: [255, 255, 255] as Rgb }
+    ? {
+        bg: at(0.232, 0.03),
+        bg2: at(0.285, 0.034),
+        bg3: at(0.335, 0.038),
+        line: at(0.4, 0.036),
+        ink: at(0.955, 0.012),
+        ink2: at(0.785, 0.028),
+        acc: at(0.84, 0.105, 0.01),
+        ai: at(0.21, 0.04),
+      }
+    : {
+        bg: at(0.918, 0.03),
+        bg2: at(0.966, 0.015),
+        bg3: at(0.868, 0.038),
+        line: at(0.8, 0.038),
+        ink: at(0.235, 0.042),
+        ink2: at(0.435, 0.05),
+        acc: at(0.445, 0.115, 0.005),
+        ai: [255, 255, 255] as Rgb,
+      }
   return {
     '--bg': css(v.bg),
     '--bg2': css(v.bg2),
@@ -65,4 +87,5 @@ export function follow(palette: () => Swatch[]) {
 }
 
 export const HUES = ['粉紅', '紅', '橘', '黃', '黃綠', '綠', '青綠', '青', '藍', '靛', '紫', '紫紅', '灰階']
-export const hueColor = (h: number) => (h === 12 ? '#8a8a8a' : css(lch(0.68, 0.135, ((h + 0.5) / 12 - 0.02) * Math.PI * 2)))
+export const hueColor = (h: number) =>
+  h === 12 ? '#8a8a8a' : css(lch(0.68, 0.135, ((h + 0.5) / 12 - 0.02) * Math.PI * 2))

@@ -32,7 +32,15 @@ const to = computed(() => at(left.value + size.w + SPARE))
 const shown = computed(() =>
   props.tiles.slice(from.value, to.value + 1).map((t, k) => {
     const x = xs.value[from.value + k]
-    return { t, style: { left: `${x}px`, width: `${xs.value[from.value + k + 1] - x - GAP}px`, backgroundColor: t.color, backgroundImage: `url("${thumb(t.hash, tierFor(HIGH))}")` } }
+    return {
+      t,
+      style: {
+        left: `${x}px`,
+        width: `${xs.value[from.value + k + 1] - x - GAP}px`,
+        backgroundColor: t.color,
+        backgroundImage: `url("${thumb(t.hash, tierFor(HIGH))}")`,
+      },
+    }
   }),
 )
 const first = computed(() => props.tiles[at(left.value)]?.id ?? null)
@@ -45,13 +53,22 @@ function reveal(id: number) {
 }
 defineExpose({ reveal })
 
-const roll = (e: WheelEvent) => Math.abs(e.deltaY) > Math.abs(e.deltaX) && box.value!.scrollBy({ left: e.deltaY, behavior: 'instant' })
+const roll = (e: WheelEvent) =>
+  Math.abs(e.deltaY) > Math.abs(e.deltaX) && box.value!.scrollBy({ left: e.deltaY, behavior: 'instant' })
 </script>
 
 <template>
   <div ref="box" class="reel" @scroll.passive="left = box!.scrollLeft" @wheel.passive="roll">
     <div :style="{ width: `${Math.max(0, xs.at(-1)! - GAP)}px` }">
-      <button v-for="s in shown" :key="s.t.id" :class="{ on: s.t.id === on }" :style="s.style" :aria-label="s.t.name" :title="s.t.name" @click="emit('pick', s.t.id)" />
+      <button
+        v-for="s in shown"
+        :key="s.t.id"
+        :class="{ on: s.t.id === on }"
+        :style="s.style"
+        :aria-label="s.t.name"
+        :title="s.t.name"
+        @click="emit('pick', s.t.id)"
+      />
     </div>
   </div>
 </template>

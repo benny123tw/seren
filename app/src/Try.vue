@@ -22,7 +22,12 @@ const film = computed(() => {
     const i = (at.value + k + n.value) % n.value
     all.push({ i, on: !k, t: info.value!.tiles[i] })
   }
-  if (n.value > 1 && n.value < 9 && n.value % 2 === 0) all.push({ i: (at.value + n.value / 2) % n.value, on: false, t: info.value!.tiles[(at.value + n.value / 2) % n.value] })
+  if (n.value > 1 && n.value < 9 && n.value % 2 === 0)
+    all.push({
+      i: (at.value + n.value / 2) % n.value,
+      on: false,
+      t: info.value!.tiles[(at.value + n.value / 2) % n.value],
+    })
   return all
 })
 
@@ -70,7 +75,10 @@ onMounted(async () => {
     if (!t) return
     info.value = t
     palette.value = t.palette
-    at.value = shown = Math.max(0, t.tiles.findIndex((x) => x.id === t.image))
+    at.value = shown = Math.max(
+      0,
+      t.tiles.findIndex((x) => x.id === t.image),
+    )
     await nextTick()
     await api.tryReady()
   } catch (e) {
@@ -87,16 +95,27 @@ onBeforeUnmount(() => window.removeEventListener('keydown', key))
 <template>
   <div v-if="info" ref="panel" class="trial pop" tabindex="-1">
     <div class="film row">
-      <button v-for="f in film" :key="f.t.id" :class="{ on: f.on }" :style="{ backgroundImage: `url('${thumb(f.t.hash, 128)}')`, backgroundColor: f.t.color }" :aria-label="f.t.name" :title="f.t.name" @click="go(f.i)" />
+      <button
+        v-for="f in film"
+        :key="f.t.id"
+        :class="{ on: f.on }"
+        :style="{ backgroundImage: `url('${thumb(f.t.hash, 128)}')`, backgroundColor: f.t.color }"
+        :aria-label="f.t.name"
+        :title="f.t.name"
+        @click="go(f.i)"
+      />
     </div>
     <div class="row" style="gap: 10px; margin-top: 12px">
       <button class="soft" aria-label="上一張" @click="go(at - 1)">←</button>
       <button class="soft" aria-label="下一張" @click="go(at + 1)">→</button>
       <div class="grow cut" style="padding-left: 6px">
-        <b>在{{ info.screen }}試看</b><span :class="trouble ? 'bad' : 'dim'" style="margin-left: 10px">{{ trouble || tile?.name }}</span>
+        <b>在{{ info.screen }}試看</b
+        ><span :class="trouble ? 'bad' : 'dim'" style="margin-left: 10px">{{ trouble || tile?.name }}</span>
       </div>
       <button class="soft" @click="end(false)">還原 <small>Esc</small></button>
-      <button class="main" :disabled="!!trouble" @click="end(true)">留下這張 <small>{{ mac ? '↩' : 'Enter' }}</small></button>
+      <button class="main" :disabled="!!trouble" @click="end(true)"
+        >留下這張 <small>{{ mac ? '↩' : 'Enter' }}</small></button
+      >
     </div>
   </div>
 </template>

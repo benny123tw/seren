@@ -65,10 +65,13 @@ test('上下移動會到隔壁列最接近的那張，到頭就停', () => {
 
 test('不管桌布什麼顏色，字和底色都看得清楚', () => {
   const lum = (s: string) => {
-    const [r, g, b] = s.match(/[\d.]+/g)!.slice(0, 3).map((v) => {
-      const c = +v / 255
-      return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
-    })
+    const [r, g, b] = s
+      .match(/[\d.]+/g)!
+      .slice(0, 3)
+      .map((v) => {
+        const c = +v / 255
+        return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+      })
     return 0.2126 * r + 0.7152 * g + 0.0722 * b
   }
   const ratio = (a: string, b: string) => {

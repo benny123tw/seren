@@ -20,10 +20,21 @@ export type Screen = {
   palette: Swatch[]
   more: boolean
 }
-export type Settings = { paused: boolean; battery_pause: boolean; follow_spaces: boolean; lock_screen: boolean; gap: number }
+export type Settings = {
+  paused: boolean
+  battery_pause: boolean
+  follow_spaces: boolean
+  lock_screen: boolean
+  gap: number
+}
 export type Plan = { every: 'morning' | 'hour' | 'wake'; shuffle: boolean; night_dark: boolean; paused: boolean }
 export type Album = { id: number; name: string; plan: Plan; images: number[] }
-export type Glance = { screens: Screen[]; tiles: Tile[]; spins: Record<number, { name: string; paused: boolean } | undefined>; paused: boolean }
+export type Glance = {
+  screens: Screen[]
+  tiles: Tile[]
+  spins: Record<number, { name: string; paused: boolean } | undefined>
+  paused: boolean
+}
 export type Goal = 'new' | { old: number }
 export type Folder = { id: number; path: string; min_width: number; online: boolean; count: number }
 export type Sort = 'light' | 'hue' | 'added' | 'used'
@@ -73,7 +84,14 @@ export type Summary = {
   unreadable: string[]
   stopped: boolean
 }
-export type Scan = { asked: boolean; found: number; done: number; fresh: Tile[]; end: { done: Summary } | { failed: Fail } | null; filled: { album: number; count: number; new: boolean } | null }
+export type Scan = {
+  asked: boolean
+  found: number
+  done: number
+  fresh: Tile[]
+  end: { done: Summary } | { failed: Fail } | null
+  filled: { album: number; count: number; new: boolean } | null
+}
 
 export const api = {
   open: () => invoke<{ tiles: Tile[]; folders: Folder[] }>('open'),
@@ -128,12 +146,15 @@ export const api = {
 const TIERS = [128, 320, 640] as const
 export const tierFor = (h: number) => TIERS.find((t) => t >= h * devicePixelRatio * 0.9) ?? 640
 const LARGE = [1080, 1600, 2400] as const
-export const largeFor = (h: number) => (h * devicePixelRatio <= 640 * 1.1 ? null : (LARGE.find((t) => t >= h * devicePixelRatio * 0.9) ?? 2400))
+export const largeFor = (h: number) =>
+  h * devicePixelRatio <= 640 * 1.1 ? null : (LARGE.find((t) => t >= h * devicePixelRatio * 0.9) ?? 2400)
 const base = convertFileSrc('', 'thumb')
 export const thumb = (hash: string, tier: number) => `${base}${hash}/${tier}`
 
 export const mac = (window.SEREN_OS ?? (navigator.userAgent.includes('Windows') ? 'win' : 'mac')) === 'mac'
 
-export const weigh = (n: number) => (n < 1e6 ? `${Math.max(1, Math.round(n / 1e3)).toLocaleString()} KB` : `${(n / 1e6).toFixed(1)} MB`)
-export const cropOf = (f: Fit) => (f.cut < 0.02 ? '剛好，不裁切' : `${f.sides ? '左右' : '上下'}裁掉 ${Math.round(f.cut * 100)}%`)
+export const weigh = (n: number) =>
+  n < 1e6 ? `${Math.max(1, Math.round(n / 1e3)).toLocaleString()} KB` : `${(n / 1e6).toFixed(1)} MB`
+export const cropOf = (f: Fit) =>
+  f.cut < 0.02 ? '剛好，不裁切' : `${f.sides ? '左右' : '上下'}裁掉 ${Math.round(f.cut * 100)}%`
 export const fitOf = (f: Fit) => (f.soft ? `放大 ${f.scale.toFixed(1)} 倍，會糊` : cropOf(f))

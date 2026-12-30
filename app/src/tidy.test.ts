@@ -1,7 +1,12 @@
 import { beforeEach, expect, test, vi } from 'vitest'
 import type { Pile, Tidy } from './api'
 
-const back = vi.hoisted(() => ({ calls: [] as unknown[], fail: false, twins: [] as number[][], tidy: null as unknown as { value: Tidy } }))
+const back = vi.hoisted(() => ({
+  calls: [] as unknown[],
+  fail: false,
+  twins: [] as number[][],
+  tidy: null as unknown as { value: Tidy },
+}))
 vi.mock('@tauri-apps/plugin-dialog', () => ({ open: async () => '/新/a.jpg' }))
 vi.mock('./api', () => ({
   mac: true,
@@ -26,11 +31,35 @@ vi.mock('./shelf', async () => {
   const tidy = shallowRef<Tidy>({ twins: [], small: [], frame: null, lost: [], about: {} })
   back.tidy = tidy
   const load = async () => void (tidy.value = { ...tidy.value, twins: back.twins })
-  return { tidy, load, refresh: load, notice: shallowRef(null), screens: shallowRef([]), say: vi.fn(), sorry: vi.fn(), others: () => 0 }
+  return {
+    tidy,
+    load,
+    refresh: load,
+    notice: shallowRef(null),
+    screens: shallowRef([]),
+    say: vi.fn(),
+    sorry: vi.fn(),
+    others: () => 0,
+  }
 })
 
 const { nextTick } = await import('vue')
-const { back: undo, begin, decide, duel, duels, forgetTrail, out, pick, piles, rival, tab, toggle, toss, visit } = await import('./tidy')
+const {
+  back: undo,
+  begin,
+  decide,
+  duel,
+  duels,
+  forgetTrail,
+  out,
+  pick,
+  piles,
+  rival,
+  tab,
+  toggle,
+  toss,
+  visit,
+} = await import('./tidy')
 
 beforeEach(async () => {
   back.calls = []
@@ -41,7 +70,13 @@ beforeEach(async () => {
   ]
   back.tidy.value = { twins: [], small: [], frame: null, lost: [], about: {} }
   await nextTick()
-  back.tidy.value = { twins: back.twins, small: [8, 9].map((id) => ({ id, scale: 2 })), frame: '1', lost: [], about: {} }
+  back.tidy.value = {
+    twins: back.twins,
+    small: [8, 9].map((id) => ({ id, scale: 2 })),
+    frame: '1',
+    lost: [],
+    about: {},
+  }
   await nextTick()
   tab.value = 'twins'
   forgetTrail()
@@ -63,23 +98,40 @@ test('挑完一組就到下一組，按下去才動檔案', async () => {
   expect(duel.value?.ids).toEqual([3, 4, 5])
   await pick('both')
   await pick('right')
-  expect([duel.value?.ids, out.value]).toEqual([[6, 7], [2, 3]])
+  expect([duel.value?.ids, out.value]).toEqual([
+    [6, 7],
+    [2, 3],
+  ])
   expect(back.calls).toEqual([])
   await toss()
-  expect(back.calls).toEqual([['toss', [{ keep: [1], out: [2] }, { keep: [5, 4], out: [3] }]]])
+  expect(back.calls).toEqual([
+    [
+      'toss',
+      [
+        { keep: [1], out: [2] },
+        { keep: [5, 4], out: [3] },
+      ],
+    ],
+  ])
   expect(out.value).toEqual([])
 })
 
 test('都留著就馬上記住，不用等最後一步', async () => {
   await pick('both')
   expect(back.calls).toEqual([['both', [1, 2]]])
-  expect(duels.value.map((d) => d.ids)).toEqual([[3, 4, 5], [6, 7]])
+  expect(duels.value.map((d) => d.ids)).toEqual([
+    [3, 4, 5],
+    [6, 7],
+  ])
 })
 
 test('很快地連按，每一下都算在下一組', async () => {
   await Promise.all([pick('both'), pick('left'), pick('left')])
   expect(back.calls).toEqual([['both', [1, 2]]])
-  expect([duel.value?.ids, out.value]).toEqual([[6, 7], [4, 5]])
+  expect([duel.value?.ids, out.value]).toEqual([
+    [6, 7],
+    [4, 5],
+  ])
   await undo()
   expect(back.calls).toHaveLength(1)
   await undo()

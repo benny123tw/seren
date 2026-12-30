@@ -9,14 +9,16 @@ export const naming = ref(false)
 
 const n = (v: number) => v.toLocaleString()
 const nameOf = (id: number) => albums.value.find((a) => a.id === id)?.name ?? '合輯'
-export const added = (id: number, count: number) => (count ? `${n(count)} 張加進「${nameOf(id)}」了` : `本來就在「${nameOf(id)}」了`)
+export const added = (id: number, count: number) =>
+  count ? `${n(count)} 張加進「${nameOf(id)}」了` : `本來就在「${nameOf(id)}」了`
 export const EVERY: [Plan['every'], string][] = [
   ['morning', '每天早上'],
   ['hour', '每小時'],
   ['wake', '每次喚醒電腦'],
 ]
 export const on = (id: number): Screen[] => screens.value.filter((s) => s.album === id)
-export const names = (list: Screen[]) => (list.length > 1 && list.length === screens.value.length ? '每一個螢幕' : list.map((s) => s.name).join('和'))
+export const names = (list: Screen[]) =>
+  list.length > 1 && list.length === screens.value.length ? '每一個螢幕' : list.map((s) => s.name).join('和')
 
 export async function create() {
   const ids = chosen.value
@@ -38,13 +40,22 @@ export async function file(id: number) {
 export async function spinChosen() {
   const [ids, s] = [many.value, screen.value]
   if (!s || !ids.length) return
-  if ((await act(() => api.albumNew(ids, s.id), () => `${s.name}開始輪播這 ${n(ids.length)} 張`)) !== undefined) choose([])
+  if (
+    (await act(
+      () => api.albumNew(ids, s.id),
+      () => `${s.name}開始輪播這 ${n(ids.length)} 張`,
+    )) !== undefined
+  )
+    choose([])
 }
 
 export async function takeOut() {
   const [a, ids] = [opened.value, chosen.value]
   if (!a || !ids.length) return
-  await act(() => api.albumRemove(a.id, ids), () => `${n(ids.length)} 張從「${a.name}」拿掉了，圖還在圖庫裡`)
+  await act(
+    () => api.albumRemove(a.id, ids),
+    () => `${n(ids.length)} 張從「${a.name}」拿掉了，圖還在圖庫裡`,
+  )
   choose([])
 }
 
@@ -52,7 +63,13 @@ const find = (id: number) => albums.value.find((a) => a.id === id)
 
 export function order(ids: number[]) {
   const a = opened.value
-  return a && act(() => api.albumOrder(a.id, ids), () => (find(a.id)?.plan.shuffle ? '順序排好了，不過現在是不照順序換' : '順序排好了'))
+  return (
+    a &&
+    act(
+      () => api.albumOrder(a.id, ids),
+      () => (find(a.id)?.plan.shuffle ? '順序排好了，不過現在是不照順序換' : '順序排好了'),
+    )
+  )
 }
 
 export const rename = (id: number, name: string) => act(() => api.albumName(id, name))
@@ -61,7 +78,13 @@ export const plan = (id: number, change: Partial<Plan>) => act(() => api.albumPl
 export async function drop() {
   const a = opened.value
   if (!a) return
-  if ((await act(() => api.albumDelete(a.id), () => `「${a.name}」刪掉了，圖還在圖庫裡`)) !== undefined) album.value = null
+  if (
+    (await act(
+      () => api.albumDelete(a.id),
+      () => `「${a.name}」刪掉了，圖還在圖庫裡`,
+    )) !== undefined
+  )
+    album.value = null
 }
 
 export function spin(id: number, display: string) {

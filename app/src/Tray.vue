@@ -26,7 +26,9 @@ async function look() {
   screens.value = g.screens
 }
 
-const tile = computed(() => (!seen.value || screen.value?.image == null ? undefined : tiles.value.get(screen.value.image)))
+const tile = computed(() =>
+  !seen.value || screen.value?.image == null ? undefined : tiles.value.get(screen.value.image),
+)
 const spin = computed(() => (screen.value?.album == null ? undefined : seen.value?.spins[screen.value.album]))
 const stopped = computed(() => !!(seen.value?.paused || spin.value?.paused))
 const now = computed(() => {
@@ -89,14 +91,18 @@ onMounted(async () => {
 <template>
   <div ref="root" class="tray pop" tabindex="-1">
     <div class="map">
-      <div class="stage" :style="{ width: `${stage?.map.w ?? 0}px`, height: `${stage?.map.h ?? 0}px` }"><Screens ref="stage" mark="target" :width="316" :height="100" @choose="target = $event" /></div>
+      <div class="stage" :style="{ width: `${stage?.map.w ?? 0}px`, height: `${stage?.map.h ?? 0}px` }"
+        ><Screens ref="stage" mark="target" :width="316" :height="100" @choose="target = $event"
+      /></div>
     </div>
     <template v-if="seen && screen">
       <b class="cut">{{ screen.name }}</b>
       <div class="cut" :class="trouble ? 'bad' : 'dim'" :title="now">{{ now }}</div>
       <div class="row" style="gap: 8px; margin: 12px 0 10px">
         <button class="main" style="flex: 1" :disabled="!screen.more" @click="next">換下一張</button>
-        <button class="soft" :disabled="!spin && !stopped" title="所有螢幕的輪播" @click="halt">{{ stopped ? '繼續' : '暫停' }}</button>
+        <button class="soft" :disabled="!spin && !stopped" title="所有螢幕的輪播" @click="halt">{{
+          stopped ? '繼續' : '暫停'
+        }}</button>
       </div>
     </template>
     <div v-else class="grow" :class="{ bad: trouble }">{{ trouble }}</div>
