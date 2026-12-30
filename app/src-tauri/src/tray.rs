@@ -5,7 +5,6 @@ use std::{
 };
 use tauri::{
     AppHandle, Emitter, Manager, Rect, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent,
-    image::Image,
     tray::{MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent},
 };
 
@@ -35,24 +34,10 @@ pub fn set(app: &AppHandle) -> tauri::Result<()> {
         }
     });
     #[cfg(target_os = "macos")]
-    let t = t.icon_templated(bars());
+    let t = t.icon_templated(tauri::include_image!("icons/menubar.png"));
     #[cfg(not(target_os = "macos"))]
-    let t = match app.default_window_icon() {
-        Some(i) => t.icon(i.clone()),
-        None => t.icon(bars()),
-    };
+    let t = t.icon(app.default_window_icon().cloned().unwrap_or(tauri::include_image!("icons/32x32.png")));
     t.build(app).map(drop)
-}
-
-/// 六條直線，每一點兩個像素。
-fn bars() -> Image<'static> {
-    const SIZE: (u32, u32) = (36, 44);
-    let ink = |x: u32, y: u32| {
-        let on = |c: f64| ((x as f64 + 1.0).min(c + 1.7) - (x as f64).max(c - 1.7)).clamp(0.0, 1.0);
-        if (11..33).contains(&y) { (0..6).map(|n| on(3.0 + 6.0 * n as f64)).sum::<f64>().min(1.0) } else { 0.0 }
-    };
-    let px = |(x, y)| [0, 0, 0, (ink(x, y) * 255.0).round() as u8];
-    Image::new_owned((0..SIZE.1).flat_map(|y| (0..SIZE.0).map(move |x| (x, y))).flat_map(px).collect(), SIZE.0, SIZE.1)
 }
 
 fn toggle(t: &TrayIcon, icon: Rect) -> tauri::Result<()> {
