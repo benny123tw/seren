@@ -88,7 +88,7 @@ p, h1 { margin: 0; }
 .win .bar { padding: 0; gap: 0; background: var(--bg); }
 .bar > :not(.grow) { flex: none; }
 .bar > .search.wide { flex: 0 1 auto; overflow: hidden; }
-.logo { width: 18px; height: 18px; margin: 0 12px 0 16px; border-radius: 4px; background: linear-gradient(90deg, #1d3f5e 0 17%, #2f8f8a 17% 34%, #8fd0a0 34% 50%, #f0c050 50% 67%, #e8704a 67% 84%, #a83a5c 84%); }
+.logo { width: 18px; height: 18px; margin: 0 12px 0 16px; background: url(./logo.svg) center / contain; }
 .round { border-radius: 18px; }
 .search { display: flex; align-items: center; gap: 7px; height: 36px; padding: 0 12px; border-radius: 18px; width: 250px; }
 .search.wide { width: auto; min-width: 330px; max-width: 560px; }
