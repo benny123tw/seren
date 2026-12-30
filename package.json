@@ -2,7 +2,7 @@
   "name": "seren",
   "private": true,
   "scripts": {
-    "prepare": "skills install"
+    "prepare": "skills install --frozen-lockfile --agent claude-code"
   },
   "devDependencies": {
     "skills": "1.13.1"
