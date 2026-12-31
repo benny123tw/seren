@@ -94,7 +94,7 @@ cd src-tauri && cargo test
 
 On every push to `main` and every PR, GitHub Actions runs (`.github/workflows/ci.yml`) `lint`, `format:check`, `build` and `test` here, plus `cargo test` for `core/` and `src-tauri/` on macOS and Windows. `check.sh` and tests marked ignored are not included.
 
-The Gitea on my computer runs its own `.gitea/workflows/ci.yml` instead: the same frontend checks, `cargo test` for `core/`, and `check-windows.sh` here and in `core/`. Its runner only has Linux, where `src-tauri/` does not build, so GitHub alone tests that part.
+The Gitea on my computer runs the same file. Its runner only has Linux, so the macOS and Windows jobs are skipped there; instead it runs `cargo test` for `core/`, and `check-windows.sh` here and in `core/`. `src-tauri/` does not build on Linux, so GitHub alone tests that part.
 
 `check-windows.sh` only checks that the Windows code compiles. `check.sh` opens real windows, walks through each operation and takes screenshots, using a fake desktop, a fake trash and a temporary library; usage is at the top of the file. Before running it, be sure to rebuild as it says: `cargo test` and the like replace the executable with the normal build, which uses the real desktop, trash and start at login.
 
