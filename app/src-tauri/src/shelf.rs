@@ -179,6 +179,8 @@ pub enum Step {
 pub type Desk = Box<dyn Desktop + Send + Sync>;
 pub type Can = Box<dyn Bin + Send + Sync>;
 type Look = (String, Vec<Swatch>, Focus);
+/// When it was changed and its size. As for the library, the same means the same content.
+type Stamp = (SystemTime, u64);
 
 pub struct Shelf {
     pub store: &'static Store,
@@ -189,7 +191,7 @@ pub struct Shelf {
     pub(crate) images: RwLock<Vec<Image>>,
     /// Held from start to end when changing an album or a wallpaper, so nothing slips in between the read and the write.
     pub(crate) undo: Mutex<Vec<Step>>,
-    strangers: Mutex<HashMap<PathBuf, (Option<SystemTime>, Option<Look>)>>,
+    strangers: Mutex<HashMap<PathBuf, (Option<Stamp>, Option<Look>)>>,
     ctl: Mutex<Control>,
 }
 
@@ -665,8 +667,8 @@ impl Shelf {
     }
 }
 
-fn stamp(p: &Path) -> Option<SystemTime> {
-    fs::metadata(p).and_then(|m| m.modified()).ok()
+fn stamp(p: &Path) -> Option<Stamp> {
+    fs::metadata(p).and_then(|m| Ok((m.modified()?, m.len()))).ok()
 }
 
 fn at_hand(p: &Path) -> bool {
@@ -1072,9 +1074,14 @@ pub(crate) mod tests {
         // Once its file is another picture, that one must not be shown in its place
         let large = url.replace("/320", "/1080");
         assert!(b.shelf.thumb(&large).is_some());
-        let own = b.save("elsewhere/own.jpg", [30, 30, 200]);
-        fs::File::options().write(true).open(own).unwrap().set_modified(SystemTime::now() + Duration::from_secs(5)).unwrap();
-        assert!(b.shelf.thumb(&large).is_none());
+        let own = b.root.join("elsewhere/own.jpg");
+        let was = fs::metadata(&own).unwrap().modified().unwrap();
+        // Files out of one archive can share a time
+        for (side, time) in [(192, was + Duration::from_secs(5)), (64, was)] {
+            RgbImage::from_pixel(side, 108, Rgb([30, 30, 200])).save(&own).unwrap();
+            fs::File::options().write(true).open(&own).unwrap().set_modified(time).unwrap();
+            assert!(b.shelf.thumb(&large).is_none());
+        }
     }
 
     #[test]
