@@ -76,7 +76,8 @@ export function lift() {
   choose([])
   return () => {
     if (chosen.value.length || at !== `${page.value} ${album.value}`) return
-    choose(ids.filter((id) => tiles.value.has(id)))
+    const shown = new Set(list.value.map((t) => t.id))
+    choose(ids.filter((id) => shown.has(id)))
   }
 }
 export const broken = shallowRef<Fail | null>(null)
@@ -274,13 +275,14 @@ export async function tryOn() {
     sorry(e)
   }
 }
-async function onTried({ image, kept, fail }: Tried) {
+async function onTried({ image, kept, changed, fail }: Tried) {
   const was = others()
   picked.value = image
   trying.value = false
   await refresh()
   if (fail) sorry(fail)
-  else if (kept) say(`${screen.value?.name ?? '桌布'}換好了`, was === others())
+  else if (changed) say(`${screen.value?.name ?? '桌布'}換好了`, was === others())
+  else if (kept && !notice.value?.undo) say(`${screen.value?.name ?? '桌布'}已經是這張了`)
 }
 
 export async function start() {

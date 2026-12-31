@@ -70,7 +70,7 @@ export type Tidy = {
 }
 export type Pile = { keep: number[]; out: number[] }
 export type Trial = { screen: string; main: boolean; tiles: Tile[]; image: number; palette: Swatch[] }
-export type Tried = { image: number; kept: boolean; fail: Fail | null }
+export type Tried = { image: number; kept: boolean; changed: boolean; fail: Fail | null }
 export type Fail = { code: string; message: string }
 export type Summary = {
   added: number
@@ -124,8 +124,9 @@ export const api = {
   forget: (what: What) => invoke<number>('forget', { what }),
   albums: () => invoke<Album[]>('album_all'),
   albumNew: (images: number[], display: string | null) => invoke<number>('album_new', { images, display }),
-  albumName: (album: number, name: string) => invoke<void>('album_name', { album, name }),
-  albumPlan: (album: number, plan: Partial<Plan>) => invoke<void>('album_plan', { album, plan }),
+  /** True: the album was new and now stays, so making it can no longer be undone. `albumPlan` too. */
+  albumName: (album: number, name: string) => invoke<boolean>('album_name', { album, name }),
+  albumPlan: (album: number, plan: Partial<Plan>) => invoke<boolean>('album_plan', { album, plan }),
   albumAdd: (album: number, images: number[]) => invoke<number>('album_add', { album, images }),
   albumRemove: (album: number, images: number[]) => invoke<void>('album_remove', { album, images }),
   albumOrder: (album: number, order: number[]) => invoke<void>('album_order', { album, order }),
