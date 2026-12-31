@@ -1,0 +1,110 @@
+import { beforeEach, expect, test, vi } from 'vitest'
+import type { Album, Screen } from './api'
+
+const broken = { code: 'db', message: 'cannot read' }
+const back = vi.hoisted(() => {
+  vi.stubGlobal('window', { addEventListener() {}, setTimeout: () => 0 })
+  vi.stubGlobal('localStorage', { getItem: () => null, setItem() {} })
+  return { calls: [] as string[], fail: {} as Record<string, unknown>, changed: true, undone: true }
+})
+vi.mock('@tauri-apps/plugin-dialog', () => ({}))
+vi.mock('@tauri-apps/api/event', () => ({}))
+vi.mock('./api', () => {
+  const answer = (name: string, of: () => unknown) => async () => {
+    back.calls.push(name)
+    if (back.fail[name]) throw back.fail[name]
+    return of()
+  }
+  const album: Album = {
+    id: 1,
+    name: 'Night',
+    plan: { every: 'hour', shuffle: false, night_dark: false, paused: false },
+    images: [7, 8, 9],
+  }
+  return {
+    mac: true,
+    api: {
+      open: answer('open', () => ({ tiles: [7, 8, 9].map((id) => ({ id })), folders: [] })),
+      find: answer('find', () => ({ all: [7, 8, 9], hit: null })),
+      screens: answer('screens', () => [{ id: 'A', name: 'A', main: true } as Screen]),
+      albums: answer('albums', () => [album]),
+      tidy: answer('tidy', () => ({ twins: [], small: [], frame: null, lost: [], about: {} })),
+      fits: answer('fits', () => []),
+      hang: answer('hang', () => back.changed),
+      hangAll: answer('hangAll', () => back.changed),
+      undo: answer('undo', () => back.undone),
+      albumNew: answer('albumNew', () => 2),
+      albumRemove: answer('albumRemove', () => null),
+    },
+  }
+})
+
+const { hang, hangAll, undo } = await import('./desk')
+const { spinChosen, takeOut } = await import('./albums')
+const { choose, chosen, go, load, notice } = await import('./shelf')
+
+const times = (name: string) => back.calls.filter((c) => c === name).length
+
+beforeEach(async () => {
+  Object.assign(back, { fail: {}, changed: true, undone: true })
+  await load()
+  go('library')
+  back.calls = []
+  notice.value = null
+})
+
+test('a failed refresh does not hide that the action worked', async () => {
+  back.fail = { screens: broken }
+  await hang('A', 7)
+  expect(notice.value).toEqual({ text: 'A換好了', undo: true })
+})
+
+test('a failed refresh does not hide why the action failed', async () => {
+  back.fail = { screens: broken, hang: { code: 'desktop', message: 'the system refused' } }
+  await hang('A', 7)
+  expect(notice.value).toEqual({ text: 'the system refused', undo: false })
+})
+
+test('undo says so when there is nothing to undo', async () => {
+  back.undone = false
+  await undo()
+  expect(notice.value).toEqual({ text: '沒有可以復原的動作', undo: false })
+})
+
+test('hanging what is already there offers no undo of its own', async () => {
+  back.changed = false
+  await hang('A', 7)
+  expect(notice.value).toEqual({ text: 'A已經是這張了', undo: false })
+  notice.value = null
+  await hangAll(7)
+  expect(notice.value).toEqual({ text: '一個螢幕都已經是這張了', undo: false })
+})
+
+test('pressing twice keeps the undo that the first press offered', async () => {
+  await hang('A', 7)
+  back.changed = false
+  await hang('A', 7)
+  expect(notice.value).toEqual({ text: 'A換好了', undo: true })
+})
+
+test('taking pictures out twice in a row sends it once', async () => {
+  go('albums', 1)
+  choose([7, 8])
+  await Promise.all([takeOut(), takeOut()])
+  expect(times('albumRemove')).toBe(1)
+  expect(notice.value).toEqual({ text: '2 張從「Night」拿掉了，圖還在圖庫裡', undo: true })
+})
+
+test('starting a rotation twice in a row makes one album', async () => {
+  choose([7, 8])
+  await Promise.all([spinChosen(), spinChosen()])
+  expect(times('albumNew')).toBe(1)
+  expect(chosen.value).toEqual([])
+})
+
+test('a rotation that could not start keeps the pictures chosen', async () => {
+  back.fail = { albumNew: broken }
+  choose([7, 8])
+  await spinChosen()
+  expect(chosen.value).toEqual([7, 8])
+})

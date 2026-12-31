@@ -840,6 +840,60 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn hanging_the_same_again_leaves_the_earlier_undo_alone() {
+        let b = bench();
+        for (n, c) in [("a", [200, 30, 30]), ("b", [30, 200, 30])] {
+            b.save(&format!("pics/{n}.jpg"), c);
+        }
+        b.scan(b.shelf.add(&[b.root.join("pics")], None).unwrap().unwrap());
+        let (x, y) = (b.id("a.jpg"), b.id("b.jpg"));
+        let on = || b.shelf.screens().unwrap().iter().map(|s| (s.image, s.span)).collect::<Vec<_>>();
+        b.shelf.hang_all(x, None).unwrap();
+        let was = on();
+
+        b.shelf.hang("left", y).unwrap();
+        b.shelf.hang("left", y).unwrap();
+        b.shelf.undo().unwrap();
+        assert_eq!(on(), was);
+
+        for span in [None, Some(Focus { x: 0.5, y: 0.0 })] {
+            b.shelf.hang_all(y, span).unwrap();
+            b.shelf.hang_all(y, span).unwrap();
+            b.shelf.undo().unwrap();
+            assert_eq!(on(), was);
+        }
+    }
+
+    #[test]
+    fn hanging_the_same_picture_another_way_can_be_undone() {
+        let b = bench();
+        b.save("pics/a.jpg", [200, 30, 30]);
+        b.scan(b.shelf.add(&[b.root.join("pics")], None).unwrap().unwrap());
+        let a = b.id("a.jpg");
+        let own = b.root.join("pics/a.jpg");
+        b.desk.set("left", &own).unwrap();
+        b.shelf.hang("left", a).unwrap();
+        assert!(b.shelf.undo().unwrap(), "it was the user's own wallpaper before, not one hung here");
+
+        b.shelf.hang_all(a, Some(Focus { x: 0.5, y: 0.0 })).unwrap();
+        b.shelf.hang_all(a, Some(Focus { x: 0.5, y: 1.0 })).unwrap();
+        b.shelf.undo().unwrap();
+        assert_eq!(b.shelf.detail(a).unwrap().focus, Focus { x: 0.5, y: 0.0 });
+        b.shelf.hang("left", a).unwrap();
+        b.shelf.undo().unwrap();
+        assert!(b.shelf.screens().unwrap()[0].span);
+    }
+
+    #[test]
+    fn a_resolved_windows_path_reads_like_the_ones_from_elsewhere() {
+        let read = |p: &str| plain(p.into());
+        assert_eq!(read(r"\\?\C:\pics\a.jpg"), Path::new(r"C:\pics\a.jpg"));
+        assert_eq!(read(r"\\?\UNC\nas\share\a.jpg"), Path::new(r"\\nas\share\a.jpg"));
+        assert_eq!(read(r"\\nas\share\a.jpg"), Path::new(r"\\nas\share\a.jpg"));
+        assert_eq!(read("/pics/a.jpg"), Path::new("/pics/a.jpg"));
+    }
+
+    #[test]
     fn the_first_run_takes_in_the_desktop_and_guesses_the_folder() {
         let b = bench();
         let now = b.save("wallpapers/now.jpg", [30, 120, 90]);

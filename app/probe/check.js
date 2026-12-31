@@ -58,6 +58,9 @@ window.addEventListener('DOMContentLoaded', async () => {
   const click = (x, y) => (point('pointerdown', wall(), x, y), point('pointerup', wall(), x, y))
   const key = (k, more = {}) =>
     window.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true, ...more }))
+  /** In macOS WebKit, the key that ends an input method composition says it is not composing; only the code 229 tells. */
+  const composed = (el, k) =>
+    el.dispatchEvent(new KeyboardEvent('keydown', { key: k, keyCode: 229, bubbles: true, cancelable: true }))
   const type = (v) => {
     const i = $('.search input')
     i.value = v
@@ -248,6 +251,11 @@ window.addEventListener('DOMContentLoaded', async () => {
       click(...middle(seen()[3]))
       const hung = async () => (await call('screens')).map((s) => s.hash).join()
       const were = await hung()
+      $('.search input').focus()
+      await until('search panel', () => $('.finder'))
+      for (const k of ['Enter', 'Escape']) composed($('.search input'), k)
+      await wait(100)
+      ok('Enter and Esc for the input method keep search open', !!$('.finder'))
       $('.search input').focus()
       await until('search panel', () => $('.finder'))
       $('.search input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
@@ -1556,6 +1564,10 @@ window.addEventListener('DOMContentLoaded', async () => {
       $$('.more button')[5].click()
       await until('resumed', async () => !(await call('settings')).paused)
       ok('the More menu pauses and resumes all rotations', true)
+      const sample = $('.nav').appendChild(document.createElement('button'))
+      const edge = (look) => ((sample.className = look), getComputedStyle(sample).boxShadow)
+      ok('a pressed button looks pressed on Windows', edge('soft on') !== edge('soft'))
+      sample.remove()
       await more('暫停所有輪播')
       $$('.more button')[6].click()
       await until('settings page', () => $$('.switch').length === 3 && $('.prefs h1'))
@@ -1785,6 +1797,12 @@ window.addEventListener('DOMContentLoaded', async () => {
         'a screen update does not overwrite half-typed text',
         $('.title').value === 'City' && document.activeElement === $('.title'),
       )
+      composed($('.title'), 'Enter')
+      ok('Enter for the input method does not end naming', document.activeElement === $('.title'))
+      $('.title').focus()
+      composed($('.title'), 'Escape')
+      ok('Esc for the input method does not throw the name away', $('.title').value === 'City')
+      $('.title').focus()
       typed('  City at night  ')
       await until('renamed', async () => (await all()).some((a) => a.name === 'City at night'))
       ok(
@@ -1976,6 +1994,19 @@ window.addEventListener('DOMContentLoaded', async () => {
       await until('empty album page', () => $('.none') && document.activeElement === $('.title'))
       ok('an empty one cannot be hung', button('在', '.head button.main').disabled)
       await shot('50-empty-album')
+      $('.title').value = 'Winter'
+      $('.title').dispatchEvent(new Event('input', { bubbles: true }))
+      menu('library')
+      await until('the shortcut leaves the album', () => $('.search') && !$('.title'))
+      await wait(600)
+      ok(
+        'leaving by a shortcut keeps the name just typed',
+        (await all()).some((a) => a.name === 'Winter'),
+      )
+      menu('albums')
+      await until('album list', () => $$('.belt').length === 4)
+      $$('.belt')[3].click()
+      await until('empty album page', () => $('.none'))
       await press('到圖庫選圖')
       await until('back to the library', () => $('.search'))
       await wait(300)
