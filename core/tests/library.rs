@@ -342,6 +342,17 @@ fn the_real_trash_gives_files_back() {
     assert_eq!(System.put(&l.pics.join("no-such-picture.png")).unwrap_err().code(), "missing");
 }
 
+#[cfg(any(target_os = "macos", windows))]
+#[test]
+fn a_folder_named_like_a_picture_stays_out_of_the_trash() {
+    use seren_core::trash::{Bin, System};
+    let l = lab();
+    let folder = l.pics.join("folder.png");
+    fs::create_dir(&folder).unwrap();
+    assert_eq!(System.put(&folder).unwrap_err().code(), "missing");
+    assert!(folder.exists());
+}
+
 #[test]
 fn narrow_pictures_are_left_out_until_the_limit_changes() {
     let l = lab();

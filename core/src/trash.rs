@@ -2,6 +2,7 @@ use crate::{Error, Result, error::At};
 use std::{fs, path::{Path, PathBuf}};
 
 pub trait Bin {
+    /// Takes files only. A folder that took the name of one would go with everything in it.
     fn put(&self, file: &Path) -> Result<PathBuf>;
 
     fn back(&self, inside: &Path, to: &Path) -> Result<()> {
@@ -21,7 +22,7 @@ pub struct System;
 impl Bin for System {
     fn put(&self, file: &Path) -> Result<PathBuf> {
         use objc2_foundation::{NSFileManager, NSString, NSURL};
-        if file.symlink_metadata().is_err() {
+        if !file.is_file() {
             return Err(Error::Missing(file.into()));
         }
         objc2::rc::autoreleasepool(|_| {
@@ -39,7 +40,7 @@ impl Bin for System {
 #[cfg(windows)]
 impl Bin for System {
     fn put(&self, file: &Path) -> Result<PathBuf> {
-        if file.symlink_metadata().is_err() {
+        if !file.is_file() {
             return Err(Error::Missing(file.into()));
         }
         // This interface must be used in single-threaded COM, so start a thread of our own
