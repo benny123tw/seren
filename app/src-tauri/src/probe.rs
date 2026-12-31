@@ -1,4 +1,4 @@
-use crate::shelf::{Can, Desk};
+use crate::{shelf::{Can, Desk}, summon};
 use objc2::{class, msg_send, runtime::AnyObject};
 use objc2_foundation::{NSPoint, NSRect, NSString};
 use seren_core::{Error, Result as Core, desktop::Desktop, display::{Display, Rect}, trash::Bin};
@@ -10,6 +10,7 @@ use std::{
     time::{Duration, Instant},
 };
 use tauri::{AppHandle, Manager, WebviewWindow, WebviewWindowBuilder, Wry};
+use tauri_plugin_global_shortcut::GlobalShortcutExt;
 
 type Reply<T> = Result<T, String>;
 
@@ -153,6 +154,57 @@ unsafe fn seek(view: *mut AnyObject, class: &str) -> Option<*mut AnyObject> {
         let subs: *mut AnyObject = msg_send![view, subviews];
         let n: usize = msg_send![subs, count];
         (0..n).find_map(|i| seek(msg_send![subs, objectAtIndex: i], class))
+    }
+}
+
+/// Presses a key with ⌘ held, the way AppKit hands it out: the page gets it first, then the menu bar.
+#[tauri::command]
+pub fn chord(window: WebviewWindow, key: String, code: u16) -> Reply<bool> {
+    let win = window.ns_window().map_err(|e| e.to_string())? as *mut AnyObject;
+    unsafe {
+        let app: *mut AnyObject = msg_send![class!(NSApplication), sharedApplication];
+        let bar: *mut AnyObject = msg_send![app, mainMenu];
+        let (nil, id): (*mut AnyObject, isize) = (std::ptr::null_mut(), msg_send![win, windowNumber]);
+        let key = NSString::from_str(&key);
+        let e: *mut AnyObject = msg_send![class!(NSEvent), keyEventWithType: 10usize, location: NSPoint::new(0.0, 0.0), modifierFlags: 1usize << 20, timestamp: 0f64,
+            windowNumber: id, context: nil, characters: &*key, charactersIgnoringModifiers: &*key, isARepeat: false, keyCode: code];
+        let taken: bool = msg_send![win, performKeyEquivalent: e];
+        Ok(taken || msg_send![bar, performKeyEquivalent: e])
+    }
+}
+
+#[tauri::command]
+pub fn arm(app: AppHandle, on: bool) -> Reply<()> {
+    if on { summon::listen(&app) } else { app.global_shortcut().unregister(summon::keys()) }.map_err(|e| e.to_string())
+}
+
+#[repr(C)]
+struct HotKey {
+    signature: u32,
+    id: u32,
+}
+
+#[link(name = "Carbon", kind = "framework")]
+unsafe extern "C" {
+    fn CreateEvent(a: *const c_void, class: u32, kind: u32, when: f64, flags: u32, out: *mut *mut c_void) -> i32;
+    fn SetEventParameter(e: *mut c_void, name: u32, kind: u32, size: usize, data: *const c_void) -> i32;
+    fn SendEventToEventTarget(e: *mut c_void, to: *mut c_void) -> i32;
+    fn GetApplicationEventTarget() -> *mut c_void;
+    fn ReleaseEvent(e: *mut c_void);
+}
+
+/// Sends the event the system sends when the global shortcut is pressed. Real from there on.
+#[tauri::command]
+pub fn strike() -> i32 {
+    let code = |s: &[u8; 4]| u32::from_be_bytes(*s);
+    let key = HotKey { signature: code(b"htrs"), id: summon::keys().id() };
+    unsafe {
+        let mut e = std::ptr::null_mut();
+        CreateEvent(std::ptr::null(), code(b"keyb"), 5, 0.0, 0, &mut e);
+        SetEventParameter(e, code(b"----"), code(b"hkid"), size_of::<HotKey>(), (&raw const key).cast());
+        let went = SendEventToEventTarget(e, GetApplicationEventTarget());
+        ReleaseEvent(e);
+        went
     }
 }
 

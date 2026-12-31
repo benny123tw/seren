@@ -1,5 +1,5 @@
 use crate::{Error, Result, decode, display::Rect, error::At, store::write};
-use image::{RgbImage, codecs::jpeg::JpegEncoder, imageops};
+use image::{DynamicImage, RgbImage, codecs::jpeg::JpegEncoder, imageops};
 use std::{
     fs,
     path::{Path, PathBuf},
@@ -29,6 +29,12 @@ pub fn pieces(src: &Path, hash: &str, pieces: &[(Rect, (u32, u32))], dir: &Path)
         }
     }
     Ok(names)
+}
+
+/// Width, height, and every pixel as red, green, blue and alpha.
+pub fn pixels(src: &Path) -> Result<(u32, u32, Vec<u8>)> {
+    let img = DynamicImage::from(decode::decode(&fs::read(src).at(src)?, None)?.rgb).into_rgba8();
+    Ok((img.width(), img.height(), img.into_raw()))
 }
 
 pub fn large(src: &Path, height: u32) -> Result<Vec<u8>> {

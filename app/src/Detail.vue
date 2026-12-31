@@ -4,9 +4,15 @@ import { filing } from './albums'
 import { api, cropOf, fitOf, largeFor, mac, thumb, tierFor, weigh, type Detail, type Focus, type Tile } from './api'
 import { crop, drag, position } from './crop'
 import { act, hang } from './desk'
+import { reveal } from './pictures'
 import { fits, only, picked, screen, screens, sorry, target, tiles, tryOn } from './shelf'
 
 const props = defineProps<{ tile: Tile }>()
+const emit = defineEmits<{ menu: [at: { x: number; y: number }] }>()
+function more(e: MouseEvent) {
+  const r = (e.currentTarget as HTMLElement).getBoundingClientRect()
+  emit('menu', { x: r.left, y: r.bottom + 6 })
+}
 
 const view = reactive({ w: innerWidth, h: innerHeight })
 const resized = () => Object.assign(view, { w: innerWidth, h: innerHeight })
@@ -149,7 +155,11 @@ const minis = computed(() =>
 
 <template>
   <div class="detail">
-    <div class="photo" :style="{ ...px(box), background: tile.color }">
+    <div
+      class="photo"
+      :style="{ ...px(box), background: tile.color }"
+      @contextmenu.prevent="emit('menu', { x: $event.clientX, y: $event.clientY })"
+    >
       <img :key="tile.id" :src="thumb(tile.hash, 640)" alt="" draggable="false" />
       <img
         v-if="sharp && lost !== sharp"
@@ -213,9 +223,13 @@ const minis = computed(() =>
       <button class="soft" style="margin-top: 14px" @click="filing = true"
         >加入合輯… <small>{{ mac ? '⌘L' : 'Ctrl+L' }}</small></button
       >
-      <button class="soft" style="margin-top: 8px" @click="api.reveal(tile.id).catch(sorry)">{{
-        mac ? '在 Finder 中顯示' : '在檔案總管中顯示'
-      }}</button>
+      <div class="row" style="gap: 8px; margin-top: 8px">
+        <button class="soft grow" @click="reveal">{{ mac ? '在 Finder 中顯示' : '在檔案總管中顯示' }}</button>
+        <button class="soft" aria-label="更多" title="更多" aria-haspopup="menu" @click="more"
+          ><svg width="16" height="4" viewBox="0 0 16 4">
+            <path d="M2 2h.01M8 2h.01M14 2h.01" stroke="currentColor" stroke-width="3" stroke-linecap="round" /></svg
+        ></button>
+      </div>
     </div>
 
     <div class="console glass low">

@@ -1,5 +1,5 @@
 import { computed, shallowRef } from 'vue'
-import { api, type Focus, type Settings } from './api'
+import { api, mac, type Focus, type Pile, type Settings } from './api'
 import { load, notice, others, refresh, say, screen, screens, sorry } from './shelf'
 
 let line: Promise<unknown> = Promise.resolve()
@@ -57,6 +57,18 @@ export const next = (display: string) =>
   )
 export const undo = (after = load) =>
   act(async () => ((await api.undo()) ? (notice.value = null) : say('沒有可以復原的動作')), undefined, after)
+
+export const BIN = mac ? '垃圾桶' : '資源回收筒'
+/** Returns how many went. */
+export async function toss(piles: Pile[]) {
+  const n = (v: number) => v.toLocaleString()
+  const was = others()
+  const r = await act(() => api.toss(piles), undefined, load)
+  if (!r) return 0
+  const bad = r.failed ? `${n(r.failed)} 張沒辦法丟，${r.why?.message}` : ''
+  say([r.done && `${n(r.done)} 張移到${BIN}了`, bad].filter(Boolean).join('；'), r.done > 0 && was === others())
+  return r.done
+}
 
 export const settings = shallowRef<Settings | null>(null)
 export const lookSettings = async () => (settings.value = await api.settings())

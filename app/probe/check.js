@@ -1549,6 +1549,199 @@ window.addEventListener('DOMContentLoaded', async () => {
       await until('settings window closed', async () => !('settings' in (await windows())))
     },
 
+    async menu() {
+      const windows = async () => Object.fromEntries(await call('windows'))
+      if (me === 'tray') {
+        await until('popover shows the keys', () => $$('.tray .menu button').some((b) => b.textContent.includes('⌥⌘S')))
+        await shot('106-popover-keys')
+        ok('the popover shows the keys that open Seren', true)
+        return void call('plugin:window|close', { label: 'tray' })
+      }
+      await until('first launch screen', () => $('.start h1'))
+      call('add', { paths: [`${cfg.out}/menu`] })
+      await until('library', () => $('.sorter') && $$('.tile').length === cfg.total)
+      const right = (el) => {
+        const [x, y] = middle(el)
+        el.dispatchEvent(
+          new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2, clientX: x, clientY: y }),
+        )
+      }
+      const items = () => $$('.context button span').map((s) => s.textContent)
+      const item = (text) => $$('.context button').find((b) => b.textContent.includes(text))
+      const hung = async () => (await call('screens')).map((s) => s.image)
+      const says = (text) => until(text, () => $('.toast')?.textContent.includes(text))
+      const count = () => $$('.tile').length
+      const id = (tile) => Number(tile.id.slice(1))
+      const picked = () => $('.sheet').getAttribute('aria-activedescendant')
+      const back = async () => {
+        await call('chord', { key: 'z', code: 6 })
+        await until('undone', () => count() === cfg.total && !$('.toast'))
+      }
+
+      const tile = $$('.tile')[2]
+      right(tile)
+      await until('menu', () => $('.context'))
+      ok(
+        'right-clicking a picture selects it and lists what can be done',
+        picked() === tile.id &&
+          items().join() ===
+            '看大圖,在真的桌面上試看,掛到Built-in Display,掛到34-inch Ultrawide,掛到24-inch Portrait,掛到每一個螢幕,加入合輯…,在 Finder 中顯示,拷貝圖片,移到垃圾桶',
+        items().join(),
+      )
+      await shot('100-menu')
+      const cuts = $$('.context .cut').filter((s) => s.scrollWidth > s.clientWidth)
+      ok('no item is cut off', !cuts.length, cuts.map((s) => s.textContent).join())
+      for (const k of ['ArrowDown', 'ArrowDown', 'ArrowUp'])
+        document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }))
+      ok('arrow keys walk the menu', document.activeElement === $$('.context button')[0])
+      key('Escape')
+      await until('menu closed', () => !$('.context'))
+      ok('Esc closes only the menu', picked() === tile.id)
+
+      right(tile)
+      await until('menu', () => $('.context'))
+      item('Ultrawide').click()
+      await says('34-inch Ultrawide換好了')
+      ok('a menu item hangs it on that display', (await hung())[1] === id(tile) && !$('.context'))
+      key('Enter', { shiftKey: true })
+      await says('三個螢幕都換好了')
+      ok(
+        'Shift+Enter hangs it on every display',
+        (await hung()).every((i) => i === id(tile)),
+      )
+      $('.toast button').click()
+      await until('undone', async () => !(await hung()).every((i) => i === id(tile)))
+
+      const last = $$('.tile').at(-1)
+      last.dispatchEvent(
+        new MouseEvent('contextmenu', {
+          bubbles: true,
+          cancelable: true,
+          clientX: innerWidth - 4,
+          clientY: innerHeight - 4,
+        }),
+      )
+      await wait(100)
+      ok('right-clicking where there is no picture opens nothing', !$('.context'))
+      right(last)
+      await until('menu', () => $('.context'))
+      const r = $('.context').getBoundingClientRect()
+      ok(
+        'the menu stays inside the window',
+        r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight,
+      )
+      point('pointerdown', $('.context').previousElementSibling, 5, 5)
+      await until('closed by clicking elsewhere', () => !$('.context'))
+
+      const [a, b] = $$('.tile')
+      const [ida, idb] = [a.id, b.id]
+      click(...middle(a))
+      point('pointerdown', wall(), ...middle(b), { metaKey: true })
+      point('pointerup', wall(), ...middle(b), { metaKey: true })
+      await until('two selected', () => $('.console').textContent.includes('已選 2 張'))
+      await shot('101-two-selected')
+      await call('size', { w: 780, h: 520 })
+      await wait(500)
+      const words = $('.console .line .grow')
+      ok(
+        'the count and every button fit in the smallest window',
+        words.scrollWidth <= words.clientWidth &&
+          $$('.console .line button').every((b) => b.getBoundingClientRect().right <= innerWidth - 20),
+        `${words.scrollWidth} / ${words.clientWidth}`,
+      )
+      await shot('101-two-selected-smallest')
+      await call('size', { w: 1296, h: 776 })
+      await wait(500)
+      right(b)
+      await until('menu', () => $('.context'))
+      ok(
+        'right-clicking one of several keeps them all',
+        items().join() === '在Built-in Display輪播這 2 張,加入合輯…,把 2 張移到垃圾桶',
+        items().join(),
+      )
+      await shot('102-menu-of-two')
+      item('垃圾桶').click()
+      await says('2 張移到垃圾桶了')
+      await until('gone from the wall', () => count() === cfg.total - 2)
+      ok('both are gone, the others stay', !$(`#${ida}`) && !$(`#${idb}`))
+      await shot('103-trashed')
+      await back()
+      ok('undo brings both back', !!$(`#${ida}`) && !!$(`#${idb}`))
+
+      click(...middle($$('.tile')[3]))
+      await until('selected', () => picked() === $$('.tile')[3].id)
+      await call('chord', { key: 'c', code: 8 })
+      await says('圖片拷貝好了')
+      ok('⌘C reaches the page before the menu bar', true)
+      $('.search input').focus()
+      type('x')
+      for (const [k, code] of [
+        ['c', 8],
+        ['\u007f', 51],
+      ])
+        await call('chord', { key: k, code })
+      await wait(400)
+      type('')
+      await until('all back', () => count() === cfg.total)
+      ok('⌘C and ⌘⌫ in a text field are about the text', !$('.toast')?.textContent.includes('垃圾桶'))
+      $('.search input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+      await until('search closed', () => !$('.finder'))
+      click(...middle($$('.tile')[3]))
+      if (!picked()) click(...middle($$('.tile')[3]))
+      key('Backspace', { metaKey: true, repeat: true })
+      await wait(200)
+      ok('holding the keys down trashes nothing', count() === cfg.total)
+      await call('chord', { key: '\u007f', code: 51 })
+      await says('1 張移到垃圾桶了')
+      ok('⌘⌫ trashes the selected picture', true)
+      await until('gone from the wall', () => count() === cfg.total - 1)
+      await back()
+
+      const press = async (name) => ok(`the menu bar has ${name}`, await call('press', { top: '圖片', item: name }))
+      const one = $$('.tile')[4]
+      click(...middle(one))
+      await press('掛到每一個螢幕')
+      await until('put up by the menu bar', async () => (await hung()).every((i) => i === id(one)))
+      await press('移到垃圾桶')
+      await until('trashed by the menu bar', () => count() === cfg.total - 1)
+      ok(
+        'trashing what hangs on the desktop leaves the desktop alone',
+        (await call('screens')).every((s) => s.hash),
+      )
+      await back()
+
+      const [now, then] = [$$('.tile')[1], $$('.tile')[2]].map((t) => t.alt.replace(/\.\w+$/, ''))
+      click(...middle($$('.tile')[1]))
+      key(' ')
+      await until('big picture', () => $('.detail h1')?.textContent === now)
+      $('.side [aria-label="更多"]').click()
+      await until('menu', () => $('.context'))
+      ok('the big picture view opens the same menu', items()[0] === '在真的桌面上試看' && items().length === 9)
+      await shot('104-menu-on-big-picture')
+      item('垃圾桶').click()
+      await until('next picture', () => $('.detail h1')?.textContent === then)
+      ok('after trashing, the next picture takes its place', true)
+      await shot('105-next-picture')
+      await call('chord', { key: 'z', code: 6 })
+      await until('undone', () => !$('.toast'))
+      key('Escape')
+      await until('back on the wall', () => !$('.detail') && count() === cfg.total)
+
+      ok('the keys are not taken until registered', !(await call('summons')))
+      await call('arm', { on: true })
+      ok('the global shortcut registers', await call('summons'))
+      await call('plugin:window|close', { label: 'main' })
+      await until('window closed', async () => !(await windows()).main)
+      await call('strike')
+      await until('the global shortcut opens Seren', async () => (await windows()).main, 3000)
+      ok('the global shortcut opens Seren', true)
+      await wait(600)
+      await call('poke')
+      await until('popover opened', async () => (await windows()).tray)
+      await until('popover closed', async () => !(await windows()).tray)
+      await call('arm', { on: false })
+    },
+
     async page() {
       const drop = () => $$('.groups section:first-of-type .soft').find((b) => b.textContent === '移除')
       await until('photo wall', () => $('.sorter'))
@@ -1568,6 +1761,26 @@ window.addEventListener('DOMContentLoaded', async () => {
       const edge = (look) => ((sample.className = look), getComputedStyle(sample).boxShadow)
       ok('a pressed button looks pressed on Windows', edge('soft on') !== edge('soft'))
       sample.remove()
+      const total = $$('.tile').length
+      const tile = $$('.tile')[1]
+      const [x, y] = middle(tile)
+      tile.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: x, clientY: y }))
+      await until('menu', () => $('.context'))
+      const list = $$('.context button').map((b) => b.textContent)
+      ok(
+        'the menu speaks Windows',
+        ['在檔案總管中顯示Ctrl+R', '複製圖片Ctrl+C', '移到資源回收筒Delete'].every((t) => list.includes(t)),
+        list.join(),
+      )
+      await shot('86-menu')
+      key('Escape')
+      await until('menu closed', () => !$('.context'))
+      key('Delete')
+      await until('Delete trashes it', () => $$('.tile').length === total - 1)
+      await until('says so', () => $('.toast')?.textContent.includes('1 張移到資源回收筒了'))
+      key('z', { ctrlKey: true })
+      await until('Ctrl+Z brings it back', () => $$('.tile').length === total)
+      ok('Delete trashes the selected picture on Windows, Ctrl+Z brings it back', true)
       await more('暫停所有輪播')
       $$('.more button')[6].click()
       await until('settings page', () => $$('.switch').length === 3 && $('.prefs h1'))
@@ -1818,6 +2031,25 @@ window.addEventListener('DOMContentLoaded', async () => {
       ok('color band shows only these', line().includes('色帶只剩這個合輯的 9 張') && $('.view').hidden, line())
       await wait(200)
       await shot('43-album-page')
+      const [ax, ay] = middle(seen()[1])
+      seen()[1].dispatchEvent(
+        new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: ax, clientY: ay }),
+      )
+      await until('menu', () => $('.context'))
+      ok('the menu in an album can take the picture out of it', $('.context').textContent.includes('從合輯拿掉⌫'))
+      key('Escape')
+      await until('menu closed', () => !$('.context'))
+      key(' ')
+      await until('big picture', () => $('.side [aria-label="更多"]'))
+      $('.side [aria-label="更多"]').click()
+      await until('menu', () => $('.context'))
+      ok('but not in the big picture view, where ⌫ does nothing', !$('.context').textContent.includes('從合輯拿掉'))
+      key('Escape')
+      await until('menu closed', () => !$('.context'))
+      key('Escape')
+      await until('back in the album', () => !$('.detail'))
+      key('Escape')
+      await wait(100)
 
       const plan = async () => (await all())[1].plan
       ok(
@@ -2099,7 +2331,7 @@ window.addEventListener('DOMContentLoaded', async () => {
   }
   if (me === 'try' && cfg.run !== 'try' && cfg.run !== 'full') return
   if (me === 'settings' && !['prefs', 'quiet'].includes(cfg.run)) return
-  if (me === 'tray' && !['tray', 'quiet'].includes(cfg.run)) return
+  if (me === 'tray' && !['tray', 'quiet', 'menu'].includes(cfg.run)) return
   try {
     await run[cfg.run]()
   } catch (e) {

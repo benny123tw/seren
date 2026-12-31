@@ -575,6 +575,14 @@ fn large_pictures_are_shrunk_but_never_blown_up() {
 }
 
 #[test]
+fn a_picture_is_copied_whole_and_opaque() {
+    let l = lab();
+    let (w, h, bytes) = render::pixels(&l.save("big.png", &photo(3, 1200, 800))).unwrap();
+    assert_eq!((w, h, bytes.len()), (1200, 800, 1200 * 800 * 4));
+    assert!(bytes.chunks(4).all(|p| p[3] == 255));
+}
+
+#[test]
 fn the_library_never_takes_in_its_own_files() {
     let l = lab();
     let root = l.pics.parent().unwrap();

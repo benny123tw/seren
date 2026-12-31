@@ -112,6 +112,8 @@ export const api = {
   undo: () => invoke<boolean>('undo'),
   glance: () => invoke<Glance>('glance'),
   trayReady: () => invoke<void>('tray_ready'),
+  /** Whether the keys that open Seren from anywhere are ours. */
+  summons: () => invoke<boolean>('summons'),
   halt: (display: string, on: boolean) => invoke<void>('halt', { display, on }),
   ban: (image: number, on: boolean, display: string | null) => invoke<void>('ban', { image, on, display }),
   unban: (image: number) => invoke<void>('unban', { image }),
@@ -134,6 +136,7 @@ export const api = {
   detail: (image: number) => invoke<Detail>('detail', { image }),
   focus: (image: number, at: Focus) => invoke<void>('focus', { image, at }),
   reveal: (image: number) => invoke<void>('reveal', { image }),
+  copy: (image: number) => invoke<void>('copy', { image }),
   tryStart: (display: string, image: number, list: number[]) => invoke<void>('try_start', { display, image, list }),
   tryInfo: () => invoke<Trial | null>('try_info'),
   tryReady: () => invoke<void>('try_ready'),

@@ -871,11 +871,17 @@ h1 {
   height: 34px;
   border-radius: 4px;
 }
-.mac .menu button:enabled:hover {
+.menu button:focus-visible {
+  outline: none;
+}
+.mac .menu button:enabled:is(:hover, :focus-visible) {
   background: var(--acc);
   color: var(--ai);
 }
-.win .menu button:enabled:hover {
+.mac .menu button:enabled:is(:hover, :focus-visible) small {
+  color: inherit;
+}
+.win .menu button:enabled:is(:hover, :focus-visible) {
   background: var(--soft);
 }
 .menu button:disabled {
@@ -890,13 +896,17 @@ h1 {
   border: 0;
   background: var(--line);
 }
+.context {
+  width: 268px;
+  outline: none;
+}
 .more {
   top: 46px;
   right: 146px;
   width: 264px;
 }
 @media (max-width: 960px) {
-  .peeks {
+  .roomy {
     display: none;
   }
 }

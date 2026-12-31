@@ -2,7 +2,8 @@
 import { computed, ref, useTemplateRef } from 'vue'
 import { filing, lit, spinChosen, takeOut } from './albums'
 import { fitOf, mac } from './api'
-import { hang } from './desk'
+import { BIN, hang } from './desk'
+import { trash } from './pictures'
 import Screens from './Screens.vue'
 import Strip from './Strip.vue'
 import {
@@ -68,6 +69,9 @@ const go = () => screen.value && tile.value && hang(screen.value.id, tile.value.
         <b class="num">已選 {{ n(many.length) }} 張</b
         ><button class="dim" style="margin-left: 12px" @click="choose([])">取消選取</button>
       </div>
+      <button v-if="!opened" class="soft roomy" @click="trash"
+        >移到{{ BIN }} <small>{{ mac ? '⌘⌫' : 'Delete' }}</small></button
+      >
       <button v-if="opened" class="soft" @click="takeOut">從合輯拿掉 <small>{{ mac ? '⌫' : 'Delete' }}</small></button>
       <button class="soft" @click="filing = true">加入合輯… <small>{{ mac ? '⌘L' : 'Ctrl+L' }}</small></button>
       <button v-if="!opened" class="main" :disabled="!screen" @click="spinChosen"
@@ -83,7 +87,7 @@ const go = () => screen.value && tile.value && hang(screen.value.id, tile.value.
       </div>
       <button v-if="opened" class="soft" @click="takeOut">從合輯拿掉</button>
       <button v-else class="soft" @click="filing = true">加入合輯…</button>
-      <button class="soft peeks" @click="big = true">看大圖 <small>{{ mac ? '空白鍵' : 'Space' }}</small></button>
+      <button class="soft roomy" @click="big = true">看大圖 <small>{{ mac ? '空白鍵' : 'Space' }}</small></button>
       <button class="soft" :disabled="!screen" @click="tryOn">試看 <small>{{ mac ? '⌘T' : 'Ctrl+T' }}</small></button>
       <button class="main" :disabled="!screen" @click="go">
         <span class="cut">掛到{{ screen?.name }}</span> <small>{{ mac ? '↩' : 'Enter' }}</small>
