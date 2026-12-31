@@ -18,16 +18,14 @@ export async function trash() {
   for (const id of ids) going.add(id)
   const k = list.value.findIndex((t) => t.id === ids[0])
   const stays = (t: Tile) => !going.has(t.id)
-  const was = big.value
   const next =
-    was &&
+    big.value &&
     (page.value === 'library' || opened.value) &&
     (list.value.slice(k + 1).find(stays) ?? list.value.slice(0, k).findLast(stays))
   const again = lift(next ? [next.id] : [])
-  big.value = !!next
   const went = await toss([{ keep: [], out: ids }])
   for (const id of ids) going.delete(id)
-  if (!went && again()) big.value = was
+  if (!went) again()
 }
 
 export function each() {

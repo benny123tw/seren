@@ -135,9 +135,9 @@ onBeforeUnmount(() => wall?.destroy())
 
 let grab: { tile: Tile; x: number; y: number; more: boolean } | null = null
 let slot: number | null = null
-/** Where the pointer is, also while it is over a menu. */
-let pointer = { x: -1, y: -1 }
-const track = (e: PointerEvent) => (pointer = { x: e.clientX, y: e.clientY })
+/** Whether what was pressed last is a key. A menu asked for by the keyboard does not say so itself. */
+let keyed = false
+const track = (e: Event) => (keyed = e.type === 'keydown')
 function down(e: PointerEvent) {
   if (e.button || (e.target as Element).closest('.head :is(button, input)')) return
   box.value!.focus({ preventScroll: true })
@@ -158,8 +158,8 @@ function ask(e: MouseEvent) {
   const dragged = drag.value
   drop()
   if (dragged) return
-  // Asked for by the keyboard, the event comes from a corner or the middle of the wall. Then it is about what is chosen
-  if (Math.hypot(e.clientX - pointer.x, e.clientY - pointer.y) > 2) {
+  // Asked for by the keyboard it is about what is chosen, wherever the event says it comes from
+  if (keyed) {
     const id = chosen.value.at(-1)
     if (id === undefined) return
     wall!.reveal(id)
@@ -411,7 +411,7 @@ const offs: (() => void)[] = []
 onMounted(async () => {
   window.addEventListener('keydown', key)
   offs.push(() => window.removeEventListener('keydown', key))
-  for (const t of ['pointerdown', 'pointermove', 'pointerup'] as const) {
+  for (const t of ['pointerdown', 'keydown'] as const) {
     window.addEventListener(t, track, true)
     offs.push(() => window.removeEventListener(t, track, true))
   }

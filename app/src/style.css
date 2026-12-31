@@ -899,6 +899,8 @@ h1 {
 }
 .context {
   width: 268px;
+  max-height: calc(100vh - 16px);
+  overflow-y: auto;
   outline: none;
 }
 .more {

@@ -7,7 +7,10 @@ import { walk } from './menu'
 import { copy, each, reveal, trash } from './pictures'
 import { big, many, opened, picked, screen, screens, tryOn } from './shelf'
 
-/** Without room below `y` the menu goes above `above`, so a double-click on its button does not land on an item. */
+/**
+ * With `above`, the menu belongs to a button between there and `y`. Without room below or above, it goes to the button's left.
+ * It never covers the button, or a double-click would land on an item.
+ */
 const props = defineProps<{ at: { x: number; y: number; above?: number } }>()
 const emit = defineEmits<{ done: [] }>()
 
@@ -60,9 +63,11 @@ onMounted(() => {
   const { offsetWidth: w, offsetHeight: h } = box.value!
   const { x, y, above } = props.at
   const low = innerHeight - h - 8
+  const up = above && y > low ? above - h : null
+  const beside = up !== null && up < 8
   spot.value = {
-    x: Math.max(8, Math.min(x, innerWidth - w - 8)),
-    y: Math.max(8, y > low && above ? above - h : Math.min(y, low)),
+    x: Math.max(8, Math.min(beside ? x - w - 6 : x, innerWidth - w - 8)),
+    y: Math.max(8, up === null || beside ? Math.min(y, low) : up),
   }
   box.value!.focus()
 })

@@ -227,3 +227,24 @@ test('a failure does not choose what a search has hidden meanwhile', async () =>
   await trashed
   expect(chosen.value).toEqual([8])
 })
+
+test('a failure does not open the picture again after the user closed the big picture view', async () => {
+  back.failed = 1
+  choose([8])
+  big.value = true
+  const trashed = trash()
+  big.value = false
+  await trashed
+  expect([chosen.value, big.value]).toEqual([[9], false])
+})
+
+test('a failure opens the picture again even if the wall no longer shows it', async () => {
+  back.failed = 1
+  choose([7])
+  big.value = true
+  back.hit = []
+  await search()
+  await trash()
+  await nextTick()
+  expect([chosen.value, big.value]).toEqual([[7], true])
+})

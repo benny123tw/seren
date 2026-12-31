@@ -56,7 +56,6 @@ window.addEventListener('DOMContentLoaded', async () => {
     return [r.x + r.width / 2, r.y + r.height / 2]
   }
   const click = (x, y) => (point('pointerdown', wall(), x, y), point('pointerup', wall(), x, y))
-  /** The keyboard asks for the menu with this event alone. */
   const ask = (el, x, y) =>
     el.dispatchEvent(
       new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2, clientX: x, clientY: y }),
@@ -1610,7 +1609,10 @@ window.addEventListener('DOMContentLoaded', async () => {
       await until('menu closed', () => !$('.context'))
       ok('Esc closes only the menu', picked() === tile.id)
 
+      // The event may well come from where the pointer happens to rest
       const other = middle($$('.tile')[5])
+      point('pointermove', wall(), ...other)
+      key('F10', { shiftKey: true })
       ask(wall(), ...other)
       await until('menu', () => $('.context'))
       ok('asked for by the keyboard, the menu is about the selected picture', picked() === tile.id)
@@ -1621,6 +1623,7 @@ window.addEventListener('DOMContentLoaded', async () => {
       await until('search closed', () => !$('.finder'))
       key('Escape')
       await until('nothing selected', () => !picked())
+      key('F10', { shiftKey: true })
       ask(wall(), ...other)
       await wait(100)
       ok('and with nothing selected there is no menu', !$('.context') && !picked())
@@ -1759,6 +1762,26 @@ window.addEventListener('DOMContentLoaded', async () => {
       await shot('104-menu-on-big-picture')
       key('Escape')
       await until('menu closed', () => !$('.context'))
+      // Windows has taller items. In the smallest window they fit neither below the button nor above it
+      await call('size', { w: 780, h: 520 })
+      document.documentElement.classList.replace('mac', 'win')
+      await wait(500)
+      $('.side').scrollTop = $('.side').scrollHeight
+      $('.side [aria-label="更多"]').click()
+      await until('menu', () => $('.context'))
+      const [d, m] = ['.side [aria-label="更多"]', '.context'].map((s) => $(s).getBoundingClientRect())
+      ok(
+        'nor in the smallest window, where it goes beside the button',
+        d.top - m.height < 8 && d.bottom + m.height > innerHeight - 8 && m.right <= d.left,
+        `${[m.left, m.right, m.top, m.bottom, d.left, d.top, d.bottom].map(Math.round)}`,
+      )
+      ok('and all of it is in the window', m.left >= 0 && m.top >= 0 && m.bottom <= innerHeight)
+      await shot('104-menu-beside-its-button')
+      key('Escape')
+      await until('menu closed', () => !$('.context'))
+      document.documentElement.classList.replace('win', 'mac')
+      await call('size', { w: 1296, h: 776 })
+      await wait(500)
       const place = () => JSON.stringify(middle($('.frame')))
       const [was, [fx, fy]] = [place(), middle($('.frame'))]
       point('pointerdown', $('.frame'), fx, fy, { ctrlKey: true })

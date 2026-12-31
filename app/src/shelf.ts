@@ -71,19 +71,21 @@ export function go(to: Page, id: number | null = null) {
   choose([])
 }
 /**
- * Takes the selection away for an action on it, or moves it on to `next`. If the action fails, the result chooses the same
- * again, unless the user has moved on. It returns whether anything is chosen again.
+ * Takes the selection away for an action on it, or moves it on to `next`, which the big picture view then shows. If the
+ * action fails, the result puts back what was chosen and shown, unless the user has moved on.
  */
 export function lift(next: number[] = []) {
-  const now = () => `${page.value} ${album.value} ${chosen.value}`
-  const ids = chosen.value
+  const now = () => `${page.value} ${album.value} ${big.value} ${chosen.value}`
+  const [ids, open] = [chosen.value, big.value]
   choose(next)
+  big.value = open && next.length > 0
   const left = now()
   return () => {
-    if (now() !== left) return false
+    if (now() !== left) return
     choose(ids.filter((id) => tiles.value.has(id)))
+    // Before pruning, which leaves alone what the big picture view shows
+    big.value = open && chosen.value.length > 0
     prune()
-    return chosen.value.length > 0
   }
 }
 export const broken = shallowRef<Fail | null>(null)
