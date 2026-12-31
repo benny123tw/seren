@@ -10,7 +10,7 @@ pnpm install
 pnpm app
 ```
 
-The first build takes a minute or two. This is the real app: on opening it adds each screen's current wallpaper to the new library, **selecting a picture and pressing Enter really changes the wallpaper** (press Undo (復原) or ⌘Z to change it back), and **try-on really changes it too**; press Esc to change it back. **Clicking a picture in the strip on the Desktop page changes it right away**. **Pressing Move to Trash (移到垃圾桶) on the Tidy page really puts files in the trash** (press Undo or ⌘Z to put them back). **An album hung on a screen changes pictures on its own**; if you don't want that, press Pause rotation (暫停輪播) on the album page. If the wallpaper was a dynamic or aerial one, only a still picture can be restored. Apart from that, original files are never moved or renamed. If the current wallpaper is in Documents, macOS may first ask whether it can be read.
+The first build takes a minute or two. This is the real app: on opening it adds each screen's current wallpaper to the new library, **selecting a picture and pressing Enter really changes the wallpaper** (press Undo (復原) or ⌘Z to change it back), and **try-on really changes it too**; press Esc to change it back. **Clicking a picture in the strip on the Desktop page changes it right away**. **Move to Trash (移到垃圾桶) really puts files in the trash**, in the library at once and on the Tidy page after you confirm (press Undo or ⌘Z to put them back). **An album hung on a screen changes pictures on its own**; if you don't want that, press Pause rotation (暫停輪播) on the album page. If the wallpaper was a dynamic or aerial one, only a still picture can be restored. Apart from that, original files are never moved or renamed. If the current wallpaper is in Documents, macOS may first ask whether it can be read.
 
 The library is in `~/Library/Application Support/studio.benny.seren.next`; set `SEREN_LIBRARY` to put it elsewhere.
 
@@ -25,7 +25,9 @@ The library is in `~/Library/Application Support/studio.benny.seren.next`; set `
 - Drag the crop box to adjust what is kept; double-click to go back to the center. Each picture remembers one position, shared by all screens; if the picture is on the desktop now, the desktop is re-cropped as soon as you release the mouse.
 - Try-on (試看, ⌘T): the main window goes away and a small panel stays at the bottom of the desktop. ←→ changes picture, Enter keeps it, Esc restores the original. Closing the panel or quitting the app also restores it, and after a crash it is restored on the next launch.
 
-- Multiple selection: ⌘ (Ctrl on Windows) or Shift plus click, ⌘A selects all. Then you can start a rotation on the chosen screen (Enter), or add to an album (⌘L).
+- Multiple selection: ⌘ (Ctrl on Windows) or Shift plus click, ⌘A selects all. Then you can start a rotation on the chosen screen (Enter), add to an album (⌘L), or move them to the trash (⌘⌫, Delete on Windows).
+- Context menu: right-click a picture on the wall or in the big-picture view, or press "⋯" in the big-picture view. It hangs the picture on any screen or on all of them (⇧Enter), shows the file in Finder (⌘R), copies the picture (⌘C), and moves it to the trash. Right-clicking one of several selected pictures acts on all of them. On macOS the Picture (圖片) menu has the same actions.
+- Trashing from the library asks nothing first, because it can be undone. A picture that is on the desktop stays there. In the big-picture view, the next picture takes its place. Inside an album on Windows, Delete removes the picture from the album, so use the context menu to trash it.
 - Albums (合輯, ⌘2; the library is ⌘1): ⌘N makes a new one, or drag files onto the album page. Click the name to change it; the sentence below decides how often it changes, whether it goes in order, whether only dark pictures are picked at night, and which screens it is on. Everything underlined can be clicked.
 - Drag pictures within an album to reorder them; ⌫ removes from the album and the picture stays in the library. When an album is deleted, the screen keeps its current picture. Adding, removing, reordering, deleting and starting a rotation can be undone, only the latest one.
 - Desktop (桌面, ⌘3): draws each screen at its real size and position, with what is on it now. Click a screen, then a picture in the strip below to hang it. A screen with an album can move on to the next picture.
@@ -41,6 +43,7 @@ The library is in `~/Library/Application Support/studio.benny.seren.next`; set `
 - Wallpaper folders: removing one only stops listing it; files are untouched and it can be undone. Each folder can take only pictures that are wide enough; ones already in the library that are too narrow are removed too, except those in an album or currently on screen.
 - Start at login (登入時啟動): no window pops up after login, only an icon in the menu bar (system tray on Windows), and the Dock icon appears only once the main window is opened. The first time, macOS notifies you that a background item was added. It does not work in the development build started with `pnpm app`.
 - Menu bar icon: click it to open a popover showing what is on each screen now, without bringing up the main window. Click a screen and the buttons below act on it: next picture, never show this one again, show it in the library.
+- ⌥⌘S (Ctrl+Alt+S on Windows) opens Seren from any app while the icon is there. If another app already has these keys, Windows refuses them, and the popover then does not show them.
 - Pause (暫停, in the popover, and also in "⋯" on Windows) stops rotation on all screens together. When you press Resume (繼續), if the album on the chosen screen is paused itself, it is resumed too.
 - Never show again (這張以後別再出現): rotation no longer picks it; the picture stays in the library and albums. It can be undone directly until the popover closes; later, press Let it show again (讓它再出現) in the big-picture view.
 - Rotation runs only while the app is open. Closing the window only hides it, and pictures keep changing while the icon is there; it stops only with ⌘Q on macOS, or Quit Seren (結束 Seren) in the popover. For an album that picks only dark pictures at night, pressing Next picture (換下一張) yourself switches to a light one if there is no other dark one. A missed change is made up on the next launch. On battery it holds off and catches up when power is connected.
@@ -52,6 +55,7 @@ The library is in `~/Library/Application Support/studio.benny.seren.next`; set `
 | `src/wall.ts`, `src/layout.ts` | The photo wall itself. Bypasses Vue and keeps only the pictures near the viewport |
 | `src/shelf.ts` | State shared across the interface |
 | `src/albums.ts`, `src/Albums.vue`, `src/Head.vue`, `src/Into.vue` | Albums: available actions, the list, the album page header, the add-to-album popup |
+| `src/pictures.ts`, `src/Context.vue` | What can be done to the selected pictures: trash, copy, show in Finder; and the context menu |
 | `src/desk.ts`, `src/Desktop.vue`, `src/Reel.vue` | Desktop page: changing wallpaper and undo, the three hanging modes, the picture strip |
 | `src/tidy.ts`, `src/Tidy.vue` | Tidy page: what has been chosen, undoing one step at a time, the three tabs |
 | `src/settings.ts`, `src/Settings.vue`, `src/Prefs.vue` | Settings: available actions, the three groups of settings, the macOS settings window |
@@ -65,8 +69,10 @@ The library is in `~/Library/Application Support/studio.benny.seren.next`; set `
 | `src-tauri/src/albums.rs` | Albums and the resident rotation, likewise |
 | `src-tauri/src/tidy.rs` | The Tidy page's queries, trashing and finding files again, likewise |
 | `src-tauri/src/prefs.rs` | Settings window, folders, start at login |
+| `src-tauri/src/summon.rs` | The global shortcut that opens Seren |
+| `src-tauri/src/clip.rs` | Copying a picture to the clipboard |
 | `src-tauri/icons/` | Icons. `Seren.icon` is the layered macOS icon, compiled automatically when bundling; it needs Xcode 26, and without it only `icon.icns` is used. Don't regenerate with `tauri icon`: macOS would put the small icons in a gray box. The menu bar uses `menubar.png`, the Windows system tray uses `icon.ico` |
-| `src-tauri/src/probe.rs`, `probe/` | For the automated checks; not compiled into release builds. The desktop, trash and start at login are all fake |
+| `src-tauri/src/probe.rs`, `probe/` | For the automated checks; not compiled into release builds. The desktop, trash, clipboard and start at login are all fake |
 
 ## Checks
 
@@ -107,8 +113,6 @@ On macOS, a normal window that receives keyboard input activates the whole app, 
 
 ## Not done yet
 
-Trashing directly from the library and a context menu: the core has both, the interface is not wired up yet. The global shortcut from the design (⌥⌘S) that opens Seren is not done either.
-
 If Seren is turned off under Login Items in System Settings, the macOS settings window can't tell and still shows it as on.
 
 "Apply to all Spaces (套用到所有空間)" is on by default: when you switch Spaces, the picture Seren hung is put back. So if you change the wallpaper yourself in System Settings while Seren is open, it is changed back after you switch Spaces; if you don't want that, turn off "Reapply the picture when switching Spaces (切換空間時補上同一張)" in settings. Changes made while Seren is closed are not, unless on macOS you happen to change back to the picture from before Seren hung one.
@@ -120,8 +124,10 @@ If Seren is turned off under Login Items in System Settings, the macOS settings 
 - Try-on has been run only once on the real desktop (one screen, one picture, Esc to restore), and the wallpaper and system settings returned to how they were. Changing repeatedly, keeping, undo, restoring when the panel closes or the app quits, and hanging directly from the wall have only been tested with the fake desktop.
 - Rotation has been tried only once on the real desktop (one screen, a built-in system picture): hanging an album, moving to the next picture when due, undo; the wallpaper and system settings returned to how they were. "When due" was done by moving the last change time two hours earlier, not by actually waiting. Changing after wake, restoring on Space switch and changing while the window is hidden have not been tried on the real desktop.
 - Same on all, spanning one picture, the screen gap and the desktop following the crop drag have only been tested with the fake desktop. The span crop was computed on 2026-12-29 from two real screens (built-in Retina and a 27-inch external): both had the same scale, a 16 mm gap and no height difference; but the two screens are too far apart to tell by eye whether the seam lines up. Actually setting it as wallpaper has not been tried.
-- Tidy page: files were only moved to a fake trash. A disconnected drive was simulated by renaming the folder, and the window for choosing a new location is fake too.
+- Trashing, from the library and the Tidy page: files were only moved to a fake trash. A disconnected drive was simulated by renaming the folder, and the window for choosing a new location is fake too.
 - Menu bar icon: tested by sending simulated mouse events to the icon, and confirmed that the system records "clicking the popover does not activate the app". With another app in front and in full screen, measured with a separately written small app: focus is not stolen, and switching apps closes the popover. Clicking elsewhere with a real mouse, and menu bars on several screens, have not been tried.
+- The global shortcut: tested by sending the app the event that macOS sends for these keys. Really pressing them, and Windows, have not been tried.
+- Copying a picture: a test puts one on the real clipboard and reads it back, but only on GitHub Actions, so that it never replaces what you last copied. Pasting into another app has not been tried.
 - The Windows system tray, and opening Seren again after closing the window, are only type-checked.
 - Start at login: only confirmed that the written file has the right format and that launching with the same argument pops up no window. Not yet tried by actually logging out and in.
 - Really dragging files from Finder into an album: tested with a simulated drop.
