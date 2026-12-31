@@ -1,11 +1,10 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue'
 import { largeFor, mac, thumb, tierFor, weigh, type Lost, type Tile } from './api'
-import { every } from './desk'
+import { BIN, every } from './desk'
 import { albums, screens, tidy, tiles } from './shelf'
 import { sizeOf } from './size'
 import {
-  BIN,
   duel,
   duels,
   find,

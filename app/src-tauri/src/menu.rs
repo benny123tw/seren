@@ -52,12 +52,17 @@ pub fn set(app: &AppHandle) -> tauri::Result<()> {
                 "圖片",
                 true,
                 &[
-                    // Space and ↩ can't be menu shortcuts, they would steal typing, so the interface listens for them itself
+                    // Space, ↩, ⌘C and ⌘⌫ can't be shortcuts here, they would steal typing, so the interface listens for them itself
                     &MenuItem::with_id(app, "big", "看大圖", true, None::<&str>)?,
                     &own("try", "在真的桌面上試看", "Cmd+T")?,
                     &MenuItem::with_id(app, "hang", "掛到選定的螢幕", true, None::<&str>)?,
+                    &MenuItem::with_id(app, "each", "掛到每一個螢幕", true, None::<&str>)?,
                     &line()?,
                     &own("into", "加入合輯…", "Cmd+L")?,
+                    &own("reveal", "在 Finder 中顯示", "Cmd+R")?,
+                    &MenuItem::with_id(app, "copy", "拷貝圖片", true, None::<&str>)?,
+                    &line()?,
+                    &MenuItem::with_id(app, "trash", "移到垃圾桶", true, None::<&str>)?,
                 ],
             )?,
             &Submenu::with_items(app, "視窗", true, &[&Std::minimize(app, Some("縮到最小"))?, &Std::maximize(app, Some("縮放"))?])?,
@@ -67,6 +72,11 @@ pub fn set(app: &AppHandle) -> tauri::Result<()> {
     app.on_menu_event(|app, e| {
         // ⌘Z in the settings window should undo a setting, not the half-made picks in the main window
         let there = app.get_webview_window(crate::prefs::WINDOW).is_some_and(|w| w.is_focused().unwrap_or(false));
+        // The main window keeps its selection when it is closed. Show what would be trashed instead of trashing it unseen
+        if e.id() == "trash" && app.get_webview_window("main").is_some_and(|w| !w.is_visible().unwrap_or(true)) {
+            let _ = crate::emerge(app);
+            return;
+        }
         let _ = app.emit(if there { "settings-menu" } else { "menu" }, e.id().as_ref());
     });
     Ok(())

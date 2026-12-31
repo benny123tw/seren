@@ -11,6 +11,7 @@
 #   ./check.sh PICTURES tray     really clicks the menu bar icon and walks through the popover. Run tour first too; deletes the test albums
 #   ./check.sh PICTURES tidy     every action on the tidy page. Makes its own pictures and library, fake trash; files in PICTURES are untouched
 #   ./check.sh PICTURES prefs    every setting, then open at login and the Windows settings page. Makes its own pictures and library; start at login is not really changed
+#   ./check.sh PICTURES menu     the context menu, trashing from the library, copying, and the global shortcut. Makes its own pictures and library, fake trash and clipboard
 #   ./check.sh PICTURES full     try-on while the main window is full screen; switches Spaces
 #   ./check.sh PICTURES speed    measures how smooth scrolling and resizing are. Run tour first too, and compile nothing else meanwhile
 #   ./check.sh PICTURES look     screenshots only. NAME is the file name, WIN=1 shows the Windows look, THEME=dark or light, FINDER=true opens search, BIG=true opens the big picture view, ALBUMS=true shows albums, DESK=true the desktop page, TIDY=true the tidy page (run tidy with the same OUT first)
@@ -64,6 +65,14 @@ furnish() {
   for n in 1 2 3; do draw "${pic[$((n + 8))]}" 900 "downloads/narrow$n.jpg" prefs; done
   for n in 0 12; do draw "${pic[$n]}" 2000 "new/$n.jpg" prefs; done
 }
+# Trashing moves files, so these are copies.
+spare() {
+  local n=0
+  while read -r f; do
+    n=$((n + 1))
+    draw "$f" 2400 "$n.jpg" menu
+  done < <(images | awk 'NR % 53 == 9' | head -8)
+}
 once() {
   local run=$1
   {
@@ -99,6 +108,15 @@ for run in "${@:-tour}"; do
     once quiet
     mv "$out/prefs/moved-away" "$out/prefs/downloads"
     WIN=1 once page
+    continue
+  fi
+  if [ "$run" = menu ]; then
+    export SEREN_LIBRARY="$out/menu-library"
+    [ ! -d "$SEREN_LIBRARY" ] || { echo "menu needs a new OUT"; exit 1; }
+    spare
+    total=11 once menu
+    [ "$(find "$out/menu" -type f | wc -l | tr -d ' ')" = 8 ] && echo "ok   every trashed file is back in place after undo" || { echo "FAIL some files did not come back"; exit 1; }
+    grep -q '^2400 x [0-9]*, [0-9]* bytes$' "$out/menu-library.clip" && echo "ok   the whole picture was copied: $(cat "$out/menu-library.clip")" || { echo "FAIL the picture was not copied"; exit 1; }
     continue
   fi
   [ "$run" != turn ] || sqlite3 "$SEREN_LIBRARY/library.sqlite" 'UPDATE album SET turned = turned - 7200000'

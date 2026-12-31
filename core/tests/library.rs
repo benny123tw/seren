@@ -586,6 +586,17 @@ fn large_pictures_are_shrunk_but_never_blown_up() {
 }
 
 #[test]
+fn a_picture_is_copied_whole_and_opaque() {
+    let l = lab();
+    let img = photo(3, 1200, 800);
+    let (w, h, bytes) = render::pixels(&l.save("big.png", &img)).unwrap();
+    assert_eq!((w, h), (1200, 800));
+    let want = image::DynamicImage::from(img).into_rgba8().into_raw();
+    // The system may round a color differently
+    assert!(bytes.len() == want.len() && bytes.iter().zip(&want).all(|(a, b)| a.abs_diff(*b) <= 2));
+}
+
+#[test]
 fn the_library_never_takes_in_its_own_files() {
     let l = lab();
     let root = l.pics.parent().unwrap();

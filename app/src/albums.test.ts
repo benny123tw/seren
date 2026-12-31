@@ -2,6 +2,7 @@ import { expect, test, vi } from 'vitest'
 
 const desk = vi.hoisted(() => ({ on: {} as Record<string, number | null>, fail: false }))
 vi.mock('./api', () => ({
+  mac: true,
   api: {
     albumSpin: async (id: number, displays: string[]) => {
       await new Promise((r) => setTimeout(r, 5))

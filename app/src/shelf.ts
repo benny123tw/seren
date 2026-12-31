@@ -44,6 +44,8 @@ export const size = saved<number>('size', 2, (v) => v in SIZES)
 export const target = saved<string>('target', '', () => true)
 export const picked = ref<number | null>(null)
 export const big = ref(false)
+/** The search field is open. What an input method is still composing is not in `filter` yet. */
+export const seeking = ref(false)
 export const fits = shallowRef<Fit[]>([])
 export const tidy = shallowRef<Tidy>({ twins: [], small: [], frame: null, lost: [], about: {} })
 export const trying = ref(false)
@@ -70,14 +72,22 @@ export function go(to: Page, id: number | null = null) {
   big.value = false
   choose([])
 }
-/** Takes the selection away for an action on it. If that fails, the result chooses the same again, unless the user has moved on. */
-export function lift() {
-  const [ids, at] = [chosen.value, `${page.value} ${album.value}`]
-  choose([])
+/**
+ * Takes the selection away for an action on it, or moves it on to `next`, which the big picture view then shows. If the
+ * action fails, the result puts back what was chosen and shown, unless the user has moved on.
+ */
+export function lift(next: number[] = []) {
+  const now = () => `${page.value} ${album.value} ${big.value} ${chosen.value}`
+  const [ids, open, sought] = [chosen.value, big.value, JSON.stringify(filter)]
+  choose(next)
+  big.value = open && next.length > 0
+  const left = now()
   return () => {
-    if (chosen.value.length || at !== `${page.value} ${album.value}`) return
-    const shown = new Set(list.value.map((t) => t.id))
-    choose(ids.filter((id) => shown.has(id)))
+    if (now() !== left) return
+    choose(ids.filter((id) => tiles.value.has(id)))
+    // Not over a new search. And before pruning, which leaves alone what the big picture view shows
+    big.value = open && chosen.value.length > 0 && !seeking.value && JSON.stringify(filter) === sought
+    prune()
   }
 }
 export const broken = shallowRef<Fail | null>(null)
@@ -122,6 +132,15 @@ export const list = computed(() =>
     (id) => tiles.value.get(id) ?? [],
   ),
 )
+
+/** What the wall no longer shows is no longer chosen, or the next action would be about pictures nobody sees. */
+function prune() {
+  if (big.value || !chosen.value.length || (page.value !== 'library' && !opened.value)) return
+  const shown = new Set(list.value.map((t) => t.id))
+  const left = chosen.value.filter((id) => shown.has(id))
+  if (left.length < chosen.value.length) choose(left)
+}
+watch([list, big], prune)
 
 export const empty = computed(
   () =>

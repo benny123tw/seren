@@ -6,8 +6,10 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useTem
 import { api, mac, thumb, type Goal, type Tile } from './api'
 import { follow } from './color'
 import Console from './Console.vue'
+import Context from './Context.vue'
 import { halt, halted, hang, lookSettings, undo } from './desk'
 import { back, untidy } from './tidy'
+import { copy, each, reveal, trash } from './pictures'
 import Desktop from './Desktop.vue'
 import Detail from './Detail.vue'
 import Finder from './Finder.vue'
@@ -133,6 +135,9 @@ onBeforeUnmount(() => wall?.destroy())
 
 let grab: { tile: Tile; x: number; y: number; more: boolean } | null = null
 let slot: number | null = null
+/** Whether a key came last, not a mouse button. A menu asked for by the keyboard does not say so itself. */
+let keyed = false
+const track = (e: Event) => (keyed = e.type === 'keydown')
 function down(e: PointerEvent) {
   if (e.button || (e.target as Element).closest('.head :is(button, input)')) return
   box.value!.focus({ preventScroll: true })
@@ -142,6 +147,33 @@ function down(e: PointerEvent) {
   if (!tile) return more ? undefined : choose([])
   grab = { tile, x: e.clientX, y: e.clientY, more }
   box.value!.setPointerCapture(e.pointerId)
+}
+const context = shallowRef<{ x: number; y: number; above?: number } | null>(null)
+// Its items are about what is chosen, so it goes away as soon as that changes
+watch([chosen, page, album, big, filing, trying], () => (context.value = null), { flush: 'sync' })
+function ask(e: MouseEvent) {
+  if ((e.target as Element).closest('.head input')) return
+  e.preventDefault()
+  // A Mac sends ⌃ plus click as a left press first
+  const dragged = drag.value
+  drop()
+  if (dragged) return
+  // Asked for by the keyboard it is about what is chosen, wherever the event says it comes from
+  if (keyed) {
+    const id = chosen.value.at(-1)
+    if (id === undefined) return
+    wall!.reveal(id)
+    context.value = wall!.spot(id)
+    return
+  }
+  const tile = wall!.at(e.clientX, e.clientY)
+  if (!tile) return
+  if (!chosen.value.includes(tile.id)) choose([tile.id])
+  context.value = { x: e.clientX, y: e.clientY }
+}
+function shut() {
+  context.value = null
+  if (!big.value) box.value?.focus({ preventScroll: true })
 }
 function move(e: PointerEvent) {
   if (!grab) return wall!.hover(wall!.at(e.clientX, e.clientY)?.id ?? -1)
@@ -250,6 +282,7 @@ const acts: Record<string, () => void> = {
     else if (!big.value && (page.value === 'library' || opened.value)) choose(list.value.map((t) => t.id))
   },
   find: async () => {
+    context.value = null
     if (page.value !== 'library') turn('library')
     big.value = false
     await nextTick()
@@ -258,6 +291,10 @@ const acts: Record<string, () => void> = {
   big: peek,
   try: tryOn,
   hang: put,
+  each,
+  reveal,
+  copy,
+  trash,
   bigger: () => zoom(1),
   smaller: () => zoom(-1),
   undo: () => (typing() ? document.execCommand('undo') : revert()),
@@ -278,7 +315,13 @@ const KEYS: Record<string, string> = {
   '-': 'smaller',
   t: 'try',
   z: 'undo',
+  r: 'reveal',
+  c: 'copy',
 }
+// On a Mac the menu bar listens for the rest. In a text field these belong to the text
+const MAC: Record<string, string> = { backspace: 'trash', c: 'copy' }
+const TEXT = ['undo', 'all', 'copy', 'trash']
+const ONCE = ['copy', 'reveal', 'trash']
 
 const more = ref(false)
 const MORE = computed<([string, string, string] | null)[]>(() => [
@@ -298,12 +341,15 @@ const onButton = (e: Event) => e.target instanceof Element && e.target.matches('
 function key(e: KeyboardEvent) {
   if (trying.value) return
   if (e.metaKey || e.ctrlKey || e.altKey) {
-    const act = !mac && e.ctrlKey && !e.altKey && KEYS[e.key.toLowerCase()]
-    if (!act || ((act === 'undo' || act === 'all') && typing())) return
+    const ours = !e.altKey && (mac ? e.metaKey && !e.ctrlKey && !e.shiftKey : e.ctrlKey)
+    const act = ours && (mac ? MAC : KEYS)[e.key.toLowerCase()]
+    if (!act || (TEXT.includes(act) && typing())) return
     e.preventDefault()
-    return acts[act]()
+    // Holding the keys down must not go through the pictures one after another, or do the same again and again
+    return e.repeat && ONCE.includes(act) ? undefined : acts[act]()
   }
   if (filing.value) return e.key === 'Escape' ? void (filing.value = false) : undefined
+  if (context.value) return e.key === 'Escape' ? shut() : undefined
   if (typing() || !wall) return
   if (e.key === 'Escape') {
     if (drag.value) drop()
@@ -315,12 +361,16 @@ function key(e: KeyboardEvent) {
     return
   } else if ((e.key === 'Backspace' || e.key === 'Delete') && opened.value && !big.value) {
     takeOut()
+  } else if (e.key === 'Delete' && !mac && !opened.value) {
+    if (!e.repeat) trash()
   } else if (e.key === ' ' && picked.value !== null && !onButton(e)) {
     e.preventDefault()
     if (!e.repeat) big.value = !big.value
   } else if (e.key === 'Enter' && chosen.value.length && !onButton(e)) {
     e.preventDefault()
-    if (!e.repeat) put()
+    if (e.repeat) return
+    if (e.shiftKey && !many.value.length) each()
+    else put()
   } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'ArrowUp' || e.key === 'ArrowDown') {
     if (document.activeElement instanceof HTMLInputElement) return
     e.preventDefault()
@@ -361,6 +411,11 @@ const offs: (() => void)[] = []
 onMounted(async () => {
   window.addEventListener('keydown', key)
   offs.push(() => window.removeEventListener('keydown', key))
+  // On Windows the menu comes with the release of the button, on a Mac with the press
+  for (const t of ['pointerdown', 'pointerup', 'keydown'] as const) {
+    window.addEventListener(t, track, true)
+    offs.push(() => window.removeEventListener(t, track, true))
+  }
   for (const t of ['gesturestart', 'gesturechange', 'gestureend'])
     box.value!.addEventListener(t, pinch as (e: Event) => void)
   // A listener that can block scrolling makes every scroll wait for the main thread. A Mac does not need it
@@ -420,6 +475,7 @@ async function jump(id: number) {
     @pointercancel="drop"
     @pointerleave="wall?.hover(-1)"
     @dblclick="twice"
+    @contextmenu="ask"
   >
     <div ref="sheet" class="sheet" role="listbox" aria-multiselectable="true" :aria-label="opened?.name ?? '圖庫'" />
     <div v-if="opened" ref="head" class="head"
@@ -487,7 +543,7 @@ async function jump(id: number) {
     </div>
   </div>
 
-  <Transition name="big"><Detail v-if="large" :tile="large" /></Transition>
+  <Transition name="big"><Detail v-if="large" :tile="large" @menu="context = $event" /></Transition>
 
   <div v-if="!large && walled" class="veil" />
   <div class="bar row" data-tauri-drag-region @wheel.passive="wheel">
@@ -604,6 +660,7 @@ async function jump(id: number) {
   /></div>
 
   <Into v-if="filing && chosen.length" />
+  <Context v-if="context" :at="context" @done="shut" />
 
   <div
     v-if="notice"

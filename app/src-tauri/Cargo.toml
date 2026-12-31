@@ -15,6 +15,7 @@ probe = []
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+arboard = "3.7"
 jiff = "1.1"
 seren-core = { path = "../../core" }
 serde = { version = "1", features = ["derive"] }
@@ -22,6 +23,7 @@ serde_json = "1"
 # The try-on panel has to be transparent on macOS so the desktop behind it shows
 tauri = { version = "2.13", features = ["macos-private-api", "tray-icon"] }
 tauri-plugin-dialog = "2"
+tauri-plugin-global-shortcut = "2.4"
 tauri-plugin-opener = "2"
 
 [target.'cfg(target_os = "macos")'.dependencies]

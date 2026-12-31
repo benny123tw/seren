@@ -2,7 +2,7 @@
 import { listen } from '@tauri-apps/api/event'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { computed, nextTick, onMounted, ref, shallowRef, useTemplateRef } from 'vue'
-import { api, type Fail, type Glance } from './api'
+import { api, mac, type Fail, type Glance } from './api'
 import { follow } from './color'
 import Screens from './Screens.vue'
 import { screen, screens, target, tiles } from './shelf'
@@ -59,6 +59,7 @@ function ban() {
   if (back) return act(() => api.unban(back.id))
   if (t && s) return act(() => api.ban(t.id, true, s.id), t)
 }
+const summons = ref(false)
 const see = (id: number | null) => api.see(id).catch(why)
 
 const root = useTemplateRef('root')
@@ -80,6 +81,7 @@ async function open() {
 }
 onMounted(async () => {
   window.addEventListener('keydown', (e) => e.key === 'Escape' && win.close())
+  api.summons().then((on) => (summons.value = on), why)
   await listen('glance', open)
   await listen('desk', () => look().catch(why))
   await listen<string>('shelf', (e) => e.payload !== win.label && look().catch(why))
@@ -111,7 +113,9 @@ onMounted(async () => {
         <span class="cut">{{ banned ? `復原，讓「${banned.name}」再出現` : '這張以後別再出現' }}</span>
       </button>
       <button :disabled="!tile" @click="see(tile!.id)"><span>在圖庫裡看這張</span></button>
-      <button @click="see(null)"><span>打開 Seren</span></button>
+      <button @click="see(null)"
+        ><span>打開 Seren</span><small v-if="summons" class="dim">{{ mac ? '⌥⌘S' : 'Ctrl+Alt+S' }}</small></button
+      >
       <button @click="api.leave()"><span>結束 Seren</span></button>
     </div>
   </div>

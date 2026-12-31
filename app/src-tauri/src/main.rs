@@ -23,12 +23,14 @@ use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WebviewWindow, Webview
 use tauri::ActivationPolicy;
 
 mod albums;
+mod clip;
 #[cfg(target_os = "macos")]
 mod menu;
 mod prefs;
 #[cfg(all(feature = "probe", target_os = "macos"))]
 mod probe;
 mod shelf;
+mod summon;
 mod tidy;
 mod tray;
 mod trial;
@@ -275,6 +277,11 @@ fn reveal(h: State<House>, image: i64) -> Reply<()> {
 }
 
 #[tauri::command(async)]
+fn copy(h: State<House>, image: i64) -> Reply<()> {
+    clip::put(seren_core::render::pixels(&at(&h)?.shelf.path(image)?)?)
+}
+
+#[tauri::command(async)]
 fn guess(h: State<House>) -> Reply<Vec<Guess>> {
     Ok(at(&h)?.shelf.guess()?)
 }
@@ -419,6 +426,7 @@ fn main() {
             #[cfg(target_os = "macos")]
             menu::set(app)?;
             tray::set(app)?;
+            summon::set(app)?;
             let window = WebviewWindowBuilder::from_config(app, &app.config().app.windows[0])?
                 .focused(!quiet)
                 .on_page_load(move |w, p| {
@@ -433,22 +441,22 @@ fn main() {
         });
     #[cfg(not(all(feature = "probe", target_os = "macos")))]
     let app = app.invoke_handler(tauri::generate_handler![
-        open, find, screens, fits, hang, hang_all, next, settings, configure, undo, detail, focus, reveal, guess, add, pause,
+        open, find, screens, fits, hang, hang_all, next, settings, configure, undo, detail, focus, reveal, copy, guess, add, pause,
         album_all, album_new, album_name, album_plan, album_add, album_remove, album_order, album_delete, album_spin,
         tidy, keep_both, toss, relink, forget,
         prefs::folders, prefs::narrow, prefs::login_on, prefs::login_set, prefs::prefs,
-        tray::tray_ready, tray::glance, tray::halt, tray::ban, tray::unban, tray::see, tray::leave,
+        tray::tray_ready, tray::glance, tray::halt, tray::ban, tray::unban, tray::see, tray::leave, summon::summons,
         trial::try_start, trial::try_info, trial::try_ready, trial::try_show, trial::try_end
     ]);
     #[cfg(all(feature = "probe", target_os = "macos"))]
     let app = app.invoke_handler(tauri::generate_handler![
-        open, find, screens, fits, hang, hang_all, next, settings, configure, undo, detail, focus, reveal, guess, add, pause,
+        open, find, screens, fits, hang, hang_all, next, settings, configure, undo, detail, focus, reveal, copy, guess, add, pause,
         album_all, album_new, album_name, album_plan, album_add, album_remove, album_order, album_delete, album_spin,
         tidy, keep_both, toss, relink, forget,
         prefs::folders, prefs::narrow, prefs::login_on, prefs::login_set, prefs::prefs,
-        tray::tray_ready, tray::glance, tray::halt, tray::ban, tray::unban, tray::see, tray::leave,
+        tray::tray_ready, tray::glance, tray::halt, tray::ban, tray::unban, tray::see, tray::leave, summon::summons,
         trial::try_start, trial::try_info, trial::try_ready, trial::try_show, trial::try_end,
-        probe::snapshot, probe::fling, probe::track, probe::say, probe::quit, probe::full, probe::terminate, probe::reopen, probe::size, probe::press, probe::windows, probe::poke, probe::stance
+        probe::snapshot, probe::fling, probe::track, probe::say, probe::quit, probe::full, probe::terminate, probe::reopen, probe::size, probe::press, probe::windows, probe::poke, probe::stance, probe::chord, probe::arm, probe::strike
     ]);
     #[cfg_attr(not(target_os = "macos"), expect(unused_mut))]
     let mut app = app.build(tauri::generate_context!()).expect("failed to start");
