@@ -17,7 +17,7 @@
 #
 # Screenshots and the temporary library go in OUT, or a new temporary folder. The window stays on top and closes itself when done.
 # Build first: pnpm build && (cd src-tauri && cargo build --features probe,tauri/custom-protocol)
-set -e
+set -eo pipefail
 cd "$(dirname "$0")"
 pics=$(cd "$1" && pwd)
 shift
@@ -72,7 +72,11 @@ once() {
     cat probe/check.js
   } > "$SEREN_SCRIPT"
   echo "── $run"
-  if [ "$run" = quiet ]; then src-tauri/target/debug/seren-next --quiet; else src-tauri/target/debug/seren-next; fi
+  local app=(src-tauri/target/debug/seren-next)
+  [ "$run" != quiet ] || app+=(--quiet)
+  "${app[@]}" | tee "$out/$run.txt"
+  # The exit code only counts the failures of the window that quits
+  if grep -q '^FAIL' "$out/$run.txt"; then exit 1; fi
 }
 for run in "${@:-tour}"; do
   export SEREN_LIBRARY="$out/library"
