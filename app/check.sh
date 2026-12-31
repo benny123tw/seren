@@ -23,7 +23,8 @@ cd "$(dirname "$0")"
 pics=$(cd "$1" && pwd)
 shift
 out=${OUT:-$(mktemp -d)}
-images() { find "$pics" -type f \( -iname '*.jpg' -o -iname '*.png' -o -iname '*.heic' \) | sort; }
+# A folder that may not be read is no reason to stop
+images() { { find "$pics" -type f \( -iname '*.jpg' -o -iname '*.png' -o -iname '*.heic' \) || true; } | sort; }
 if [ ! -d "$out/wallpapers" ]; then
   mkdir -p "$out/wallpapers"
   n=0

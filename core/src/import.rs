@@ -323,7 +323,7 @@ pub(crate) fn is_image(p: &Path) -> bool {
 }
 
 /// Reading an iCloud or OneDrive file that isn't downloaded yet triggers the download, possibly several GB.
-fn in_cloud(_meta: &fs::Metadata) -> bool {
+pub fn in_cloud(_meta: &fs::Metadata) -> bool {
     #[cfg(windows)]
     {
         const OFFLINE: u32 = 0x1000;

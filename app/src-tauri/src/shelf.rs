@@ -7,11 +7,11 @@ use seren_core::{
     decode::EXTENSIONS,
     desktop::Desktop,
     display::{self, Display, Focus, Rect},
-    engine::{Before, Engine, Trashed},
+    engine::{Before, Engine, Trashed, same},
     import::{self, Control, Event, Summary},
     render,
     search::{self, Filter, Sort},
-    store::{Folder, Gone, Image, Settings, Store, Taken, Target, Wall},
+    store::{Folder, Gone, Image, Settings, Store, Taken, Target},
     trash::Bin,
 };
 use serde::{Deserialize, Serialize};
@@ -335,9 +335,8 @@ impl Shelf {
     }
 
     fn changed(&self, before: &Before) -> Result<bool> {
-        let hung = |w: &Wall| (w.target, w.file.clone());
-        let was = before.wall.as_ref().filter(|w| before.file.as_ref() == Some(&w.file));
-        Ok(was.map(hung) != self.store.wall(&before.display)?.as_ref().map(hung))
+        let was = before.wall.as_ref().filter(|w| before.file.as_ref().is_some_and(|f| same(f, &w.file)));
+        Ok(was.map(|w| w.target) != self.store.wall(&before.display)?.map(|w| w.target))
     }
 
     pub fn hang_all(&self, image: i64, span: Option<Focus>) -> Result<bool> {
@@ -637,13 +636,19 @@ impl Shelf {
         static ONE: Mutex<()> = Mutex::new(());
         let _one = hold(&ONE);
         if !file.exists() {
-            import::look(self.store, &self.original(hash)?).ok()?;
+            let path = self.original(hash)?;
+            // Scrolling past a picture must not download it
+            if import::in_cloud(&fs::metadata(&path).ok()?) {
+                return None;
+            }
+            import::look(self.store, &path).ok()?;
         }
         fs::read(&file).ok()
     }
 
     fn original(&self, hash: &str) -> Option<PathBuf> {
-        self.images.read().unwrap().iter().find(|i| i.hash == hash).map(|i| i.path.clone())
+        let ours = self.images.read().unwrap().iter().find(|i| i.hash == hash).map(|i| i.path.clone());
+        ours.or_else(|| hold(&self.strangers).iter().find(|(_, (_, look))| look.as_ref().is_some_and(|l| l.0 == hash)).map(|(p, _)| p.clone()))
     }
 }
 
@@ -665,6 +670,7 @@ pub(crate) fn plain(p: PathBuf) -> PathBuf {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+    use crate::tidy::Pile;
     use image::{Rgb, RgbImage};
     use seren_core::{color::Tone, search::Hue};
     use std::sync::Arc;
@@ -913,6 +919,35 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn hanging_the_same_again_is_noticed_when_its_file_goes_by_another_path() {
+        let b = bench();
+        for (n, c) in [("a", [200, 30, 30]), ("b", [30, 200, 30])] {
+            b.save(&format!("pics/{n}.jpg"), c);
+        }
+        b.scan(b.shelf.add(&[b.root.join("pics")], None).unwrap().unwrap());
+        let (x, y) = (b.id("a.jpg"), b.id("b.jpg"));
+        b.shelf.hang("left", y).unwrap();
+        b.shelf.hang("left", x).unwrap();
+
+        // Trashing and undoing leaves the library's own copy on the desktop
+        b.shelf.toss(&[Pile { keep: vec![], out: vec![x] }]).unwrap();
+        b.shelf.undo().unwrap();
+        assert!(!b.shelf.hang("left", x).unwrap());
+
+        // macOS spells composed characters another way than the library does
+        std::thread::sleep(Duration::from_millis(2100));
+        b.desk.set("left", &b.root.join("pics/../pics/a.jpg")).unwrap();
+        assert!(!b.shelf.hang("left", x).unwrap());
+
+        std::thread::sleep(Duration::from_millis(2100));
+        let other = b.save("elsewhere/other.jpg", [90, 90, 30]);
+        b.desk.set("left", &other).unwrap();
+        assert!(b.shelf.hang("left", x).unwrap(), "the user hung their own in between");
+        b.shelf.undo().unwrap();
+        assert_eq!(b.desk.current("left"), Some(other));
+    }
+
+    #[test]
     fn a_resolved_windows_path_reads_like_the_ones_from_elsewhere() {
         let read = |p: &str| plain(p.into());
         assert_eq!(read(r"\\?\C:\pics\a.jpg"), Path::new(r"C:\pics\a.jpg"));
@@ -962,6 +997,13 @@ pub(crate) mod tests {
         fs::remove_dir_all(b.root.join("library/thumbs")).unwrap();
         fs::remove_file(b.root.join("pics/a.jpg")).unwrap();
         assert!(b.shelf.thumb(&url).is_none());
+
+        // The desktop page also shows wallpapers that are not in the library
+        b.desk.set("left", &b.save("elsewhere/own.jpg", [30, 200, 30])).unwrap();
+        let url = format!("/{}/320", b.shelf.screens().unwrap()[0].hash.as_ref().unwrap());
+        let was = b.shelf.thumb(&url).unwrap();
+        fs::remove_dir_all(b.root.join("library/thumbs")).unwrap();
+        assert!(b.shelf.thumb(&url) == Some(was));
     }
 
     #[test]
