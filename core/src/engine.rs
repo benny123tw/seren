@@ -66,11 +66,6 @@ pub fn same(a: &Path, b: &Path) -> bool {
     a == b || real(a) == real(b)
 }
 
-/// The library's own copy, which stays on the desktop when the picture itself is trashed.
-pub fn spare(store: &Store, i: &Image) -> PathBuf {
-    store.dir().join("walls").join(&i.hash).with_extension(i.path.extension().unwrap_or_default())
-}
-
 impl Trying {
     fn on(&self, now: &Path) -> bool {
         self.files.iter().any(|f| same(f, now))
@@ -451,7 +446,8 @@ impl<'a> Engine<'a> {
         if walls.is_empty() && on.is_empty() || !i.path.exists() {
             return Ok(());
         }
-        let (dir, copy) = (self.store.dir().join("walls"), spare(self.store, i));
+        let dir = self.store.dir().join("walls");
+        let copy = dir.join(&i.hash).with_extension(i.path.extension().unwrap_or_default());
         fs::create_dir_all(&dir).at(&dir)?;
         fs::copy(&i.path, &copy).at(&copy)?;
         for d in on.iter().filter(|d| !self.tried(d)) {

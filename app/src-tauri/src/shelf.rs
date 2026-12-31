@@ -7,7 +7,7 @@ use seren_core::{
     decode::EXTENSIONS,
     desktop::Desktop,
     display::{self, Display, Focus, Rect},
-    engine::{Before, Engine, Trashed, same, spare},
+    engine::{Before, Engine, Trashed, same},
     import::{self, Control, Event, Summary},
     render,
     search::{self, Filter, Sort},
@@ -304,7 +304,7 @@ impl Shelf {
         if !is_image(file) {
             return None;
         }
-        let stamp = fs::metadata(file).and_then(|m| m.modified()).ok();
+        let stamp = stamp(file);
         if let Some((_, look)) = hold(&self.strangers).get(file).filter(|s| s.0 == stamp) {
             return look.clone();
         }
@@ -339,7 +339,8 @@ impl Shelf {
         let was = before.wall.as_ref().filter(|w| before.file.as_ref().is_some_and(|f| same(f, &w.file)));
         let (Some(was), Some(now)) = (was, self.store.wall(&before.display)?) else { return Ok(true) };
         let i = self.store.image(now.image)?;
-        let whole = |f: &Path| same(f, &i.path) || same(f, &spare(self.store, &i));
+        // Trashing a picture leaves a copy on the desktop, named after its content
+        let whole = |f: &Path| same(f, &i.path) || f.starts_with(self.store.dir()) && f.file_stem().is_some_and(|s| s == i.hash.as_str());
         // A file that is gone comes back as the library has the picture now
         let alike = same(&was.file, &now.file) || !was.file.exists() || whole(&was.file) && whole(&now.file);
         Ok(was.target != now.target || !alike)
@@ -656,10 +657,16 @@ impl Shelf {
     /// Every file with this content, those that need no download first.
     fn originals(&self, hash: &str) -> Vec<PathBuf> {
         let mut all: Vec<PathBuf> = self.images.read().unwrap().iter().filter(|i| i.hash == hash).map(|i| i.path.clone()).collect();
-        all.extend(hold(&self.strangers).iter().filter(|(_, (_, look))| look.as_ref().is_some_and(|l| l.0 == hash)).map(|(p, _)| p.clone()));
+        let seen: Vec<_> = hold(&self.strangers).iter().filter(|(_, (_, look))| look.as_ref().is_some_and(|l| l.0 == hash)).map(|(p, s)| (p.clone(), s.0)).collect();
+        // Those are not watched, so one may be another picture by now
+        all.extend(seen.into_iter().filter(|(p, was)| stamp(p) == *was).map(|s| s.0));
         all.sort_by_cached_key(|p| !at_hand(p));
         all
     }
+}
+
+fn stamp(p: &Path) -> Option<SystemTime> {
+    fs::metadata(p).and_then(|m| m.modified()).ok()
 }
 
 fn at_hand(p: &Path) -> bool {
@@ -948,6 +955,16 @@ pub(crate) mod tests {
         b.shelf.undo().unwrap();
         assert!(!b.shelf.hang("left", x).unwrap());
 
+        // That copy keeps its name when the picture gets another
+        b.shelf.toss(&[Pile { keep: vec![], out: vec![x] }]).unwrap();
+        b.shelf.undo().unwrap();
+        fs::rename(b.root.join("pics/a.jpg"), b.root.join("pics/a.jpeg")).unwrap();
+        b.scan(Job::default());
+        assert!(!b.shelf.hang("left", x).unwrap());
+        fs::rename(b.root.join("pics/a.jpeg"), b.root.join("pics/a.jpg")).unwrap();
+        b.scan(Job::default());
+        assert!(!b.shelf.hang("left", x).unwrap());
+
         // macOS spells composed characters another way than the library does
         std::thread::sleep(Duration::from_millis(2100));
         b.desk.set("left", &b.root.join("pics/../pics/a.jpg")).unwrap();
@@ -1051,6 +1068,13 @@ pub(crate) mod tests {
         let was = b.shelf.thumb(&url).unwrap();
         fs::remove_dir_all(b.root.join("library/thumbs")).unwrap();
         assert!(b.shelf.thumb(&url) == Some(was));
+
+        // Once its file is another picture, that one must not be shown in its place
+        let large = url.replace("/320", "/1080");
+        assert!(b.shelf.thumb(&large).is_some());
+        let own = b.save("elsewhere/own.jpg", [30, 30, 200]);
+        fs::File::options().write(true).open(own).unwrap().set_modified(SystemTime::now() + Duration::from_secs(5)).unwrap();
+        assert!(b.shelf.thumb(&large).is_none());
     }
 
     #[test]
