@@ -217,3 +217,13 @@ test('with several chosen, what takes one picture says so', () => {
   copy()
   expect(notice.value?.text).toBe('這個動作一次只能用在一張圖')
 })
+
+test('a failure does not choose what a search has hidden meanwhile', async () => {
+  back.failed = 1
+  choose([7, 8])
+  const trashed = trash()
+  back.hit = [8]
+  await search()
+  await trashed
+  expect(chosen.value).toEqual([8])
+})

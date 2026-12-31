@@ -82,6 +82,7 @@ export function lift(next: number[] = []) {
   return () => {
     if (now() !== left) return false
     choose(ids.filter((id) => tiles.value.has(id)))
+    prune()
     return chosen.value.length > 0
   }
 }
@@ -129,12 +130,13 @@ export const list = computed(() =>
 )
 
 /** What the wall no longer shows is no longer chosen, or the next action would be about pictures nobody sees. */
-watch([list, big], () => {
+function prune() {
   if (big.value || !chosen.value.length || (page.value !== 'library' && !opened.value)) return
   const shown = new Set(list.value.map((t) => t.id))
   const left = chosen.value.filter((id) => shown.has(id))
   if (left.length < chosen.value.length) choose(left)
-})
+}
+watch([list, big], prune)
 
 export const empty = computed(
   () =>
