@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import { computed, ref, useTemplateRef } from 'vue'
+import { computed, onBeforeUnmount, useTemplateRef } from 'vue'
 import { composing, mac, type Tone } from './api'
 import { HUES, hueColor } from './color'
-import { filter, filtering, found, screens, tiles } from './shelf'
+import { filter, filtering, found, screens, seeking as open, tiles } from './shelf'
 
-const open = ref(false)
+onBeforeUnmount(() => (open.value = false))
 const input = useTemplateRef('input')
 defineExpose({ focus: () => input.value?.focus() })
 

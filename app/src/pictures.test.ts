@@ -46,7 +46,8 @@ vi.mock('./api', () => ({
 
 const { filing } = await import('./albums')
 const { copy, each, trash } = await import('./pictures')
-const { big, choose, chosen, clearFilter, filter, go, load, notice, outdated, say, search } = await import('./shelf')
+const { big, choose, chosen, clearFilter, filter, go, load, notice, outdated, say, search, seeking } =
+  await import('./shelf')
 
 beforeEach(async () => {
   Object.assign(back, back.fresh())
@@ -263,4 +264,17 @@ test('a failure does not open the picture again over a new search', async () => 
   await search()
   await trashed
   expect([chosen.value, big.value]).toEqual([[], false])
+})
+
+test('a failure does not open the picture again while someone is about to search', async () => {
+  back.failed = 1
+  back.hit = [7]
+  await search()
+  choose([7])
+  big.value = true
+  const trashed = trash()
+  seeking.value = true
+  await trashed
+  seeking.value = false
+  expect([chosen.value, big.value]).toEqual([[7], false])
 })

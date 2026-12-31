@@ -44,6 +44,8 @@ export const size = saved<number>('size', 2, (v) => v in SIZES)
 export const target = saved<string>('target', '', () => true)
 export const picked = ref<number | null>(null)
 export const big = ref(false)
+/** The search field is open. What an input method is still composing is not in `filter` yet. */
+export const seeking = ref(false)
 export const fits = shallowRef<Fit[]>([])
 export const tidy = shallowRef<Tidy>({ twins: [], small: [], frame: null, lost: [], about: {} })
 export const trying = ref(false)
@@ -84,7 +86,7 @@ export function lift(next: number[] = []) {
     if (now() !== left) return
     choose(ids.filter((id) => tiles.value.has(id)))
     // Not over a new search. And before pruning, which leaves alone what the big picture view shows
-    big.value = open && chosen.value.length > 0 && JSON.stringify(filter) === sought
+    big.value = open && chosen.value.length > 0 && !seeking.value && JSON.stringify(filter) === sought
     prune()
   }
 }
