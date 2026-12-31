@@ -204,19 +204,19 @@ fn album_new(w: WebviewWindow, h: State<House>, images: Vec<i64>, display: Optio
 }
 
 #[tauri::command(async)]
-fn album_name(w: WebviewWindow, h: State<House>, album: i64, name: String) -> Reply<()> {
-    at(&h)?.shelf.name_album(album, &name)?;
+fn album_name(w: WebviewWindow, h: State<House>, album: i64, name: String) -> Reply<bool> {
+    let settled = at(&h)?.shelf.name_album(album, &name)?;
     tell(&w);
-    Ok(())
+    Ok(settled)
 }
 
 #[tauri::command(async)]
-fn album_plan(w: WebviewWindow, h: State<House>, album: i64, plan: Plan) -> Reply<()> {
+fn album_plan(w: WebviewWindow, h: State<House>, album: i64, plan: Plan) -> Reply<bool> {
     let h = at(&h)?;
-    h.shelf.plan_album(album, plan)?;
+    let settled = h.shelf.plan_album(album, plan)?;
     h.changed();
     tell(&w);
-    Ok(())
+    Ok(settled)
 }
 
 #[tauri::command(async)]

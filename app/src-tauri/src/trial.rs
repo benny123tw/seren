@@ -51,6 +51,8 @@ pub struct Info {
 struct Tried {
     image: i64,
     kept: bool,
+    /// False when what was kept had been up before the try-on.
+    changed: bool,
     fail: Option<Fail>,
 }
 
@@ -148,9 +150,7 @@ fn end(app: &AppHandle, keep: bool) -> Reply<()> {
     let shelf = &at(&h)?.shelf;
     let _turn = trial.turn();
     let Some(image) = trial.now().as_ref().map(|n| n.image) else { return Ok(()) };
-    if keep {
-        shelf.try_keep(image)?;
-    }
+    let changed = keep && shelf.try_keep(image)?;
     let Some(now) = trial.now().take() else { return Ok(()) };
     let fail = if keep { None } else { shelf.try_back().err().map(Fail::from) };
     at(&h)?.changed();
@@ -160,7 +160,7 @@ fn end(app: &AppHandle, keep: bool) -> Reply<()> {
             let _ = w.set_fullscreen(true);
         }
     }
-    let _ = app.emit("tried", Tried { image, kept: keep, fail });
+    let _ = app.emit("tried", Tried { image, kept: keep, changed, fail });
     if let Some(p) = app.get_webview_window(PANEL) {
         let _ = p.destroy();
     }

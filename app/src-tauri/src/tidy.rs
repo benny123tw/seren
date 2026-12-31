@@ -117,7 +117,7 @@ impl Shelf {
     pub fn toss(&self, piles: &[Pile]) -> Result<Tossed> {
         let mut last = hold(&self.undo);
         // If the kept one has gone missing, trashing the other versions would leave none
-        let lost = |p: &Pile| p.keep.first().and_then(|k| self.store.image(*k).map_or_else(Some, |i| (!i.path.exists()).then_some(Error::Missing(i.path))));
+        let lost = |p: &Pile| p.keep.first().and_then(|k| self.store.image(*k).map_or_else(Some, |i| (!i.path.is_file()).then_some(Error::Missing(i.path))));
         let (safe, risky): (Vec<&Pile>, Vec<&Pile>) = piles.iter().partition(|p| lost(p).is_none());
         let out: Vec<i64> = safe.iter().flat_map(|p| p.out.iter().copied()).collect();
         let albums = self.store.albums()?.into_iter().map(|a| Ok((a.id, self.store.album_images(a.id)?))).collect::<Result<Vec<_>>>()?;
@@ -318,6 +318,22 @@ mod tests {
         assert_eq!((r.done, r.failed, r.why.unwrap().code), (1, 2, "missing"));
         assert!(b.root.join("pics/medium.png").exists() && b.root.join("pics/small.png").exists());
         assert!(b.shelf.undo().unwrap() && b.root.join("pics/tiny.png").exists());
+    }
+
+    #[test]
+    fn a_folder_that_took_the_name_of_a_picture_is_never_tossed() {
+        let (b, [big, mid, _, _, tiny]) = five();
+        for n in ["large.png", "tiny.png"] {
+            let p = b.root.join("pics").join(n);
+            fs::remove_file(&p).unwrap();
+            fs::create_dir(&p).unwrap();
+            fs::write(p.join("diary.txt"), "someone else's file").unwrap();
+        }
+        let r = b.shelf.toss(&[Pile { keep: vec![], out: vec![tiny] }, Pile { keep: vec![big], out: vec![mid] }]).unwrap();
+        assert_eq!((r.done, r.failed, r.why.unwrap().code), (0, 2, "missing"));
+        assert!(b.root.join("pics/tiny.png/diary.txt").exists() && b.root.join("pics/medium.png").exists());
+        b.scan(Job::default());
+        assert_eq!((b.shelf.tidy().unwrap().lost.len(), b.shelf.tiles().len()), (2, 3));
     }
 
     #[test]

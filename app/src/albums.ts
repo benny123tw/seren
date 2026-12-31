@@ -1,7 +1,7 @@
 import { ref } from 'vue'
 import { api, type Plan, type Screen } from './api'
 import { act } from './desk'
-import { album, albums, choose, chosen, go, lift, many, opened, refresh, screen, screens } from './shelf'
+import { album, albums, choose, chosen, go, lift, many, notice, opened, refresh, screen, screens } from './shelf'
 
 export const lit = ref<number | null>(null)
 export const filing = ref(false)
@@ -75,8 +75,13 @@ export function order(ids: number[]) {
   )
 }
 
-export const rename = (id: number, name: string) => act(() => api.albumName(id, name))
-export const plan = (id: number, change: Partial<Plan>) => act(() => api.albumPlan(id, change))
+/** Working on a new album keeps it. An undo still on offer for making it would do nothing. */
+const settle = (work: () => Promise<boolean>) =>
+  act(async () => {
+    if ((await work()) && notice.value?.undo) notice.value = null
+  })
+export const rename = (id: number, name: string) => settle(() => api.albumName(id, name))
+export const plan = (id: number, change: Partial<Plan>) => settle(() => api.albumPlan(id, change))
 
 export async function drop() {
   const a = opened.value
