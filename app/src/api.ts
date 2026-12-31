@@ -154,6 +154,9 @@ export const thumb = (hash: string, tier: number) => `${base}${hash}/${tier}`
 
 export const mac = (window.SEREN_OS ?? (navigator.userAgent.includes('Windows') ? 'win' : 'mac')) === 'mac'
 
+/** The key that ends an input method composition belongs to the input method. In macOS WebKit only its code tells. */
+export const composing = (e: KeyboardEvent) => e.isComposing || e.keyCode === 229
+
 export const weigh = (n: number) =>
   n < 1e6 ? `${Math.max(1, Math.round(n / 1e3)).toLocaleString()} KB` : `${(n / 1e6).toFixed(1)} MB`
 export const cropOf = (f: Fit) =>

@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue'
 import { drop, EVERY, names, naming, on, plan, rename, spin } from './albums'
-import type { Album } from './api'
+import { composing, type Album } from './api'
 import { configure, halted } from './desk'
 import { go, screen, screens } from './shelf'
 
@@ -41,6 +41,8 @@ async function ask() {
 }
 watch(naming, ask)
 onMounted(ask)
+// WebKit sends no blur when a menu shortcut takes the page away
+onBeforeUnmount(named)
 
 const menu = ref<{ of: 'every' | 'screens'; left: string; top: string } | null>(null)
 function open(of: 'every' | 'screens', e: MouseEvent) {
@@ -71,8 +73,8 @@ function open(of: 'every' | 'screens', e: MouseEvent) {
       spellcheck="false"
       maxlength="60"
       @blur="named"
-      @keydown.enter.stop="$event.isComposing || leave(false)"
-      @keydown.esc.stop="$event.isComposing || leave(true)"
+      @keydown.enter.stop="composing($event) || leave(false)"
+      @keydown.esc.stop="composing($event) || leave(true)"
     />
     <p class="kai plan">
       <button aria-haspopup="menu" @click="open('every', $event)">{{ every }}</button> 換一張，<button
