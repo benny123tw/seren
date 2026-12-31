@@ -627,10 +627,23 @@ impl Shelf {
             return None;
         }
         if LARGE.contains(&tier) {
-            let path = self.images.read().unwrap().iter().find(|i| i.hash == hash)?.path.clone();
-            return render::large(&path, tier).ok();
+            return render::large(&self.original(hash)?, tier).ok();
         }
-        fs::read(TIERS.contains(&tier).then(|| self.store.thumb(hash, tier))?).ok()
+        let file = TIERS.contains(&tier).then(|| self.store.thumb(hash, tier))?;
+        if let Ok(b) = fs::read(&file) {
+            return Some(b);
+        }
+        // Something cleaned the thumbnails away. One at a time, or a whole wall of originals is decoded at once
+        static ONE: Mutex<()> = Mutex::new(());
+        let _one = hold(&ONE);
+        if !file.exists() {
+            import::look(self.store, &self.original(hash)?).ok()?;
+        }
+        fs::read(&file).ok()
+    }
+
+    fn original(&self, hash: &str) -> Option<PathBuf> {
+        self.images.read().unwrap().iter().find(|i| i.hash == hash).map(|i| i.path.clone())
     }
 }
 
@@ -935,6 +948,20 @@ pub(crate) mod tests {
         let pic = b.save("single.jpg", [1, 2, 3]);
         assert_eq!(b.shelf.add(&[txt, pic.clone()], None).unwrap().unwrap().files, [pic]);
         assert!(b.shelf.folders().unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_lost_thumbnail_is_made_again() {
+        let b = bench();
+        b.save("pics/a.jpg", [200, 30, 30]);
+        b.scan(b.shelf.add(&[b.root.join("pics")], None).unwrap().unwrap());
+        let url = format!("/{}/320", b.shelf.tiles()[0].hash);
+        let was = b.shelf.thumb(&url).unwrap();
+        fs::remove_dir_all(b.root.join("library/thumbs")).unwrap();
+        assert!(b.shelf.thumb(&url) == Some(was));
+        fs::remove_dir_all(b.root.join("library/thumbs")).unwrap();
+        fs::remove_file(b.root.join("pics/a.jpg")).unwrap();
+        assert!(b.shelf.thumb(&url).is_none());
     }
 
     #[test]
