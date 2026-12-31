@@ -135,6 +135,9 @@ onBeforeUnmount(() => wall?.destroy())
 
 let grab: { tile: Tile; x: number; y: number; more: boolean } | null = null
 let slot: number | null = null
+/** Where the pointer is, also while it is over a menu. */
+let pointer = { x: -1, y: -1 }
+const track = (e: PointerEvent) => (pointer = { x: e.clientX, y: e.clientY })
 function down(e: PointerEvent) {
   if (e.button || (e.target as Element).closest('.head :is(button, input)')) return
   box.value!.focus({ preventScroll: true })
@@ -145,14 +148,24 @@ function down(e: PointerEvent) {
   grab = { tile, x: e.clientX, y: e.clientY, more }
   box.value!.setPointerCapture(e.pointerId)
 }
-const context = shallowRef<{ x: number; y: number } | null>(null)
+const context = shallowRef<{ x: number; y: number; above?: number } | null>(null)
 // Its items are about what is chosen, so it goes away as soon as that changes
 watch([chosen, page, album, big, filing, trying], () => (context.value = null), { flush: 'sync' })
 function ask(e: MouseEvent) {
   if ((e.target as Element).closest('.head input')) return
   e.preventDefault()
   // A Mac sends ⌃ plus click as a left press first
-  grab = null
+  const dragged = drag.value
+  drop()
+  if (dragged) return
+  // Asked for by the keyboard, the event comes from a corner or the middle of the wall. Then it is about what is chosen
+  if (Math.hypot(e.clientX - pointer.x, e.clientY - pointer.y) > 2) {
+    const id = chosen.value.at(-1)
+    if (id === undefined) return
+    wall!.reveal(id)
+    context.value = wall!.spot(id)
+    return
+  }
   const tile = wall!.at(e.clientX, e.clientY)
   if (!tile) return
   if (!chosen.value.includes(tile.id)) choose([tile.id])
@@ -269,6 +282,7 @@ const acts: Record<string, () => void> = {
     else if (!big.value && (page.value === 'library' || opened.value)) choose(list.value.map((t) => t.id))
   },
   find: async () => {
+    context.value = null
     if (page.value !== 'library') turn('library')
     big.value = false
     await nextTick()
@@ -307,6 +321,7 @@ const KEYS: Record<string, string> = {
 // On a Mac the menu bar listens for the rest. In a text field these belong to the text
 const MAC: Record<string, string> = { backspace: 'trash', c: 'copy' }
 const TEXT = ['undo', 'all', 'copy', 'trash']
+const ONCE = ['copy', 'reveal', 'trash']
 
 const more = ref(false)
 const MORE = computed<([string, string, string] | null)[]>(() => [
@@ -330,8 +345,8 @@ function key(e: KeyboardEvent) {
     const act = ours && (mac ? MAC : KEYS)[e.key.toLowerCase()]
     if (!act || (TEXT.includes(act) && typing())) return
     e.preventDefault()
-    // Holding the keys down must not go through the pictures one after another
-    return act === 'trash' && e.repeat ? undefined : acts[act]()
+    // Holding the keys down must not go through the pictures one after another, or do the same again and again
+    return e.repeat && ONCE.includes(act) ? undefined : acts[act]()
   }
   if (filing.value) return e.key === 'Escape' ? void (filing.value = false) : undefined
   if (context.value) return e.key === 'Escape' ? shut() : undefined
@@ -396,6 +411,10 @@ const offs: (() => void)[] = []
 onMounted(async () => {
   window.addEventListener('keydown', key)
   offs.push(() => window.removeEventListener('keydown', key))
+  for (const t of ['pointerdown', 'pointermove', 'pointerup'] as const) {
+    window.addEventListener(t, track, true)
+    offs.push(() => window.removeEventListener(t, track, true))
+  }
   for (const t of ['gesturestart', 'gesturechange', 'gestureend'])
     box.value!.addEventListener(t, pinch as (e: Event) => void)
   // A listener that can block scrolling makes every scroll wait for the main thread. A Mac does not need it

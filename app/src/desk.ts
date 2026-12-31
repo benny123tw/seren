@@ -77,12 +77,16 @@ export const BIN = mac ? '垃圾桶' : '資源回收筒'
 /** Returns how many went. */
 export async function toss(piles: Pile[]) {
   const n = (v: number) => v.toLocaleString()
-  const was = others()
-  const r = await act(() => api.toss(piles), undefined, load)
-  if (!r) return 0
-  const bad = r.failed ? `${n(r.failed)} 張沒辦法丟，${r.why?.message}` : ''
-  say([r.done && `${n(r.done)} 張移到${BIN}了`, bad].filter(Boolean).join('；'), r.done > 0 && was === others())
-  return r.done
+  const r = await act(
+    () => api.toss(piles),
+    ({ done, failed, why }) => {
+      const bad = failed ? `${n(failed)} 張沒辦法丟，${why?.message}` : ''
+      return [done && `${n(done)} 張移到${BIN}了`, bad].filter(Boolean).join('；')
+    },
+    load,
+    ({ done }) => done > 0,
+  )
+  return r?.done ?? 0
 }
 
 export const settings = shallowRef<Settings | null>(null)

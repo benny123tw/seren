@@ -7,7 +7,8 @@ import { walk } from './menu'
 import { copy, each, reveal, trash } from './pictures'
 import { big, many, opened, picked, screen, screens, tryOn } from './shelf'
 
-const props = defineProps<{ at: { x: number; y: number } }>()
+/** Without room below `y` the menu goes above `above`, so a double-click on its button does not land on an item. */
+const props = defineProps<{ at: { x: number; y: number; above?: number } }>()
 const emit = defineEmits<{ done: [] }>()
 
 type Item = { text: string; key?: string; go: () => unknown }
@@ -31,8 +32,9 @@ const groups = computed<Item[][]>(() => {
       { text: '在真的桌面上試看', key: mac ? '⌘T' : 'Ctrl+T', go: tryOn },
     ],
     [
-      ...screens.value.map((s) => ({
-        text: `掛到${s.name}`,
+      // On Windows, two monitors of one model have the same name
+      ...screens.value.map((s, n) => ({
+        text: mac ? `掛到${s.name}` : `掛到螢幕 ${n + 1}（${s.name}）`,
         key: s.id === screen.value?.id ? (mac ? '↩' : 'Enter') : '',
         go: () => hang(s.id, id),
       })),
@@ -56,9 +58,11 @@ const box = useTemplateRef('box')
 const spot = ref({ x: props.at.x, y: props.at.y })
 onMounted(() => {
   const { offsetWidth: w, offsetHeight: h } = box.value!
+  const { x, y, above } = props.at
+  const low = innerHeight - h - 8
   spot.value = {
-    x: Math.max(8, Math.min(props.at.x, innerWidth - w - 8)),
-    y: Math.max(8, Math.min(props.at.y, innerHeight - h - 8)),
+    x: Math.max(8, Math.min(x, innerWidth - w - 8)),
+    y: Math.max(8, y > low && above ? above - h : Math.min(y, low)),
   }
   box.value!.focus()
 })

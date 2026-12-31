@@ -7,7 +7,11 @@ pub fn put((width, height, bytes): (u32, u32, Vec<u8>)) -> Reply<()> {
         return std::fs::write(fake, format!("{width} x {height}, {} bytes", bytes.len())).map_err(trouble);
     }
     let image = ImageData { width: width as usize, height: height as usize, bytes: bytes.into() };
-    Clipboard::new().and_then(|mut c| c.set_image(image)).map_err(trouble)
+    let copy = || Clipboard::new().and_then(|mut c| c.set_image(image));
+    // The threads that run commands never end, so without a pool every copied picture stays in memory
+    #[cfg(target_os = "macos")]
+    let copy = || objc2::rc::autoreleasepool(|_| copy());
+    copy().map_err(trouble)
 }
 
 fn trouble(e: impl ToString) -> Fail {

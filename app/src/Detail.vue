@@ -8,10 +8,10 @@ import { reveal } from './pictures'
 import { fits, only, picked, screen, screens, sorry, target, tiles, tryOn } from './shelf'
 
 const props = defineProps<{ tile: Tile }>()
-const emit = defineEmits<{ menu: [at: { x: number; y: number }] }>()
+const emit = defineEmits<{ menu: [at: { x: number; y: number; above?: number }] }>()
 function more(e: MouseEvent) {
   const r = (e.currentTarget as HTMLElement).getBoundingClientRect()
-  emit('menu', { x: r.left, y: r.bottom + 6 })
+  emit('menu', { x: r.left, y: r.bottom + 6, above: r.top - 6 })
 }
 
 const view = reactive({ w: innerWidth, h: innerHeight })
@@ -101,7 +101,8 @@ const fit = computed(() => fits.value.find((f) => f.display === screen.value?.id
 
 const held = ref(false)
 function down(e: PointerEvent) {
-  if (e.button || !loose.value) return
+  // On a Mac, ⌃ plus click is a right click
+  if (e.button || (mac && e.ctrlKey) || !loose.value) return
   grab = { x: e.clientX, y: e.clientY, from: seen.value }
   held.value = true
   ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)

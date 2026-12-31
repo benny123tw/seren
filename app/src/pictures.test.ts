@@ -1,10 +1,21 @@
 import { beforeEach, expect, test, vi } from 'vitest'
+import { nextTick } from 'vue'
 import type { Pile } from './api'
 
 const back = vi.hoisted(() => {
   vi.stubGlobal('window', { addEventListener() {}, setTimeout: () => 0 })
   vi.stubGlobal('localStorage', { getItem: () => null, setItem() {} })
-  return { ids: [7, 8, 9], out: [] as number[], failed: 0, copied: [] as number[], refuse: false }
+  const fresh = () => ({
+    ids: [7, 8, 9],
+    hit: null as number[] | null,
+    screens: [] as { id: string; name: string }[],
+    out: [] as number[],
+    failed: 0,
+    copied: [] as number[],
+    refuse: false,
+    slow: 0,
+  })
+  return { ...fresh(), fresh }
 })
 vi.mock('@tauri-apps/plugin-dialog', () => ({}))
 vi.mock('@tauri-apps/api/event', () => ({}))
@@ -12,8 +23,9 @@ vi.mock('./api', () => ({
   mac: true,
   api: {
     open: async () => ({ tiles: back.ids.map((id) => ({ id })), folders: [] }),
-    find: async () => ({ all: back.ids, hit: null }),
-    screens: async () => [],
+    find: async () => ({ all: back.ids, hit: back.hit }),
+    screens: async () => back.screens,
+    hang: async () => true,
     albums: async () => [],
     tidy: async () => ({ twins: [], small: [], frame: null, lost: [], about: {} }),
     fits: async () => [],
@@ -26,16 +38,18 @@ vi.mock('./api', () => ({
     },
     copy: async (id: number) => {
       if (back.refuse) throw { code: 'clipboard', message: 'the clipboard is busy' }
+      if (id === back.slow) await new Promise((r) => setTimeout(r, 20))
       back.copied.push(id)
     },
   },
 }))
 
-const { copy, trash } = await import('./pictures')
-const { big, choose, chosen, go, load, notice, say } = await import('./shelf')
+const { filing } = await import('./albums')
+const { copy, each, trash } = await import('./pictures')
+const { big, choose, chosen, go, load, notice, outdated, say, search } = await import('./shelf')
 
 beforeEach(async () => {
-  Object.assign(back, { ids: [7, 8, 9], out: [], failed: 0, copied: [], refuse: false })
+  Object.assign(back, back.fresh())
   await load()
   go('library')
   notice.value = null
@@ -67,6 +81,40 @@ test('in the big picture view the next picture takes its place, then the one bef
   expect([chosen.value, big.value]).toEqual([[], false])
 })
 
+test('pressing faster than it trashes still leaves the pictures that are left', async () => {
+  choose([8])
+  big.value = true
+  await Promise.all([trash(), trash()])
+  expect([back.out, chosen.value, big.value]).toEqual([[8, 9], [7], true])
+})
+
+test('trashing closes the album list, which would be about the next picture', async () => {
+  choose([8])
+  big.value = true
+  filing.value = true
+  await trash()
+  expect([chosen.value, filing.value]).toEqual([[9], false])
+})
+
+test('pressing faster than it trashes sends every picture once', async () => {
+  choose([9])
+  big.value = true
+  await Promise.all([trash(), trash(), trash()])
+  expect([back.out, chosen.value, big.value]).toEqual([[9, 8, 7], [], false])
+  expect(notice.value).toEqual({ text: '1 張移到垃圾桶了', undo: true })
+})
+
+test('choosing a picture that is on its way to the trash does not send it again', async () => {
+  choose([8])
+  const first = trash()
+  choose([8])
+  big.value = true
+  await Promise.all([first, trash()])
+  expect(back.out).toEqual([8])
+  expect([chosen.value, big.value]).toEqual([[], false])
+  expect(notice.value).toEqual({ text: '1 張移到垃圾桶了', undo: true })
+})
+
 test('a picture opened from the desktop page closes when trashed', async () => {
   go('desk')
   choose([8])
@@ -84,6 +132,28 @@ test('when nothing could be trashed, the same pictures stay chosen', async () =>
   expect(notice.value).toEqual({ text: '1 張沒辦法丟，the drive is gone', undo: false })
 })
 
+test.each([
+  ['library', false],
+  ['desk', true],
+] as const)('a failure does not choose the picture again on another page, coming from %s', async (from, open) => {
+  back.failed = 1
+  go(from)
+  choose([8])
+  big.value = open
+  const trashed = trash()
+  go('albums')
+  await trashed
+  expect([chosen.value, big.value]).toEqual([[], false])
+})
+
+test('another window acting before the trashing starts does not take its undo away', async () => {
+  choose([8])
+  const trashed = trash()
+  outdated()
+  await trashed
+  expect(notice.value).toEqual({ text: '1 張移到垃圾桶了', undo: true })
+})
+
 test('with nothing chosen it says so, but leaves an undo on offer', async () => {
   await trash()
   expect(notice.value?.text).toBe('先選一張圖')
@@ -99,4 +169,51 @@ test('copying says whether it worked', async () => {
   back.refuse = true
   await copy()
   expect(notice.value?.text).toBe('the clipboard is busy')
+})
+
+test('the picture copied last is the one on the clipboard', async () => {
+  back.slow = 8
+  choose([8])
+  const first = copy()
+  choose([9])
+  await Promise.all([first, copy()])
+  expect(back.copied).toEqual([8, 9])
+})
+
+test('a search takes what it hides out of the selection, so it cannot be trashed', async () => {
+  choose([7, 8, 9])
+  back.hit = [8]
+  await search()
+  await nextTick()
+  expect(chosen.value).toEqual([8])
+  back.hit = []
+  await search()
+  await nextTick()
+  expect(chosen.value).toEqual([])
+})
+
+test('the big picture view keeps its picture when a search hides it', async () => {
+  choose([7])
+  big.value = true
+  back.hit = [8]
+  await search()
+  await nextTick()
+  expect([chosen.value, big.value]).toEqual([[7], true])
+  big.value = false
+  await nextTick()
+  expect(chosen.value).toEqual([])
+})
+
+test('with one display, hanging on every display names it', async () => {
+  back.screens = [{ id: 'A', name: 'A' }]
+  await load()
+  choose([7])
+  await each()
+  expect(notice.value?.text).toBe('A換好了')
+})
+
+test('with several chosen, what takes one picture says so', () => {
+  choose([7, 8])
+  copy()
+  expect(notice.value?.text).toBe('這個動作一次只能用在一張圖')
 })

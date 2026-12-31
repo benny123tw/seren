@@ -70,13 +70,19 @@ export function go(to: Page, id: number | null = null) {
   big.value = false
   choose([])
 }
-/** Takes the selection away for an action on it. If that fails, the result chooses the same again, unless the user has moved on. */
-export function lift() {
-  const [ids, at] = [chosen.value, `${page.value} ${album.value}`]
-  choose([])
+/**
+ * Takes the selection away for an action on it, or moves it on to `next`. If the action fails, the result chooses the same
+ * again, unless the user has moved on. It returns whether anything is chosen again.
+ */
+export function lift(next: number[] = []) {
+  const now = () => `${page.value} ${album.value} ${chosen.value}`
+  const ids = chosen.value
+  choose(next)
+  const left = now()
   return () => {
-    if (chosen.value.length || at !== `${page.value} ${album.value}`) return
+    if (now() !== left) return false
     choose(ids.filter((id) => tiles.value.has(id)))
+    return chosen.value.length > 0
   }
 }
 export const broken = shallowRef<Fail | null>(null)
@@ -121,6 +127,14 @@ export const list = computed(() =>
     (id) => tiles.value.get(id) ?? [],
   ),
 )
+
+/** What the wall no longer shows is no longer chosen, or the next action would be about pictures nobody sees. */
+watch([list, big], () => {
+  if (big.value || !chosen.value.length || (page.value !== 'library' && !opened.value)) return
+  const shown = new Set(list.value.map((t) => t.id))
+  const left = chosen.value.filter((id) => shown.has(id))
+  if (left.length < chosen.value.length) choose(left)
+})
 
 export const empty = computed(
   () =>

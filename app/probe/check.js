@@ -56,6 +56,15 @@ window.addEventListener('DOMContentLoaded', async () => {
     return [r.x + r.width / 2, r.y + r.height / 2]
   }
   const click = (x, y) => (point('pointerdown', wall(), x, y), point('pointerup', wall(), x, y))
+  /** The keyboard asks for the menu with this event alone. */
+  const ask = (el, x, y) =>
+    el.dispatchEvent(
+      new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2, clientX: x, clientY: y }),
+    )
+  const right = (el, [x, y] = middle(el)) => {
+    for (const t of ['pointerdown', 'pointerup']) point(t, el, x, y, { button: 2 })
+    ask(el, x, y)
+  }
   const key = (k, more = {}) =>
     window.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true, ...more }))
   /** In macOS WebKit, the key that ends an input method composition says it is not composing; only the code 229 tells. */
@@ -1560,12 +1569,6 @@ window.addEventListener('DOMContentLoaded', async () => {
       await until('first launch screen', () => $('.start h1'))
       call('add', { paths: [`${cfg.out}/menu`] })
       await until('library', () => $('.sorter') && $$('.tile').length === cfg.total)
-      const right = (el) => {
-        const [x, y] = middle(el)
-        el.dispatchEvent(
-          new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2, clientX: x, clientY: y }),
-        )
-      }
       const items = () => $$('.context button span').map((s) => s.textContent)
       const item = (text) => $$('.context button').find((b) => b.textContent.includes(text))
       const hung = async () => (await call('screens')).map((s) => s.image)
@@ -1591,12 +1594,36 @@ window.addEventListener('DOMContentLoaded', async () => {
       await shot('100-menu')
       const cuts = $$('.context .cut').filter((s) => s.scrollWidth > s.clientWidth)
       ok('no item is cut off', !cuts.length, cuts.map((s) => s.textContent).join())
+      // Another app may have come to the front meanwhile, and only the front window shows a focus
+      await call('plugin:window|set_focus', { label: 'main' })
+      await until('window in front', () => document.hasFocus())
       for (const k of ['ArrowDown', 'ArrowDown', 'ArrowUp'])
         document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }))
-      ok('arrow keys walk the menu', document.activeElement === $$('.context button')[0])
+      const color = (b) => getComputedStyle(b).backgroundColor
+      const [top, ...rest] = $$('.context button')
+      ok(
+        'arrow keys walk the menu, and it shows where they are',
+        document.activeElement === top && color(top) !== color(rest.find((b) => !b.matches(':hover'))),
+        `${[top, ...rest].map(color)}`,
+      )
       key('Escape')
       await until('menu closed', () => !$('.context'))
       ok('Esc closes only the menu', picked() === tile.id)
+
+      const other = middle($$('.tile')[5])
+      ask(wall(), ...other)
+      await until('menu', () => $('.context'))
+      ok('asked for by the keyboard, the menu is about the selected picture', picked() === tile.id)
+      await call('chord', { key: 'f', code: 3 })
+      await until('search', () => $('.finder'))
+      ok('searching closes the menu', !$('.context'))
+      $('.search input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+      await until('search closed', () => !$('.finder'))
+      key('Escape')
+      await until('nothing selected', () => !picked())
+      ask(wall(), ...other)
+      await wait(100)
+      ok('and with nothing selected there is no menu', !$('.context') && !picked())
 
       right(tile)
       await until('menu', () => $('.context'))
@@ -1613,25 +1640,29 @@ window.addEventListener('DOMContentLoaded', async () => {
       await until('undone', async () => !(await hung()).every((i) => i === id(tile)))
 
       const last = $$('.tile').at(-1)
-      last.dispatchEvent(
-        new MouseEvent('contextmenu', {
-          bubbles: true,
-          cancelable: true,
-          clientX: innerWidth - 4,
-          clientY: innerHeight - 4,
-        }),
-      )
+      right(wall(), [innerWidth - 4, innerHeight - 4])
       await wait(100)
       ok('right-clicking where there is no picture opens nothing', !$('.context'))
-      right(last)
+      await call('size', { w: 780, h: 520 })
+      await wait(500)
+      const edge = last.getBoundingClientRect()
+      const corner = [edge.right - 3, Math.min(edge.bottom, innerHeight) - 3]
+      right(last, corner)
       await until('menu', () => $('.context'))
       const r = $('.context').getBoundingClientRect()
       ok(
-        'the menu stays inside the window',
+        'the menu stays inside the smallest window',
         r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight,
+        `${[r.left, r.top, r.right, r.bottom].map(Math.round)} in ${innerWidth} x ${innerHeight}`,
+      )
+      ok(
+        'and had no room where it was asked for',
+        corner[0] + r.width > innerWidth || corner[1] + r.height > innerHeight,
       )
       point('pointerdown', $('.context').previousElementSibling, 5, 5)
       await until('closed by clicking elsewhere', () => !$('.context'))
+      await call('size', { w: 1296, h: 776 })
+      await wait(500)
 
       const [a, b] = $$('.tile')
       const [ida, idb] = [a.id, b.id]
@@ -1673,6 +1704,7 @@ window.addEventListener('DOMContentLoaded', async () => {
       await call('chord', { key: 'c', code: 8 })
       await says('圖片拷貝好了')
       ok('⌘C reaches the page before the menu bar', true)
+      await until('message gone', () => !$('.toast'))
       $('.search input').focus()
       type('x')
       for (const [k, code] of [
@@ -1681,9 +1713,10 @@ window.addEventListener('DOMContentLoaded', async () => {
       ])
         await call('chord', { key: k, code })
       await wait(400)
+      const quiet = !$('.toast')
       type('')
       await until('all back', () => count() === cfg.total)
-      ok('⌘C and ⌘⌫ in a text field are about the text', !$('.toast')?.textContent.includes('垃圾桶'))
+      ok('⌘C and ⌘⌫ in a text field are about the text', quiet)
       $('.search input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
       await until('search closed', () => !$('.finder'))
       click(...middle($$('.tile')[3]))
@@ -1717,7 +1750,23 @@ window.addEventListener('DOMContentLoaded', async () => {
       $('.side [aria-label="更多"]').click()
       await until('menu', () => $('.context'))
       ok('the big picture view opens the same menu', items()[0] === '在真的桌面上試看' && items().length === 9)
+      const [dots, sheet] = ['.side [aria-label="更多"]', '.context'].map((s) => $(s).getBoundingClientRect())
+      ok(
+        'and it does not cover its button, where a double-click would hit an item',
+        sheet.bottom <= dots.top || sheet.top >= dots.bottom,
+        `${[sheet.top, sheet.bottom, dots.top, dots.bottom].map(Math.round)}`,
+      )
       await shot('104-menu-on-big-picture')
+      key('Escape')
+      await until('menu closed', () => !$('.context'))
+      const place = () => JSON.stringify(middle($('.frame')))
+      const [was, [fx, fy]] = [place(), middle($('.frame'))]
+      point('pointerdown', $('.frame'), fx, fy, { ctrlKey: true })
+      for (const t of ['pointermove', 'pointerup']) point(t, $('.frame'), fx - 60, fy - 60, { ctrlKey: true })
+      await wait(200)
+      ok('⌃ plus click does not move the crop', place() === was)
+      $('.side [aria-label="更多"]').click()
+      await until('menu', () => $('.context'))
       item('垃圾桶').click()
       await until('next picture', () => $('.detail h1')?.textContent === then)
       ok('after trashing, the next picture takes its place', true)
@@ -1727,9 +1776,42 @@ window.addEventListener('DOMContentLoaded', async () => {
       key('Escape')
       await until('back on the wall', () => !$('.detail') && count() === cfg.total)
 
+      const menu = (id) => call('plugin:event|emit', { event: 'menu', payload: id })
+      const go = async (text) => {
+        const button = () => $$('.desktop button').find((b) => b.offsetWidth && b.textContent.trim() === text)
+        await until(text, button)
+        button().click()
+      }
+      const shade = () => $('.shade')?.style.backgroundImage
+      const gone = (await call('screens'))[0].hash
+      await menu('desk')
+      await go('一張橫跨')
+      await until('preview', () => shade()?.includes(gone))
+      await go('各掛各的')
+      await go('調整裁切')
+      await until('big picture', () => $('.detail h1'))
+      await call('chord', { key: '\u007f', code: 51 })
+      await says('1 張移到垃圾桶了')
+      await until('back on the desktop page', () => !$('.detail'))
+      await go('一張橫跨')
+      await until('preview', shade)
+      await wait(300)
+      ok('a trashed picture is not offered for spanning', !shade()?.includes(gone))
+      await call('chord', { key: 'z', code: 6 })
+      await until('undone', () => !$('.toast'))
+      await menu('library')
+      await until('the wall', () => count() === cfg.total)
+      click(...middle($$('.tile')[1]))
+
       ok('the keys are not taken until registered', !(await call('summons')))
       await call('arm', { on: true })
       ok('the global shortcut registers', await call('summons'))
+      await call('plugin:window|close', { label: 'main' })
+      await until('window closed', async () => !(await windows()).main)
+      await call('press', { top: '圖片', item: '移到垃圾桶' })
+      await until('window opened', async () => (await windows()).main)
+      await wait(500)
+      ok('trashing from the menu bar with the window closed only shows the window', !!picked() && count() === cfg.total)
       await call('plugin:window|close', { label: 'main' })
       await until('window closed', async () => !(await windows()).main)
       await call('strike')
@@ -1763,8 +1845,7 @@ window.addEventListener('DOMContentLoaded', async () => {
       sample.remove()
       const total = $$('.tile').length
       const tile = $$('.tile')[1]
-      const [x, y] = middle(tile)
-      tile.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: x, clientY: y }))
+      right(tile)
       await until('menu', () => $('.context'))
       const list = $$('.context button').map((b) => b.textContent)
       ok(
@@ -2035,10 +2116,7 @@ window.addEventListener('DOMContentLoaded', async () => {
       ok('color band shows only these', line().includes('色帶只剩這個合輯的 9 張') && $('.view').hidden, line())
       await wait(200)
       await shot('43-album-page')
-      const [ax, ay] = middle(seen()[1])
-      seen()[1].dispatchEvent(
-        new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: ax, clientY: ay }),
-      )
+      right(seen()[1])
       await until('menu', () => $('.context'))
       ok('the menu in an album can take the picture out of it', $('.context').textContent.includes('從合輯拿掉⌫'))
       key('Escape')

@@ -52,7 +52,7 @@ let asking = 0
 async function show(id?: number) {
   const mine = ++asking
   const tile = id === undefined ? undefined : tiles.value.get(id)
-  if (!tile) return
+  if (!tile) return void (pick.value = null)
   const d = await api.detail(tile.id).catch(sorry)
   if (d && mine === asking) pick.value = { tile, focus: d.focus }
 }
@@ -147,11 +147,10 @@ watch(
   spanning,
   async (yes) => {
     if (!yes) return
-    await show(
-      (screens.value.find((s) => s.span)?.image ?? pick.value?.tile.id ?? screen.value?.image ?? all.value[0]?.id) as
-        | number
-        | undefined,
-    )
+    const span = screens.value.find((s) => s.span)?.image
+    // What hangs on the desktop may have been trashed
+    const ids = [span, pick.value?.tile.id, screen.value?.image, all.value[0]?.id]
+    await show(ids.find((id) => id != null && tiles.value.has(id)) ?? undefined)
     await nextTick()
     reveal()
   },

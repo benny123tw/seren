@@ -72,6 +72,11 @@ pub fn set(app: &AppHandle) -> tauri::Result<()> {
     app.on_menu_event(|app, e| {
         // ⌘Z in the settings window should undo a setting, not the half-made picks in the main window
         let there = app.get_webview_window(crate::prefs::WINDOW).is_some_and(|w| w.is_focused().unwrap_or(false));
+        // The main window keeps its selection when it is closed. Show what would be trashed instead of trashing it unseen
+        if e.id() == "trash" && app.get_webview_window("main").is_some_and(|w| !w.is_visible().unwrap_or(true)) {
+            let _ = crate::emerge(app);
+            return;
+        }
         let _ = app.emit(if there { "settings-menu" } else { "menu" }, e.id().as_ref());
     });
     Ok(())

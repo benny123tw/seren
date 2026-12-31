@@ -136,6 +136,15 @@ export class Wall {
     return this.tiles[hit(this.l, clientX - r.left, clientY - r.top)] ?? null
   }
 
+  /** The middle of a picture, in the window. */
+  spot(id: number) {
+    const k = this.index.get(id)
+    if (k === undefined) return null
+    const [x, y, w, h] = this.l.pos[k]
+    const r = this.inner.getBoundingClientRect()
+    return { x: r.left + x + w / 2, y: r.top + y + h / 2 }
+  }
+
   step(id: number, key: 'ArrowLeft' | 'ArrowRight' | 'ArrowUp' | 'ArrowDown'): number {
     const k = this.index.get(id)
     if (k === undefined) return id

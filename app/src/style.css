@@ -765,7 +765,7 @@ h1 {
   border-radius: 4px;
 }
 .into button:hover,
-.into button:focus-visible {
+.into button:focus {
   background: var(--soft2);
   outline: none;
 }
@@ -874,11 +874,12 @@ h1 {
 .menu button:focus-visible {
   outline: none;
 }
-.mac .menu button:enabled:is(:hover, :focus-visible) {
+/* WebKit does not count focus moved by the arrow keys as visible after a click, and there a click does not focus a button */
+.mac .menu button:enabled:is(:hover, :focus) {
   background: var(--acc);
   color: var(--ai);
 }
-.mac .menu button:enabled:is(:hover, :focus-visible) small {
+.mac .menu button:enabled:is(:hover, :focus) small {
   color: inherit;
 }
 .win .menu button:enabled:is(:hover, :focus-visible) {

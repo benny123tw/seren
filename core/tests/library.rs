@@ -577,9 +577,12 @@ fn large_pictures_are_shrunk_but_never_blown_up() {
 #[test]
 fn a_picture_is_copied_whole_and_opaque() {
     let l = lab();
-    let (w, h, bytes) = render::pixels(&l.save("big.png", &photo(3, 1200, 800))).unwrap();
-    assert_eq!((w, h, bytes.len()), (1200, 800, 1200 * 800 * 4));
-    assert!(bytes.chunks(4).all(|p| p[3] == 255));
+    let img = photo(3, 1200, 800);
+    let (w, h, bytes) = render::pixels(&l.save("big.png", &img)).unwrap();
+    assert_eq!((w, h), (1200, 800));
+    let want = image::DynamicImage::from(img).into_rgba8().into_raw();
+    // The system may round a color differently
+    assert!(bytes.len() == want.len() && bytes.iter().zip(&want).all(|(a, b)| a.abs_diff(*b) <= 2));
 }
 
 #[test]
