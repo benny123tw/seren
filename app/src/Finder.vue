@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, useTemplateRef } from 'vue'
-import { mac, type Tone } from './api'
+import { composing, mac, type Tone } from './api'
 import { HUES, hueColor } from './color'
 import { filter, filtering, found, screens, tiles } from './shelf'
 
@@ -65,8 +65,8 @@ function esc() {
       :placeholder="tokens.length ? '' : '找圖：顏色、明暗、檔名'"
       spellcheck="false"
       @focus="open = true"
-      @keydown.esc.stop="esc"
-      @keydown.enter.stop="$event.isComposing || esc()"
+      @keydown.esc.stop="composing($event) || esc()"
+      @keydown.enter.stop="composing($event) || esc()"
     />
   </div>
 

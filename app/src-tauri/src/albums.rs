@@ -100,23 +100,28 @@ impl Shelf {
         Ok(id)
     }
 
-    fn settle(&self, id: i64) {
+    /// A new album that someone works on stays. Returns whether that took away the undo of making it.
+    fn settle(&self, id: i64) -> bool {
         let mut last = hold(&self.undo);
-        if last.iter().any(|s| matches!(s, Step::New(a) if *a == id)) {
+        let new = last.iter().any(|s| matches!(s, Step::New(a) if *a == id));
+        if new {
             last.clear();
         }
+        new
     }
 
-    pub fn name_album(&self, id: i64, name: &str) -> Result<()> {
-        self.settle(id);
+    /// Returns what `settle` does.
+    pub fn name_album(&self, id: i64, name: &str) -> Result<bool> {
+        let settled = self.settle(id);
         match name.trim() {
-            "" => Ok(()),
-            n => self.store.rename_album(id, n),
+            "" => Ok(settled),
+            n => self.store.rename_album(id, n).map(|_| settled),
         }
     }
 
-    pub fn plan_album(&self, id: i64, p: Plan) -> Result<()> {
-        self.settle(id);
+    /// Returns what `settle` does.
+    pub fn plan_album(&self, id: i64, p: Plan) -> Result<bool> {
+        let settled = self.settle(id);
         let _one = hold(&self.engine);
         let was = self.store.album(id)?.schedule;
         self.store.set_schedule(id, Schedule {
@@ -124,7 +129,8 @@ impl Shelf {
             shuffle: p.shuffle.unwrap_or(was.shuffle),
             night_dark: p.night_dark.unwrap_or(was.night_dark),
             paused: p.paused.unwrap_or(was.paused),
-        })
+        })?;
+        Ok(settled)
     }
 
     pub fn fill_album(&self, id: i64, images: &[i64]) -> Result<usize> {
@@ -200,7 +206,7 @@ impl Shelf {
     pub fn halt(&self, display: &str, on: bool) -> Result<()> {
         self.configure(Change { paused: Some(on), ..Default::default() })?;
         let Some(Target::Album(a)) = self.store.wall(display)?.map(|w| w.target).filter(|_| !on) else { return Ok(()) };
-        if self.store.album(a)?.schedule.paused { self.plan_album(a, Plan { paused: Some(false), ..Default::default() }) } else { Ok(()) }
+        if self.store.album(a)?.schedule.paused { self.plan_album(a, Plan { paused: Some(false), ..Default::default() }).map(drop) } else { Ok(()) }
     }
 
     /// Rotation never picks this picture again. If `display` is showing it now, it moves on to the next one.
@@ -346,8 +352,8 @@ mod tests {
         let two = b.shelf.new_album(&[y], None).unwrap();
         let names: Vec<_> = b.shelf.albums().unwrap().into_iter().map(|a| a.name).collect();
         assert_eq!(names, ["未命名 1", "未命名 2"]);
-        b.shelf.name_album(two, "  Winter ").unwrap();
-        b.shelf.name_album(one, "   ").unwrap();
+        assert!(b.shelf.name_album(two, "  Winter ").unwrap(), "from here on it stays, so its undo is gone");
+        assert!(!b.shelf.name_album(one, "   ").unwrap());
         assert!(!b.shelf.undo().unwrap());
         let names: Vec<_> = b.shelf.albums().unwrap().into_iter().map(|a| a.name).collect();
         assert_eq!(names, ["未命名 1", "Winter"]);

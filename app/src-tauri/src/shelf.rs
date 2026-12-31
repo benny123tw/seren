@@ -7,7 +7,7 @@ use seren_core::{
     decode::EXTENSIONS,
     desktop::Desktop,
     display::{self, Display, Focus, Rect},
-    engine::{Before, Engine, Trashed},
+    engine::{Before, Engine, Trashed, same},
     import::{self, Control, Event, Summary},
     render,
     search::{self, Filter, Sort},
@@ -179,6 +179,8 @@ pub enum Step {
 pub type Desk = Box<dyn Desktop + Send + Sync>;
 pub type Can = Box<dyn Bin + Send + Sync>;
 type Look = (String, Vec<Swatch>, Focus);
+/// When it was changed and its size. As for the library, the same means the same content.
+type Stamp = (SystemTime, u64);
 
 pub struct Shelf {
     pub store: &'static Store,
@@ -189,7 +191,7 @@ pub struct Shelf {
     pub(crate) images: RwLock<Vec<Image>>,
     /// Held from start to end when changing an album or a wallpaper, so nothing slips in between the read and the write.
     pub(crate) undo: Mutex<Vec<Step>>,
-    strangers: Mutex<HashMap<PathBuf, (Option<SystemTime>, Option<Look>)>>,
+    strangers: Mutex<HashMap<PathBuf, (Option<Stamp>, Option<Look>)>>,
     ctl: Mutex<Control>,
 }
 
@@ -304,7 +306,7 @@ impl Shelf {
         if !is_image(file) {
             return None;
         }
-        let stamp = fs::metadata(file).and_then(|m| m.modified()).ok();
+        let stamp = stamp(file);
         if let Some((_, look)) = hold(&self.strangers).get(file).filter(|s| s.0 == stamp) {
             return look.clone();
         }
@@ -322,14 +324,31 @@ impl Shelf {
         Ok(self.desk.displays()?.into_iter().map(of).collect())
     }
 
-    pub fn hang(&self, display: &str, image: i64) -> Result<()> {
+    /// Returns whether anything changed. Hanging the same again does not, so the undo from before stays.
+    pub fn hang(&self, display: &str, image: i64) -> Result<bool> {
         let mut last = hold(&self.undo);
-        *last = vec![Step::Wall(hold(&self.engine).hang(&*self.desk, display, image, Timestamp::now())?)];
+        let before = hold(&self.engine).hang(&*self.desk, display, image, Timestamp::now())?;
+        let changed = self.changed(&before)?;
+        if changed {
+            *last = vec![Step::Wall(before)];
+        }
         self.take_in(&[image])?;
-        Ok(())
+        Ok(changed)
     }
 
-    pub fn hang_all(&self, image: i64, span: Option<Focus>) -> Result<()> {
+    /// Whether an undo would bring back anything else than what is up now.
+    fn changed(&self, before: &Before) -> Result<bool> {
+        let was = before.wall.as_ref().filter(|w| before.file.as_ref().is_some_and(|f| same(f, &w.file)));
+        let (Some(was), Some(now)) = (was, self.store.wall(&before.display)?) else { return Ok(true) };
+        let i = self.store.image(now.image)?;
+        // Trashing a picture leaves a copy on the desktop, named after its content
+        let whole = |f: &Path| same(f, &i.path) || f.starts_with(self.store.dir()) && f.file_stem().is_some_and(|s| s == i.hash.as_str());
+        // A file that is gone comes back as the library has the picture now
+        let alike = same(&was.file, &now.file) || !was.file.exists() || whole(&was.file) && whole(&now.file);
+        Ok(was.target != now.target || !alike)
+    }
+
+    pub fn hang_all(&self, image: i64, span: Option<Focus>) -> Result<bool> {
         let mut last = hold(&self.undo);
         let (e, now) = (hold(&self.engine), Timestamp::now());
         let was = self.store.image(image)?.focus;
@@ -344,8 +363,12 @@ impl Shelf {
             self.store.set_focus(image, was)?;
         }
         self.take_in(&[image])?;
-        *last = moved.into_iter().chain(done?.into_iter().map(Step::Wall)).collect();
-        Ok(())
+        let done = done?;
+        let changed = span.is_some_and(|at| at != was) || done.iter().map(|b| self.changed(b)).collect::<Result<Vec<_>>>()?.contains(&true);
+        if changed {
+            *last = moved.into_iter().chain(done.into_iter().map(Step::Wall)).collect();
+        }
+        Ok(changed)
     }
 
     pub fn settings(&self) -> Result<Settings> {
@@ -466,11 +489,16 @@ impl Shelf {
         hold(&self.engine).try_back(&*self.desk)
     }
 
-    pub fn try_keep(&self, image: i64) -> Result<()> {
+    /// Returns whether anything changed, like `hang`.
+    pub fn try_keep(&self, image: i64) -> Result<bool> {
         let mut last = hold(&self.undo);
-        *last = vec![Step::Wall(hold(&self.engine).try_keep(&*self.desk, image, Timestamp::now())?)];
+        let before = hold(&self.engine).try_keep(&*self.desk, image, Timestamp::now())?;
+        let changed = self.changed(&before)?;
+        if changed {
+            *last = vec![Step::Wall(before)];
+        }
         self.take_in(&[image])?;
-        Ok(())
+        Ok(changed)
     }
 
     /// The app is quitting; called on the main thread. A busy engine is skipped: it is waiting for the main thread, so waiting would deadlock. The next launch catches up.
@@ -612,11 +640,39 @@ impl Shelf {
             return None;
         }
         if LARGE.contains(&tier) {
-            let path = self.images.read().unwrap().iter().find(|i| i.hash == hash)?.path.clone();
-            return render::large(&path, tier).ok();
+            return self.originals(hash).iter().find_map(|p| render::large(p, tier).ok());
         }
-        fs::read(TIERS.contains(&tier).then(|| self.store.thumb(hash, tier))?).ok()
+        let file = TIERS.contains(&tier).then(|| self.store.thumb(hash, tier))?;
+        if let Ok(b) = fs::read(&file) {
+            return Some(b);
+        }
+        // Something cleaned the thumbnails away. One at a time, or a whole wall of originals is decoded at once
+        static ONE: Mutex<()> = Mutex::new(());
+        let _one = hold(&ONE);
+        if !file.exists() {
+            // Scrolling past a picture must not download it
+            self.originals(hash).iter().filter(|p| at_hand(p)).find(|p| import::look(self.store, p).is_ok() && file.exists())?;
+        }
+        fs::read(&file).ok()
     }
+
+    /// Every file with this content, those that need no download first.
+    fn originals(&self, hash: &str) -> Vec<PathBuf> {
+        let mut all: Vec<PathBuf> = self.images.read().unwrap().iter().filter(|i| i.hash == hash).map(|i| i.path.clone()).collect();
+        let seen: Vec<_> = hold(&self.strangers).iter().filter(|(_, (_, look))| look.as_ref().is_some_and(|l| l.0 == hash)).map(|(p, s)| (p.clone(), s.0)).collect();
+        // Those are not watched, so one may be another picture by now
+        all.extend(seen.into_iter().filter(|(p, was)| stamp(p) == *was).map(|s| s.0));
+        all.sort_by_cached_key(|p| !at_hand(p));
+        all
+    }
+}
+
+fn stamp(p: &Path) -> Option<Stamp> {
+    fs::metadata(p).and_then(|m| Ok((m.modified()?, m.len()))).ok()
+}
+
+fn at_hand(p: &Path) -> bool {
+    fs::metadata(p).is_ok_and(|m| !import::in_cloud(&m))
 }
 
 pub(crate) fn short(p: &Path) -> String {
@@ -629,14 +685,15 @@ pub(crate) fn short(p: &Path) -> String {
 /// Resolving links on Windows adds `\\?\`, and a stored path with it would not match paths from elsewhere.
 pub(crate) fn plain(p: PathBuf) -> PathBuf {
     match p.to_str().and_then(|s| s.strip_prefix(r"\\?\")) {
-        Some(s) if !s.starts_with("UNC") => s.into(),
-        _ => p,
+        Some(s) => s.strip_prefix(r"UNC\").map_or_else(|| s.into(), |share| format!(r"\\{share}").into()),
+        None => p,
     }
 }
 
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+    use crate::tidy::Pile;
     use image::{Rgb, RgbImage};
     use seren_core::{color::Tone, search::Hue};
     use std::sync::Arc;
@@ -840,6 +897,132 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn hanging_the_same_again_leaves_the_earlier_undo_alone() {
+        let b = bench();
+        for (n, c) in [("a", [200, 30, 30]), ("b", [30, 200, 30])] {
+            b.save(&format!("pics/{n}.jpg"), c);
+        }
+        b.scan(b.shelf.add(&[b.root.join("pics")], None).unwrap().unwrap());
+        let (x, y) = (b.id("a.jpg"), b.id("b.jpg"));
+        let on = || b.shelf.screens().unwrap().iter().map(|s| (s.image, s.span)).collect::<Vec<_>>();
+        b.shelf.hang_all(x, None).unwrap();
+        let was = on();
+
+        b.shelf.hang("left", y).unwrap();
+        b.shelf.hang("left", y).unwrap();
+        b.shelf.undo().unwrap();
+        assert_eq!(on(), was);
+
+        for span in [None, Some(Focus { x: 0.5, y: 0.0 })] {
+            b.shelf.hang_all(y, span).unwrap();
+            b.shelf.hang_all(y, span).unwrap();
+            b.shelf.undo().unwrap();
+            assert_eq!(on(), was);
+        }
+    }
+
+    #[test]
+    fn hanging_the_same_picture_another_way_can_be_undone() {
+        let b = bench();
+        b.save("pics/a.jpg", [200, 30, 30]);
+        b.scan(b.shelf.add(&[b.root.join("pics")], None).unwrap().unwrap());
+        let a = b.id("a.jpg");
+        let own = b.root.join("pics/a.jpg");
+        b.desk.set("left", &own).unwrap();
+        b.shelf.hang("left", a).unwrap();
+        assert!(b.shelf.undo().unwrap(), "it was the user's own wallpaper before, not one hung here");
+
+        b.shelf.hang_all(a, Some(Focus { x: 0.5, y: 0.0 })).unwrap();
+        b.shelf.hang_all(a, Some(Focus { x: 0.5, y: 1.0 })).unwrap();
+        b.shelf.undo().unwrap();
+        assert_eq!(b.shelf.detail(a).unwrap().focus, Focus { x: 0.5, y: 0.0 });
+        b.shelf.hang("left", a).unwrap();
+        b.shelf.undo().unwrap();
+        assert!(b.shelf.screens().unwrap()[0].span);
+    }
+
+    #[test]
+    fn hanging_the_same_again_is_noticed_when_its_file_goes_by_another_path() {
+        let b = bench();
+        for (n, c) in [("a", [200, 30, 30]), ("b", [30, 200, 30])] {
+            b.save(&format!("pics/{n}.jpg"), c);
+        }
+        b.scan(b.shelf.add(&[b.root.join("pics")], None).unwrap().unwrap());
+        let (x, y) = (b.id("a.jpg"), b.id("b.jpg"));
+        b.shelf.hang("left", y).unwrap();
+        b.shelf.hang("left", x).unwrap();
+
+        // Trashing and undoing leaves the library's own copy on the desktop
+        b.shelf.toss(&[Pile { keep: vec![], out: vec![x] }]).unwrap();
+        b.shelf.undo().unwrap();
+        assert!(!b.shelf.hang("left", x).unwrap());
+
+        // That copy keeps its name when the picture gets another
+        b.shelf.toss(&[Pile { keep: vec![], out: vec![x] }]).unwrap();
+        b.shelf.undo().unwrap();
+        fs::rename(b.root.join("pics/a.jpg"), b.root.join("pics/a.jpeg")).unwrap();
+        b.scan(Job::default());
+        assert!(!b.shelf.hang("left", x).unwrap());
+        fs::rename(b.root.join("pics/a.jpeg"), b.root.join("pics/a.jpg")).unwrap();
+        b.scan(Job::default());
+        assert!(!b.shelf.hang("left", x).unwrap());
+
+        // macOS spells composed characters another way than the library does
+        std::thread::sleep(Duration::from_millis(2100));
+        b.desk.set("left", &b.root.join("pics/../pics/a.jpg")).unwrap();
+        assert!(!b.shelf.hang("left", x).unwrap());
+
+        std::thread::sleep(Duration::from_millis(2100));
+        let other = b.save("elsewhere/other.jpg", [90, 90, 30]);
+        b.desk.set("left", &other).unwrap();
+        assert!(b.shelf.hang("left", x).unwrap(), "the user hung their own in between");
+        b.shelf.undo().unwrap();
+        assert_eq!(b.desk.current("left"), Some(other));
+    }
+
+    #[test]
+    fn hanging_a_picture_whose_file_was_replaced_can_be_undone() {
+        let b = bench();
+        let draw = |c| RgbImage::from_pixel(400, 108, Rgb(c)).save(b.root.join("pics/a.png")).unwrap();
+        draw([200, 30, 30]);
+        b.scan(b.shelf.add(&[b.root.join("pics")], None).unwrap().unwrap());
+        let (a, now) = (b.id("a.png"), || b.desk.current("left").unwrap());
+        // Off-centre, so what goes up is a crop of its own
+        b.shelf.focus(a, Focus { x: 0.0, y: 0.5 }).unwrap();
+        b.shelf.hang("left", a).unwrap();
+        let was = now();
+        draw([30, 200, 30]);
+        fs::File::options().write(true).open(b.root.join("pics/a.png")).unwrap().set_modified(SystemTime::now() + Duration::from_secs(5)).unwrap();
+        b.scan(Job::default());
+        assert!(b.shelf.hang("left", a).unwrap());
+        assert_ne!(now(), was);
+        assert!(b.shelf.undo().unwrap());
+        assert_eq!(now(), was);
+    }
+
+    #[test]
+    fn hanging_the_same_again_is_noticed_after_its_file_moved() {
+        let b = bench();
+        b.save("pics/a.jpg", [200, 30, 30]);
+        b.scan(b.shelf.add(&[b.root.join("pics")], None).unwrap().unwrap());
+        let a = b.id("a.jpg");
+        b.shelf.hang("left", a).unwrap();
+        fs::rename(b.root.join("pics/a.jpg"), b.root.join("pics/moved.jpg")).unwrap();
+        b.scan(Job::default());
+        assert_eq!(b.id("moved.jpg"), a);
+        assert!(!b.shelf.hang("left", a).unwrap());
+    }
+
+    #[test]
+    fn a_resolved_windows_path_reads_like_the_ones_from_elsewhere() {
+        let read = |p: &str| plain(p.into());
+        assert_eq!(read(r"\\?\C:\pics\a.jpg"), Path::new(r"C:\pics\a.jpg"));
+        assert_eq!(read(r"\\?\UNC\nas\share\a.jpg"), Path::new(r"\\nas\share\a.jpg"));
+        assert_eq!(read(r"\\nas\share\a.jpg"), Path::new(r"\\nas\share\a.jpg"));
+        assert_eq!(read("/pics/a.jpg"), Path::new("/pics/a.jpg"));
+    }
+
+    #[test]
     fn the_first_run_takes_in_the_desktop_and_guesses_the_folder() {
         let b = bench();
         let now = b.save("wallpapers/now.jpg", [30, 120, 90]);
@@ -866,6 +1049,57 @@ pub(crate) mod tests {
         let pic = b.save("single.jpg", [1, 2, 3]);
         assert_eq!(b.shelf.add(&[txt, pic.clone()], None).unwrap().unwrap().files, [pic]);
         assert!(b.shelf.folders().unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_lost_thumbnail_is_made_again() {
+        let b = bench();
+        b.save("pics/a.jpg", [200, 30, 30]);
+        b.scan(b.shelf.add(&[b.root.join("pics")], None).unwrap().unwrap());
+        let url = format!("/{}/320", b.shelf.tiles()[0].hash);
+        let was = b.shelf.thumb(&url).unwrap();
+        fs::remove_dir_all(b.root.join("library/thumbs")).unwrap();
+        assert!(b.shelf.thumb(&url) == Some(was));
+        fs::remove_dir_all(b.root.join("library/thumbs")).unwrap();
+        fs::remove_file(b.root.join("pics/a.jpg")).unwrap();
+        assert!(b.shelf.thumb(&url).is_none());
+
+        // The desktop page also shows wallpapers that are not in the library
+        b.desk.set("left", &b.save("elsewhere/own.jpg", [30, 200, 30])).unwrap();
+        let url = format!("/{}/320", b.shelf.screens().unwrap()[0].hash.as_ref().unwrap());
+        let was = b.shelf.thumb(&url).unwrap();
+        fs::remove_dir_all(b.root.join("library/thumbs")).unwrap();
+        assert!(b.shelf.thumb(&url) == Some(was));
+
+        // Once its file is another picture, that one must not be shown in its place
+        let large = url.replace("/320", "/1080");
+        assert!(b.shelf.thumb(&large).is_some());
+        let own = b.root.join("elsewhere/own.jpg");
+        let was = fs::metadata(&own).unwrap().modified().unwrap();
+        // Files out of one archive can share a time
+        for (side, time) in [(192, was + Duration::from_secs(5)), (64, was)] {
+            RgbImage::from_pixel(side, 108, Rgb([30, 30, 200])).save(&own).unwrap();
+            fs::File::options().write(true).open(&own).unwrap().set_modified(time).unwrap();
+            assert!(b.shelf.thumb(&large).is_none());
+        }
+    }
+
+    #[test]
+    fn a_lost_thumbnail_comes_from_whichever_copy_is_in_reach() {
+        let b = bench();
+        let (one, two) = (b.save("pics/one.jpg", [200, 30, 30]), b.root.join("pics/two.jpg"));
+        fs::copy(&one, &two).unwrap();
+        b.scan(b.shelf.add(&[b.root.join("pics")], None).unwrap().unwrap());
+        assert_eq!(b.shelf.tiles().len(), 2);
+        let hash = b.shelf.tiles()[0].hash.clone();
+        for away in [&one, &two] {
+            let aside = b.root.join("aside.jpg");
+            fs::rename(away, &aside).unwrap();
+            fs::remove_dir_all(b.root.join("library/thumbs")).unwrap();
+            assert!(b.shelf.thumb(&format!("/{hash}/320")).is_some());
+            assert!(b.shelf.thumb(&format!("/{hash}/1080")).is_some());
+            fs::rename(&aside, away).unwrap();
+        }
     }
 
     #[test]
@@ -987,5 +1221,25 @@ pub(crate) mod tests {
         assert_eq!(b.shelf.screens().unwrap()[0].image, Some(y), "a kept picture is not swapped back on quit");
         assert!(b.shelf.undo().unwrap());
         assert_eq!(now(), was, "one undo goes back to before the try-on");
+    }
+
+    #[test]
+    fn keeping_what_was_already_up_leaves_the_earlier_undo_alone() {
+        let b = bench();
+        for (n, c) in [("a", [200, 30, 30]), ("b", [30, 200, 30])] {
+            b.save(&format!("pics/{n}.jpg"), c);
+        }
+        b.scan(b.shelf.add(&[b.root.join("pics")], None).unwrap().unwrap());
+        let (x, y) = (b.id("a.jpg"), b.id("b.jpg"));
+        b.shelf.hang("left", x).unwrap();
+        b.shelf.hang("left", y).unwrap();
+        for (tried, changed) in [(y, false), (x, true)] {
+            b.shelf.try_on("left", x).unwrap();
+            b.shelf.try_on("left", tried).unwrap();
+            assert_eq!(b.shelf.try_keep(tried).unwrap(), changed);
+            b.shelf.undo().unwrap();
+            assert_eq!(b.shelf.screens().unwrap()[0].image, Some(if changed { y } else { x }));
+            b.shelf.hang("left", y).unwrap();
+        }
     }
 }

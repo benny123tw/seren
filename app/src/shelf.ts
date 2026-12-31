@@ -70,6 +70,16 @@ export function go(to: Page, id: number | null = null) {
   big.value = false
   choose([])
 }
+/** Takes the selection away for an action on it. If that fails, the result chooses the same again, unless the user has moved on. */
+export function lift() {
+  const [ids, at] = [chosen.value, `${page.value} ${album.value}`]
+  choose([])
+  return () => {
+    if (chosen.value.length || at !== `${page.value} ${album.value}`) return
+    const shown = new Set(list.value.map((t) => t.id))
+    choose(ids.filter((id) => shown.has(id)))
+  }
+}
 export const broken = shallowRef<Fail | null>(null)
 export const loaded = ref(false)
 
@@ -129,7 +139,7 @@ export function report(s: Summary) {
     s.unreadable.length && `沒有權限讀「${s.unreadable[0]}」`,
   ].filter(Boolean)
   const got = s.added + s.moved
-  const head = got ? `加了 ${count(got)} 張` : bad.length ? '' : s.stopped ? '' : '這裡的圖都在圖庫裡了'
+  const head = got ? `加了 ${count(got)} 張` : bad.length ? '' : s.stopped ? '' : '這次沒有加入新的圖'
   const text = [head, ...bad].filter(Boolean).join('，')
   if (text) say(text)
 }
@@ -151,8 +161,11 @@ async function onScan(s: Scan) {
     return
   }
   const was = others()
-  await load()
-  scan.value = null
+  try {
+    await load()
+  } finally {
+    scan.value = null
+  }
   if ('failed' in s.end) sorry(s.end.failed)
   else if (s.filled) landed(s.filled, was)
   else if (s.asked) report(s.end.done)
@@ -170,14 +183,32 @@ export async function search() {
   if (mine === asking) found.value = { ...f, key }
 }
 
-export async function lookAround() {
-  screens.value = await api.screens()
+/** Replies can overtake each other. One that is older than what is already shown is dropped. */
+function inOrder<T>(ask: () => Promise<T>, show: (now: T) => void) {
+  let [asked, shown] = [0, 0]
+  return async () => {
+    const mine = ++asked
+    const now = await ask()
+    if (mine < shown) return
+    shown = mine
+    show(now)
+  }
 }
-export async function lookAlbums() {
-  albums.value = await api.albums()
-  if (album.value !== null && !opened.value) go('albums')
-}
-const lookUntidy = async () => (tidy.value = await api.tidy())
+export const lookAround = inOrder(
+  () => api.screens(),
+  (now) => (screens.value = now),
+)
+export const lookAlbums = inOrder(
+  () => api.albums(),
+  (now) => {
+    albums.value = now
+    if (album.value !== null && !opened.value) go('albums')
+  },
+)
+const lookUntidy = inOrder(
+  () => api.tidy(),
+  (now) => (tidy.value = now),
+)
 export async function refresh() {
   await Promise.all([lookAround(), lookAlbums(), lookUntidy()])
   if (sort.value === 'used' || filter.unused) await search()
@@ -244,13 +275,14 @@ export async function tryOn() {
     sorry(e)
   }
 }
-async function onTried({ image, kept, fail }: Tried) {
+async function onTried({ image, kept, changed, fail }: Tried) {
   const was = others()
   picked.value = image
   trying.value = false
   await refresh()
   if (fail) sorry(fail)
-  else if (kept) say(`${screen.value?.name ?? '桌布'}換好了`, was === others())
+  else if (changed) say(`${screen.value?.name ?? '桌布'}換好了`, was === others())
+  else if (kept && !notice.value?.undo) say(`${screen.value?.name ?? '桌布'}已經是這張了`)
 }
 
 export async function start() {

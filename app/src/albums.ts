@@ -1,7 +1,7 @@
 import { ref } from 'vue'
 import { api, type Plan, type Screen } from './api'
 import { act } from './desk'
-import { album, albums, choose, chosen, go, many, opened, others, say, screen, screens } from './shelf'
+import { album, albums, choose, chosen, go, lift, many, notice, opened, refresh, screen, screens } from './shelf'
 
 export const lit = ref<number | null>(null)
 export const filing = ref(false)
@@ -29,34 +29,37 @@ export async function create() {
   naming.value = true
 }
 
-export async function file(id: number) {
+export function file(id: number) {
   const ids = chosen.value
-  const was = others()
   filing.value = false
-  const count = await act(() => api.albumAdd(id, ids))
-  if (count !== undefined) say(added(id, count), count > 0 && was === others())
+  return act(
+    () => api.albumAdd(id, ids),
+    (count) => added(id, count),
+    refresh,
+    (count) => count > 0,
+  )
 }
 
 export async function spinChosen() {
   const [ids, s] = [many.value, screen.value]
   if (!s || !ids.length) return
-  if (
-    (await act(
-      () => api.albumNew(ids, s.id),
-      () => `${s.name}開始輪播這 ${n(ids.length)} 張`,
-    )) !== undefined
+  // Before it is done, so pressing again does not make a second album
+  const again = lift()
+  const id = await act(
+    () => api.albumNew(ids, s.id),
+    () => `${s.name}開始輪播這 ${n(ids.length)} 張`,
   )
-    choose([])
+  if (id === undefined) again()
 }
 
 export async function takeOut() {
   const [a, ids] = [opened.value, chosen.value]
   if (!a || !ids.length) return
+  choose([])
   await act(
     () => api.albumRemove(a.id, ids),
     () => `${n(ids.length)} 張從「${a.name}」拿掉了，圖還在圖庫裡`,
   )
-  choose([])
 }
 
 const find = (id: number) => albums.value.find((a) => a.id === id)
@@ -72,8 +75,13 @@ export function order(ids: number[]) {
   )
 }
 
-export const rename = (id: number, name: string) => act(() => api.albumName(id, name))
-export const plan = (id: number, change: Partial<Plan>) => act(() => api.albumPlan(id, change))
+/** Working on a new album keeps it. An undo still on offer for making it would do nothing. */
+const settle = (work: () => Promise<boolean>) =>
+  act(async () => {
+    if ((await work()) && notice.value?.undo) notice.value = null
+  })
+export const rename = (id: number, name: string) => settle(() => api.albumName(id, name))
+export const plan = (id: number, change: Partial<Plan>) => settle(() => api.albumPlan(id, change))
 
 export async function drop() {
   const a = opened.value

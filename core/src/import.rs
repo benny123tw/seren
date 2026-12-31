@@ -285,8 +285,12 @@ pub fn unplugged(folder: &Path) -> bool {
     }
 }
 
+/// Also when a folder has taken its name.
 fn lost(p: &Path) -> bool {
-    matches!(p.try_exists(), Ok(false))
+    match fs::metadata(p) {
+        Ok(m) => !m.is_file(),
+        Err(e) => e.kind() == std::io::ErrorKind::NotFound,
+    }
 }
 
 /// Only the case changed. On a case-insensitive disk the old name still finds it.
@@ -323,7 +327,7 @@ pub(crate) fn is_image(p: &Path) -> bool {
 }
 
 /// Reading an iCloud or OneDrive file that isn't downloaded yet triggers the download, possibly several GB.
-fn in_cloud(_meta: &fs::Metadata) -> bool {
+pub fn in_cloud(_meta: &fs::Metadata) -> bool {
     #[cfg(windows)]
     {
         const OFFLINE: u32 = 0x1000;

@@ -70,7 +70,7 @@ export type Tidy = {
 }
 export type Pile = { keep: number[]; out: number[] }
 export type Trial = { screen: string; main: boolean; tiles: Tile[]; image: number; palette: Swatch[] }
-export type Tried = { image: number; kept: boolean; fail: Fail | null }
+export type Tried = { image: number; kept: boolean; changed: boolean; fail: Fail | null }
 export type Fail = { code: string; message: string }
 export type Summary = {
   added: number
@@ -98,8 +98,9 @@ export const api = {
   find: (filter: Filter, sort: Sort) => invoke<{ all: number[]; hit: number[] | null }>('find', { filter, sort }),
   screens: () => invoke<Screen[]>('screens'),
   fits: (image: number) => invoke<Fit[]>('fits', { image }),
-  hang: (display: string, image: number) => invoke<void>('hang', { display, image }),
-  hangAll: (image: number, span: Focus | null) => invoke<void>('hang_all', { image, span }),
+  /** False: that display already showed it, so there is nothing new to undo. */
+  hang: (display: string, image: number) => invoke<boolean>('hang', { display, image }),
+  hangAll: (image: number, span: Focus | null) => invoke<boolean>('hang_all', { image, span }),
   next: (display: string) => invoke<void>('next', { display }),
   settings: () => invoke<Settings>('settings'),
   configure: (settings: Partial<Settings>) => invoke<void>('configure', { settings }),
@@ -123,8 +124,9 @@ export const api = {
   forget: (what: What) => invoke<number>('forget', { what }),
   albums: () => invoke<Album[]>('album_all'),
   albumNew: (images: number[], display: string | null) => invoke<number>('album_new', { images, display }),
-  albumName: (album: number, name: string) => invoke<void>('album_name', { album, name }),
-  albumPlan: (album: number, plan: Partial<Plan>) => invoke<void>('album_plan', { album, plan }),
+  /** True: the album was new and now stays, so making it can no longer be undone. `albumPlan` too. */
+  albumName: (album: number, name: string) => invoke<boolean>('album_name', { album, name }),
+  albumPlan: (album: number, plan: Partial<Plan>) => invoke<boolean>('album_plan', { album, plan }),
   albumAdd: (album: number, images: number[]) => invoke<number>('album_add', { album, images }),
   albumRemove: (album: number, images: number[]) => invoke<void>('album_remove', { album, images }),
   albumOrder: (album: number, order: number[]) => invoke<void>('album_order', { album, order }),
@@ -152,6 +154,9 @@ const base = convertFileSrc('', 'thumb')
 export const thumb = (hash: string, tier: number) => `${base}${hash}/${tier}`
 
 export const mac = (window.SEREN_OS ?? (navigator.userAgent.includes('Windows') ? 'win' : 'mac')) === 'mac'
+
+/** The key that ends an input method composition belongs to the input method. In macOS WebKit only its code tells. */
+export const composing = (e: KeyboardEvent) => e.isComposing || e.keyCode === 229
 
 export const weigh = (n: number) =>
   n < 1e6 ? `${Math.max(1, Math.round(n / 1e3)).toLocaleString()} KB` : `${(n / 1e6).toFixed(1)} MB`

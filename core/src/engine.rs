@@ -60,7 +60,8 @@ pub struct Engine<'a> {
     lock_error: RefCell<Option<Error>>,
 }
 
-fn same(a: &Path, b: &Path) -> bool {
+/// Whether both lead to one file. macOS spells composed characters in its own way, so the paths alone can differ.
+pub fn same(a: &Path, b: &Path) -> bool {
     let real = |p: &Path| p.canonicalize().unwrap_or_else(|_| p.into());
     a == b || real(a) == real(b)
 }
@@ -410,6 +411,10 @@ impl<'a> Engine<'a> {
         let (mut done, mut failed) = (vec![], vec![]);
         let one = |id: i64| -> Result<Trashed> {
             let i = self.store.image(id)?;
+            // A folder that has taken its name would go with everything in it
+            if !i.path.is_file() {
+                return Err(Error::Missing(i.path));
+            }
             self.keep_hanging(desk, &i)?;
             let inside = bin.put(&i.path)?;
             match self.store.take(&[id], false).map(|mut t| t.pop()) {
