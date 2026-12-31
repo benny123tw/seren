@@ -135,7 +135,7 @@ onBeforeUnmount(() => wall?.destroy())
 
 let grab: { tile: Tile; x: number; y: number; more: boolean } | null = null
 let slot: number | null = null
-/** Whether what was pressed last is a key. A menu asked for by the keyboard does not say so itself. */
+/** Whether a key came last, not a mouse button. A menu asked for by the keyboard does not say so itself. */
 let keyed = false
 const track = (e: Event) => (keyed = e.type === 'keydown')
 function down(e: PointerEvent) {
@@ -411,7 +411,8 @@ const offs: (() => void)[] = []
 onMounted(async () => {
   window.addEventListener('keydown', key)
   offs.push(() => window.removeEventListener('keydown', key))
-  for (const t of ['pointerdown', 'keydown'] as const) {
+  // On Windows the menu comes with the release of the button, on a Mac with the press
+  for (const t of ['pointerdown', 'pointerup', 'keydown'] as const) {
     window.addEventListener(t, track, true)
     offs.push(() => window.removeEventListener(t, track, true))
   }

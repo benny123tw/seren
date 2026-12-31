@@ -76,15 +76,15 @@ export function go(to: Page, id: number | null = null) {
  */
 export function lift(next: number[] = []) {
   const now = () => `${page.value} ${album.value} ${big.value} ${chosen.value}`
-  const [ids, open] = [chosen.value, big.value]
+  const [ids, open, sought] = [chosen.value, big.value, JSON.stringify(filter)]
   choose(next)
   big.value = open && next.length > 0
   const left = now()
   return () => {
     if (now() !== left) return
     choose(ids.filter((id) => tiles.value.has(id)))
-    // Before pruning, which leaves alone what the big picture view shows
-    big.value = open && chosen.value.length > 0
+    // Not over a new search. And before pruning, which leaves alone what the big picture view shows
+    big.value = open && chosen.value.length > 0 && JSON.stringify(filter) === sought
     prune()
   }
 }
