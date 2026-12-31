@@ -3,18 +3,32 @@ import { api, type Focus, type Settings } from './api'
 import { load, notice, others, refresh, say, screen, screens, sorry } from './shelf'
 
 let line: Promise<unknown> = Promise.resolve()
-/** One action at a time: the next one has to see the displays and albums as the last one left them. */
-export function act<T>(work: () => Promise<T>, done?: (r: T) => string, after = refresh) {
-  const mine = line.then(() => run(work, done, after))
+/**
+ * One action at a time: the next one has to see the displays and albums as the last one left them.
+ * `done` says how it went, and `undoable` whether there is something to undo.
+ */
+export function act<T>(
+  work: () => Promise<T>,
+  done?: (r: T) => string,
+  after = refresh,
+  undoable: (r: T) => boolean = () => true,
+) {
+  const mine = line.then(() => run(work, done, after, undoable))
   line = mine.catch(() => {})
   return mine
 }
-async function run<T>(work: () => Promise<T>, done: ((r: T) => string) | undefined, after: () => Promise<void>) {
+async function run<T>(
+  work: () => Promise<T>,
+  done: ((r: T) => string) | undefined,
+  after: () => Promise<void>,
+  undoable: (r: T) => boolean,
+) {
   const was = others()
   try {
     const r = await work()
     await after().catch(sorry)
-    if (done) say(done(r), was === others())
+    const text = done?.(r)
+    if (text) say(text, undoable(r) && was === others())
     return r
   } catch (e) {
     await after().catch(sorry)
@@ -26,12 +40,13 @@ export const every = (n = screens.value.length) => `${'零一兩三四五六七�
 const nameOf = (display: string) => screens.value.find((s) => s.id === display)?.name ?? '桌布'
 
 /** Putting up what is already there leaves nothing new to undo, so an undo still on offer stays. */
-async function put(work: () => Promise<boolean>, done: () => string, already: () => string) {
-  const was = others()
-  const changed = await act(work)
-  if (changed) say(done(), was === others())
-  else if (changed === false && !notice.value?.undo) say(already())
-}
+const put = (work: () => Promise<boolean>, done: () => string, already: () => string) =>
+  act(
+    work,
+    (changed) => (changed ? done() : notice.value?.undo ? '' : already()),
+    refresh,
+    (changed) => changed,
+  )
 export const hang = (display: string, image: number) =>
   put(
     () => api.hang(display, image),

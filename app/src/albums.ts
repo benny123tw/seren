@@ -1,7 +1,7 @@
 import { ref } from 'vue'
 import { api, type Plan, type Screen } from './api'
 import { act } from './desk'
-import { album, albums, choose, chosen, go, many, opened, others, say, screen, screens } from './shelf'
+import { album, albums, choose, chosen, go, lift, many, opened, refresh, screen, screens } from './shelf'
 
 export const lit = ref<number | null>(null)
 export const filing = ref(false)
@@ -29,24 +29,27 @@ export async function create() {
   naming.value = true
 }
 
-export async function file(id: number) {
+export function file(id: number) {
   const ids = chosen.value
-  const was = others()
   filing.value = false
-  const count = await act(() => api.albumAdd(id, ids))
-  if (count !== undefined) say(added(id, count), count > 0 && was === others())
+  return act(
+    () => api.albumAdd(id, ids),
+    (count) => added(id, count),
+    refresh,
+    (count) => count > 0,
+  )
 }
 
 export async function spinChosen() {
   const [ids, s] = [many.value, screen.value]
   if (!s || !ids.length) return
   // Before it is done, so pressing again does not make a second album
-  choose([])
+  const again = lift()
   const id = await act(
     () => api.albumNew(ids, s.id),
     () => `${s.name}開始輪播這 ${n(ids.length)} 張`,
   )
-  if (id === undefined && !chosen.value.length) choose(ids)
+  if (id === undefined) again()
 }
 
 export async function takeOut() {

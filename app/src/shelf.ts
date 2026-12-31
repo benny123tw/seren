@@ -70,6 +70,15 @@ export function go(to: Page, id: number | null = null) {
   big.value = false
   choose([])
 }
+/** Takes the selection away for an action on it. If that fails, the result chooses the same again, unless the user has moved on. */
+export function lift() {
+  const [ids, at] = [chosen.value, `${page.value} ${album.value}`]
+  choose([])
+  return () => {
+    if (chosen.value.length || at !== `${page.value} ${album.value}`) return
+    choose(ids.filter((id) => tiles.value.has(id)))
+  }
+}
 export const broken = shallowRef<Fail | null>(null)
 export const loaded = ref(false)
 

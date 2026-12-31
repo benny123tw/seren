@@ -1801,7 +1801,11 @@ window.addEventListener('DOMContentLoaded', async () => {
       ok('Enter for the input method does not end naming', document.activeElement === $('.title'))
       $('.title').focus()
       composed($('.title'), 'Escape')
-      ok('Esc for the input method does not throw the name away', $('.title').value === 'City')
+      await wait(100)
+      ok(
+        'Esc for the input method does not throw the name away',
+        $('.title').value === 'City' && document.activeElement === $('.title'),
+      )
       $('.title').focus()
       typed('  City at night  ')
       await until('renamed', async () => (await all()).some((a) => a.name === 'City at night'))

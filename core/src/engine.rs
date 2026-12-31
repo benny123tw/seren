@@ -60,7 +60,8 @@ pub struct Engine<'a> {
     lock_error: RefCell<Option<Error>>,
 }
 
-fn same(a: &Path, b: &Path) -> bool {
+/// Whether both lead to one file. macOS spells composed characters in its own way, so the paths alone can differ.
+pub fn same(a: &Path, b: &Path) -> bool {
     let real = |p: &Path| p.canonicalize().unwrap_or_else(|_| p.into());
     a == b || real(a) == real(b)
 }

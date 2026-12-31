@@ -41,7 +41,7 @@ vi.mock('./api', () => {
 
 const { hang, hangAll, undo } = await import('./desk')
 const { spinChosen, takeOut } = await import('./albums')
-const { choose, chosen, go, load, notice } = await import('./shelf')
+const { choose, chosen, go, load, notice, outdated } = await import('./shelf')
 
 const times = (name: string) => back.calls.filter((c) => c === name).length
 
@@ -87,6 +87,13 @@ test('pressing twice keeps the undo that the first press offered', async () => {
   expect(notice.value).toEqual({ text: 'A換好了', undo: true })
 })
 
+test('another window acting before this action starts does not take its undo away', async () => {
+  const hung = hang('A', 7)
+  outdated()
+  await hung
+  expect(notice.value).toEqual({ text: 'A換好了', undo: true })
+})
+
 test('taking pictures out twice in a row sends it once', async () => {
   go('albums', 1)
   choose([7, 8])
@@ -107,4 +114,13 @@ test('a rotation that could not start keeps the pictures chosen', async () => {
   choose([7, 8])
   await spinChosen()
   expect(chosen.value).toEqual([7, 8])
+})
+
+test('a rotation that could not start chooses nothing on the page opened since', async () => {
+  back.fail = { albumNew: broken }
+  choose([7, 8])
+  const started = spinChosen()
+  go('desk')
+  await started
+  expect(chosen.value).toEqual([])
 })
