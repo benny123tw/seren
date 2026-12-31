@@ -11,7 +11,7 @@ use seren_core::{
     import::{self, Control, Event, Summary},
     render,
     search::{self, Filter, Sort},
-    store::{Folder, Gone, Image, Settings, Store, Taken, Target},
+    store::{Folder, Gone, Image, Settings, Store, Taken, Target, Wall},
     trash::Bin,
 };
 use serde::{Deserialize, Serialize};
@@ -322,14 +322,25 @@ impl Shelf {
         Ok(self.desk.displays()?.into_iter().map(of).collect())
     }
 
-    pub fn hang(&self, display: &str, image: i64) -> Result<()> {
+    /// Returns whether anything changed. Hanging the same again does not, so the undo from before stays.
+    pub fn hang(&self, display: &str, image: i64) -> Result<bool> {
         let mut last = hold(&self.undo);
-        *last = vec![Step::Wall(hold(&self.engine).hang(&*self.desk, display, image, Timestamp::now())?)];
+        let before = hold(&self.engine).hang(&*self.desk, display, image, Timestamp::now())?;
+        let changed = self.changed(&before)?;
+        if changed {
+            *last = vec![Step::Wall(before)];
+        }
         self.take_in(&[image])?;
-        Ok(())
+        Ok(changed)
     }
 
-    pub fn hang_all(&self, image: i64, span: Option<Focus>) -> Result<()> {
+    fn changed(&self, before: &Before) -> Result<bool> {
+        let hung = |w: &Wall| (w.target, w.file.clone());
+        let was = before.wall.as_ref().filter(|w| before.file.as_ref() == Some(&w.file));
+        Ok(was.map(hung) != self.store.wall(&before.display)?.as_ref().map(hung))
+    }
+
+    pub fn hang_all(&self, image: i64, span: Option<Focus>) -> Result<bool> {
         let mut last = hold(&self.undo);
         let (e, now) = (hold(&self.engine), Timestamp::now());
         let was = self.store.image(image)?.focus;
@@ -344,8 +355,12 @@ impl Shelf {
             self.store.set_focus(image, was)?;
         }
         self.take_in(&[image])?;
-        *last = moved.into_iter().chain(done?.into_iter().map(Step::Wall)).collect();
-        Ok(())
+        let done = done?;
+        let changed = span.is_some_and(|at| at != was) || done.iter().map(|b| self.changed(b)).collect::<Result<Vec<_>>>()?.contains(&true);
+        if changed {
+            *last = moved.into_iter().chain(done.into_iter().map(Step::Wall)).collect();
+        }
+        Ok(changed)
     }
 
     pub fn settings(&self) -> Result<Settings> {
@@ -629,8 +644,8 @@ pub(crate) fn short(p: &Path) -> String {
 /// Resolving links on Windows adds `\\?\`, and a stored path with it would not match paths from elsewhere.
 pub(crate) fn plain(p: PathBuf) -> PathBuf {
     match p.to_str().and_then(|s| s.strip_prefix(r"\\?\")) {
-        Some(s) if !s.starts_with("UNC") => s.into(),
-        _ => p,
+        Some(s) => s.strip_prefix(r"UNC\").map_or_else(|| s.into(), |share| format!(r"\\{share}").into()),
+        None => p,
     }
 }
 

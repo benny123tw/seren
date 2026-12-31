@@ -13,11 +13,11 @@ async function run<T>(work: () => Promise<T>, done: ((r: T) => string) | undefin
   const was = others()
   try {
     const r = await work()
-    await after()
+    await after().catch(sorry)
     if (done) say(done(r), was === others())
     return r
   } catch (e) {
-    await after()
+    await after().catch(sorry)
     sorry(e)
   }
 }
@@ -25,20 +25,30 @@ async function run<T>(work: () => Promise<T>, done: ((r: T) => string) | undefin
 export const every = (n = screens.value.length) => `${'零一兩三四五六七八九'[n] ?? n}個螢幕`
 const nameOf = (display: string) => screens.value.find((s) => s.id === display)?.name ?? '桌布'
 
+/** Putting up what is already there leaves nothing new to undo, so an undo still on offer stays. */
+async function put(work: () => Promise<boolean>, done: () => string, already: () => string) {
+  const was = others()
+  const changed = await act(work)
+  if (changed) say(done(), was === others())
+  else if (changed === false && !notice.value?.undo) say(already())
+}
 export const hang = (display: string, image: number) =>
-  act(
+  put(
     () => api.hang(display, image),
     () => `${nameOf(display)}換好了`,
+    () => `${nameOf(display)}已經是這張了`,
   )
 export const hangAll = (image: number) =>
-  act(
+  put(
     () => api.hangAll(image, null),
     () => `${every()}都換好了`,
+    () => `${every()}都已經是這張了`,
   )
 export const spread = (image: number, at: Focus) =>
-  act(
+  put(
     () => api.hangAll(image, at),
     () => `${every()}接成一張了`,
+    () => `${every()}已經接成這張了`,
   )
 export const next = (display: string) =>
   act(
@@ -46,7 +56,7 @@ export const next = (display: string) =>
     () => `${nameOf(display)}換了下一張`,
   )
 export const undo = (after = load) =>
-  act(async () => ((await api.undo()) ? (notice.value = null) : null), undefined, after)
+  act(async () => ((await api.undo()) ? (notice.value = null) : say('沒有可以復原的動作')), undefined, after)
 
 export const settings = shallowRef<Settings | null>(null)
 export const lookSettings = async () => (settings.value = await api.settings())

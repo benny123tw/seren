@@ -40,23 +40,23 @@ export async function file(id: number) {
 export async function spinChosen() {
   const [ids, s] = [many.value, screen.value]
   if (!s || !ids.length) return
-  if (
-    (await act(
-      () => api.albumNew(ids, s.id),
-      () => `${s.name}開始輪播這 ${n(ids.length)} 張`,
-    )) !== undefined
+  // Before it is done, so pressing again does not make a second album
+  choose([])
+  const id = await act(
+    () => api.albumNew(ids, s.id),
+    () => `${s.name}開始輪播這 ${n(ids.length)} 張`,
   )
-    choose([])
+  if (id === undefined && !chosen.value.length) choose(ids)
 }
 
 export async function takeOut() {
   const [a, ids] = [opened.value, chosen.value]
   if (!a || !ids.length) return
+  choose([])
   await act(
     () => api.albumRemove(a.id, ids),
     () => `${n(ids.length)} 張從「${a.name}」拿掉了，圖還在圖庫裡`,
   )
-  choose([])
 }
 
 const find = (id: number) => albums.value.find((a) => a.id === id)

@@ -95,16 +95,16 @@ fn fits(h: State<House>, image: i64) -> Reply<Vec<Fit>> {
 }
 
 #[tauri::command(async)]
-fn hang(w: WebviewWindow, h: State<House>, display: String, image: i64) -> Reply<()> {
+fn hang(w: WebviewWindow, h: State<House>, display: String, image: i64) -> Reply<bool> {
     let h = at(&h)?;
-    h.shelf.hang(&display, image)?;
+    let changed = h.shelf.hang(&display, image)?;
     h.changed();
     tell(&w);
-    Ok(())
+    Ok(changed)
 }
 
 #[tauri::command(async)]
-fn hang_all(w: WebviewWindow, h: State<House>, image: i64, span: Option<Focus>) -> Reply<()> {
+fn hang_all(w: WebviewWindow, h: State<House>, image: i64, span: Option<Focus>) -> Reply<bool> {
     let h = at(&h)?;
     let done = h.shelf.hang_all(image, span);
     h.changed();

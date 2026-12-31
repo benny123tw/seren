@@ -98,8 +98,9 @@ export const api = {
   find: (filter: Filter, sort: Sort) => invoke<{ all: number[]; hit: number[] | null }>('find', { filter, sort }),
   screens: () => invoke<Screen[]>('screens'),
   fits: (image: number) => invoke<Fit[]>('fits', { image }),
-  hang: (display: string, image: number) => invoke<void>('hang', { display, image }),
-  hangAll: (image: number, span: Focus | null) => invoke<void>('hang_all', { image, span }),
+  /** False: that display already showed it, so there is nothing new to undo. */
+  hang: (display: string, image: number) => invoke<boolean>('hang', { display, image }),
+  hangAll: (image: number, span: Focus | null) => invoke<boolean>('hang_all', { image, span }),
   next: (display: string) => invoke<void>('next', { display }),
   settings: () => invoke<Settings>('settings'),
   configure: (settings: Partial<Settings>) => invoke<void>('configure', { settings }),
