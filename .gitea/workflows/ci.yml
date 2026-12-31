@@ -1,5 +1,5 @@
 # For the Gitea on my computer. Gitea reads this folder instead of .github/workflows, and GitHub ignores it.
-# Its runner only has Linux, where the Rust code does not build, so `cargo test` runs on GitHub only.
+# Its runner only has Linux: `core` can be tested there, but `app/src-tauri` only builds for macOS and Windows.
 name: CI
 
 on:
@@ -44,8 +44,8 @@ jobs:
       - run: pnpm test
         if: ${{ !cancelled() }}
 
-  windows-check:
-    name: Windows code compiles
+  rust:
+    name: Rust
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -60,6 +60,11 @@ jobs:
             core
             app/src-tauri
           cache-on-failure: true
+      # The `try` example needs macOS or Windows, so only the library and its tests are built.
+      # The skipped test takes away a folder's permissions, which does not stop root, the user in the container.
+      - run: cargo test --locked --no-fail-fast --lib --tests -- --skip a_folder_without_permission_keeps_its_pictures
+        working-directory: core
       - run: ./core/check-windows.sh
+        if: ${{ !cancelled() }}
       - run: ./app/check-windows.sh
         if: ${{ !cancelled() }}
