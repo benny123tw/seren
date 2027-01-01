@@ -1,0 +1,54 @@
+name: Release
+
+# `pnpm release` in app/ pushes the tag that starts this. The release is public as soon as it is done.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Test
+    uses: ./.github/workflows/ci.yml
+
+  package:
+    name: Package
+    uses: ./.github/workflows/package.yml
+
+  release:
+    name: Release
+    needs: [test, package]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # The only job that can write
+    permissions:
+      contents: write
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      # The notes need every commit since the last tag
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: app/package.json
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: seren-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/installers
+      - run: pnpm exec changelogithub --output "$RUNNER_TEMP/notes.md"
+      # changelogithub could publish too, but it goes on when an upload fails. gh publishes once every file is up.
+      - run: gh release create "$GITHUB_REF_NAME" --verify-tag --title "$GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/notes.md" "$RUNNER_TEMP"/installers/*
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
