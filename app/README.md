@@ -12,7 +12,7 @@ pnpm app
 
 The first build takes a minute or two. This is the real app: on opening it adds each screen's current wallpaper to the new library, **selecting a picture and pressing Enter really changes the wallpaper** (press Undo (復原) or ⌘Z to change it back), and **try-on really changes it too**; press Esc to change it back. **Clicking a picture in the strip on the Desktop page changes it right away**. **Move to Trash (移到垃圾桶) really puts files in the trash**, in the library at once and on the Tidy page after you confirm (press Undo or ⌘Z to put them back). **An album hung on a screen changes pictures on its own**; if you don't want that, press Pause rotation (暫停輪播) on the album page. If the wallpaper was a dynamic or aerial one, only a still picture can be restored. Apart from that, original files are never moved or renamed. If the current wallpaper is in Documents, macOS may first ask whether it can be read.
 
-The library is in `~/Library/Application Support/studio.benny.seren.next`; set `SEREN_LIBRARY` to put it elsewhere.
+The library is in `~/Library/Application Support/studio.benny.seren`; set `SEREN_LIBRARY` to put it elsewhere.
 
 ## What it does
 
