@@ -99,6 +99,7 @@ fn build(app: &AppHandle) -> tauri::Result<WebviewWindow> {
         .always_on_top(true)
         .skip_taskbar(true)
         .accept_first_mouse(true)
+        .browser_accelerator_keys(false)
         .focused(false)
         .visible(false);
     #[cfg(target_os = "macos")]

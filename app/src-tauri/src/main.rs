@@ -429,6 +429,8 @@ fn main() {
             summon::set(app)?;
             let window = WebviewWindowBuilder::from_config(app, &app.config().app.windows[0])?
                 .focused(!quiet)
+                // Or Ctrl+P prints the page and F5 reloads it on Windows. The app's own keys still reach the page
+                .browser_accelerator_keys(false)
                 .on_page_load(move |w, p| {
                     if p.event() == PageLoadEvent::Finished && !quiet {
                         let _ = w.show();

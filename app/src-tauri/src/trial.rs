@@ -179,6 +179,7 @@ fn panel(app: &AppHandle) -> tauri::Result<()> {
         .always_on_top(true)
         .skip_taskbar(true)
         .accept_first_mouse(true)
+        .browser_accelerator_keys(false)
         .visible(false);
     #[cfg(target_os = "macos")]
     let w = {
