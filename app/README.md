@@ -100,6 +100,8 @@ cd src-tauri && cargo test
 
 On every push to `main` and every PR, GitHub Actions runs (`.github/workflows/ci.yml`) `lint`, `format:check`, `build` and `test` here, plus `cargo test` for `core/` and `src-tauri/` on macOS and Windows. `check.sh` and tests marked ignored are not included.
 
+To try the app on a Windows computer, run "Windows installer" (`.github/workflows/windows.yml`) from the Actions page and download `seren-windows` from that run. It is not signed, so Windows warns before installing it. The run also installs it and checks that the window opens; the screenshot is in `opened`.
+
 `check-windows.sh` only checks that the Windows code compiles. `check.sh` opens real windows, walks through each operation and takes screenshots, using a fake desktop, a fake trash and a temporary library; usage is at the top of the file. Before running it, be sure to rebuild as it says: `cargo test` and the like replace the executable with the normal build, which uses the real desktop, trash and start at login.
 
 ## Watch out when changing the photo wall
