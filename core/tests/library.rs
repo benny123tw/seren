@@ -32,10 +32,43 @@ fn a_library_from_the_first_version_still_opens() {
     l.add(&[l.save("a.png", &photo(1, 400, 300))]);
     let (dir, was) = (l.store.dir().to_path_buf(), l.store.images().unwrap());
     let db = rusqlite::Connection::open(dir.join("library.sqlite")).unwrap();
-    db.execute_batch("ALTER TABLE shown RENAME TO old_shown; ALTER TABLE owed RENAME TO old_owed; PRAGMA user_version=1").unwrap();
+    db.execute_batch("ALTER TABLE shown RENAME TO old_shown; ALTER TABLE owed RENAME TO old_owed; ALTER TABLE image DROP COLUMN seconds; PRAGMA user_version=1").unwrap();
     for _ in 0..2 {
         assert_eq!(Store::open(&dir).unwrap().images().unwrap(), was);
     }
+}
+
+#[test]
+fn an_upgrade_changes_nothing_and_leaves_a_copy_for_the_older_version() {
+    let l = lab();
+    l.add(&[l.save("a.png", &photo(1, 400, 300)), l.save("b.png", &photo(2, 400, 300))]);
+    let (dir, images) = (l.store.dir().to_path_buf(), l.store.images().unwrap());
+    let album = l.store.create_album("album", &[images[1].id, images[0].id]).unwrap();
+    let wall = Wall { display: "A".into(), target: Target::Album(album), image: images[0].id, file: images[0].path.clone(), changed: images[0].added };
+    l.store.set_wall(&wall).unwrap();
+    let old = |p: &Path| {
+        let db = rusqlite::Connection::open(p).unwrap();
+        let version: u32 = db.pragma_query_value(None, "user_version", |r| r.get(0)).unwrap();
+        let names = db.prepare("SELECT path FROM image ORDER BY id").unwrap().query_map([], |r| r.get::<_, String>(0)).unwrap().map(|r| PathBuf::from(r.unwrap())).collect::<Vec<_>>();
+        (version, names, db.prepare("SELECT seconds FROM image").is_ok())
+    };
+    assert!(!dir.join("library-2.sqlite").exists(), "a new library has nothing to keep");
+    rusqlite::Connection::open(dir.join("library.sqlite")).unwrap().execute_batch("ALTER TABLE image DROP COLUMN seconds; PRAGMA user_version=2").unwrap();
+    // One is there already if an earlier upgrade did not finish
+    fs::write(dir.join("library-2.sqlite"), "half a copy").unwrap();
+    fs::write(dir.join("library-2.tmp"), "half a copy").unwrap();
+
+    for _ in 0..2 {
+        let s = Store::open(&dir).unwrap();
+        assert_eq!((s.images().unwrap(), s.walls().unwrap()), (images.clone(), vec![wall.clone()]));
+        assert_eq!(s.album_images(album).unwrap(), [images[1].id, images[0].id]);
+    }
+    let names: Vec<PathBuf> = images.iter().map(|i| i.path.clone()).collect();
+    assert_eq!(old(&dir.join("library.sqlite")), (3, names.clone(), true));
+    assert_eq!(old(&dir.join("library-2.sqlite")), (2, names, false));
+
+    rusqlite::Connection::open(dir.join("library.sqlite")).unwrap().execute_batch("PRAGMA user_version=4").unwrap();
+    assert_eq!(Store::open(&dir).err().unwrap().code(), "not-found", "one from a newer version is left alone");
 }
 
 fn photo(seed: u32, w: u32, h: u32) -> RgbImage {
@@ -686,4 +719,120 @@ fn a_pipe_with_a_picture_name_does_not_block() {
     let p = l.pics.join("a.jpg");
     assert!(std::process::Command::new("mkfifo").arg(&p).status().unwrap().success());
     assert_eq!(l.add(&[p]), Summary::default());
+}
+
+#[cfg(target_os = "macos")]
+mod films {
+    use super::*;
+
+    const RED_BLUE: &[u8] = include_bytes!("films/red-blue.mp4");
+    const RED_GREEN: &[u8] = include_bytes!("films/red-green.mp4");
+
+    impl Lab {
+        fn film(&self, name: &str, data: &[u8]) -> PathBuf {
+            let p = self.pics.join(name);
+            fs::write(&p, data).unwrap();
+            p
+        }
+    }
+
+    #[test]
+    fn a_video_is_kept_with_its_first_frame_and_length() {
+        let l = lab();
+        let (flat, turned) = (l.film("red.MP4", RED_BLUE), l.film("turned.mov", include_bytes!("films/turned.mov")));
+        assert_eq!(l.add(&[flat.clone(), turned.clone()]).added, 2);
+
+        let i = l.store.image(l.id(&flat)).unwrap();
+        assert_eq!((i.width, i.height), (64, 36));
+        assert!((i.seconds.unwrap() - 1.2).abs() < 0.05, "{:?}", i.seconds);
+        let still = image::open(l.store.still(&i.hash)).unwrap().into_rgb8();
+        let [r, g, b] = still.get_pixel(32, 18).0;
+        assert!(still.dimensions() == (64, 36) && r > 200 && g < 40 && b < 40, "{r} {g} {b}");
+        assert!(l.store.thumb(&i.hash, 128).exists());
+
+        let i = l.store.image(l.id(&turned)).unwrap();
+        assert_eq!((i.width, i.height), (36, 64), "the way up it plays");
+
+        // Recorders often leave a moment without a picture at the start
+        let late = l.film("late.mp4", include_bytes!("films/late.mp4"));
+        l.add(std::slice::from_ref(&late));
+        assert_eq!(l.store.image(l.id(&late)).unwrap().average.hex(), l.store.image(l.id(&flat)).unwrap().average.hex());
+    }
+
+    #[test]
+    fn a_video_that_cannot_be_read_does_not_stop_the_others() {
+        let l = lab();
+        let files = [
+            l.film("broken.mp4", b"\0\0\0\x18ftypmp42 broken"),
+            l.film("half.mp4", &RED_BLUE[..900]),
+            l.film("sound.m4v", include_bytes!("films/sound.m4v")),
+            l.film("empty.mov", b""),
+            l.film("fine.mp4", RED_BLUE),
+        ];
+        let codes = Mutex::new(vec![]);
+        let on = |e| {
+            if let Event::Failed { path, code, .. } = e {
+                codes.lock().unwrap().push((path, code));
+            }
+        };
+        let s = import::run(&l.store, &files, &Options { threads: 2 }, &Control::default(), &on).unwrap();
+        assert_eq!((s.added, s.failed), (1, 4));
+        assert!(codes.lock().unwrap().iter().all(|c| c.1 == "film"), "{codes:?}");
+        assert_eq!((l.scan().failed, l.store.images().unwrap().len()), (0, 1), "and they are not tried again every time");
+    }
+
+    #[test]
+    fn a_folder_does_not_bring_its_videos_in() {
+        let l = lab();
+        l.save("a.png", &photo(1, 400, 300));
+        let film = l.film("family.mov", include_bytes!("films/turned.mov"));
+        let folder = l.store.add_folder(&l.pics, 0).unwrap();
+        assert_eq!(l.scan().added, 1);
+
+        assert_eq!(l.add(std::slice::from_ref(&film)).added, 1, "unless one is asked for");
+        let id = l.id(&film);
+        assert_eq!((l.scan(), l.store.image(id).unwrap().missing), (Summary::default(), false));
+
+        // Renamed, it is missing until pointed to again
+        let to = l.pics.join("trip.mov");
+        fs::rename(&film, &to).unwrap();
+        assert_eq!(l.scan().missing, 1);
+        import::relink(&l.store, &film, &to).unwrap();
+        l.store.remove_folder(folder).unwrap();
+        assert_eq!(l.store.images().unwrap().iter().map(|i| (i.id, i.path.clone(), i.missing)).collect::<Vec<_>>(), [(id, to.clone(), false)]);
+
+        // Or until it is dragged in again
+        fs::rename(&to, &film).unwrap();
+        assert_eq!((l.add(std::slice::from_ref(&film)).moved, l.id(&film)), (1, id));
+    }
+
+    #[test]
+    fn videos_that_start_alike_are_not_duplicates() {
+        let l = lab();
+        let same = [l.film("a.mp4", RED_BLUE), l.film("copy.mp4", RED_BLUE)];
+        l.add(&[&same[..], &[l.film("b.mp4", RED_GREEN)]].concat());
+        let still = l.store.still(&l.store.image(l.id(&same[0])).unwrap().hash);
+        let picture = l.pics.join("still.jpg");
+        fs::copy(still, &picture).unwrap();
+        l.add(&[picture]);
+        let all = l.store.images().unwrap();
+        assert_eq!(all.len(), 4);
+        let groups = duplicates::find(&all, &[]);
+        assert!(groups.len() == 1 && groups[0].images.len() == 2 && same.iter().all(|p| groups[0].images.contains(&l.id(p))), "{groups:?}");
+    }
+
+    #[test]
+    fn a_still_somebody_deleted_is_taken_again() {
+        let l = lab();
+        let film = l.film("a.mp4", RED_BLUE);
+        l.add(std::slice::from_ref(&film));
+        let i = l.store.image(l.id(&film)).unwrap();
+        fs::remove_dir_all(l.store.dir().join("stills")).unwrap();
+        let still = seren_core::film::source(&l.store, &i.path, &i.hash).unwrap();
+        assert!(still == l.store.still(&i.hash) && still.exists());
+        fs::remove_file(&film).unwrap();
+        assert_eq!(seren_core::film::source(&l.store, &i.path, &i.hash).unwrap(), still, "it does not need the video while it is there");
+        fs::remove_file(&still).unwrap();
+        assert_eq!(seren_core::film::source(&l.store, &i.path, &i.hash).unwrap_err().code(), "missing");
+    }
 }

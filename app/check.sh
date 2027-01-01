@@ -12,6 +12,7 @@
 #   ./check.sh PICTURES tidy     every action on the tidy page. Makes its own pictures and library, fake trash; files in PICTURES are untouched
 #   ./check.sh PICTURES prefs    every setting, then open at login and the Windows settings page. Makes its own pictures and library; start at login is not really changed
 #   ./check.sh PICTURES menu     the context menu, trashing from the library, copying, and the global shortcut. Makes its own pictures and library, fake trash and clipboard
+#   ./check.sh PICTURES film     videos: dragged in, on the wall, hung, copied and trashed. Makes its own pictures, videos and library; needs ffmpeg
 #   ./check.sh PICTURES full     try-on while the main window is full screen; switches Spaces
 #   ./check.sh PICTURES speed    measures how smooth scrolling and resizing are. Run tour first too, and compile nothing else meanwhile
 #   ./check.sh PICTURES look     screenshots only. NAME is the file name, WIN=1 shows the Windows look, THEME=dark or light, FINDER=true opens search, BIG=true opens the big picture view, ALBUMS=true shows albums, DESK=true the desktop page, TIDY=true the tidy page (run tidy with the same OUT first)
@@ -73,6 +74,19 @@ spare() {
     draw "$f" 2400 "$n.jpg" menu
   done < <(images | awk 'NR % 53 == 9' | head -8)
 }
+# A still picture is enough for a video, and a frame a second keeps twelve minutes small
+roll() {
+  ffmpeg -v error -loop 1 -framerate "$4" -t "$3" -i "$1" -vf "scale=$5:force_original_aspect_ratio=increase,crop=$5,setsar=1,format=yuv420p" -c:v libx264 -preset ultrafast "$out/film/$2.mp4" < /dev/null
+}
+reel() {
+  local pic=()
+  while read -r f; do pic+=("$f"); done < <(images | awk 'NR % 43 == 11' | head -12)
+  for n in 1 2 3 4 5 6 7 8; do draw "${pic[$n]}" 2400 "$n.jpg" film; done
+  roll "${pic[0]}" short 3 30 1920:1080
+  roll "${pic[9]}" long 754 1 3840:2160
+  roll "${pic[10]}" tall 4 30 1080:1920
+  echo 'not a video' > "$out/film/broken.mp4"
+}
 once() {
   local run=$1
   {
@@ -117,6 +131,15 @@ for run in "${@:-tour}"; do
     total=11 once menu
     [ "$(find "$out/menu" -type f | wc -l | tr -d ' ')" = 8 ] && echo "ok   every trashed file is back in place after undo" || { echo "FAIL some files did not come back"; exit 1; }
     grep -q '^2400 x [0-9]*, [0-9]* bytes$' "$out/menu-library.clip" && echo "ok   the whole picture was copied: $(cat "$out/menu-library.clip")" || { echo "FAIL the picture was not copied"; exit 1; }
+    continue
+  fi
+  if [ "$run" = film ]; then
+    export SEREN_LIBRARY="$out/film-library"
+    [ ! -d "$SEREN_LIBRARY" ] || { echo "film needs a new OUT"; exit 1; }
+    reel
+    total=14 once film
+    [ "$(find "$out/film" -type f | wc -l | tr -d ' ')" = 12 ] && echo "ok   the trashed video is back in place after undo" || { echo "FAIL a file did not come back"; exit 1; }
+    grep -q '^3840 x 2160, ' "$out/film-library.clip" && echo "ok   its first frame was copied: $(cat "$out/film-library.clip")" || { echo "FAIL the first frame was not copied"; exit 1; }
     continue
   fi
   [ "$run" != turn ] || sqlite3 "$SEREN_LIBRARY/library.sqlite" 'UPDATE album SET turned = turned - 7200000'

@@ -95,7 +95,7 @@ fn real(store: &Store, cmd: &str, rest: &[String]) -> Result<()> {
     let plan = display::span((i.width, i.height), &all, 16.0, i.focus);
     let crops: Vec<_> = plan.pieces.iter().map(|p| (p.crop, p.px)).collect();
     let start = Instant::now();
-    let files = render::pieces(&i.path, &i.hash, &crops, Path::new(&rest[1]))?;
+    let files = render::pieces(&seren_core::film::source(store, &i.path, &i.hash)?, &i.hash, &crops, Path::new(&rest[1]))?;
     println!("scaled up {:.2}x, {:.0} ms", plan.scale, start.elapsed().as_secs_f64() * 1000.0);
     for (p, f) in plan.pieces.iter().zip(files) {
         println!("{p:?}\n  → {}", f.display());

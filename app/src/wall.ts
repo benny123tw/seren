@@ -1,7 +1,7 @@
-import { thumb, tierFor, type Tile } from './api'
+import { clock, thumb, tierFor, type Tile } from './api'
 import { hit, layout, rowAt, vertical, type Layout } from './layout'
 
-type Live = { el: HTMLImageElement; tier: number; hash: string; check?: HTMLElement }
+type Live = { el: HTMLImageElement; tier: number; hash: string; check?: HTMLElement; time?: HTMLElement }
 export type Look = {
   target: number
   flip: boolean
@@ -15,6 +15,8 @@ const BASE = 100
 const OVER = 0.4
 const SETTLE = 150
 const BUDGET = 40
+/** Rows lower than this have no room for badges. */
+const ROOM = 142
 /** Height of each piece of the backdrop. WebKit cuts taller layers into tiles drawn while scrolling, and a fast flick shows gaps. */
 const CHUNK = 1000
 
@@ -245,7 +247,7 @@ export class Wall {
   }
   private placeBadges() {
     this.badges.replaceChildren()
-    if (this.look.target < 142) return
+    if (this.look.target < ROOM) return
     for (const [id, text] of this.uses) {
       const k = this.index.get(id)
       if (k === undefined) continue
@@ -303,10 +305,12 @@ export class Wall {
         if (k === undefined || k < a || k > b) {
           t.el.remove()
           t.check?.remove()
+          t.time?.remove()
           live.delete(id)
         } else if (again) {
           this.fit(t.el, k)
           if (t.check) this.cover(t.check, k)
+          this.time(t, k)
         }
       }
       this.range = [a, b]
@@ -350,7 +354,7 @@ export class Wall {
     const el = new Image()
     el.id = `t${t.id}`
     el.className = 'tile'
-    el.alt = t.name
+    el.alt = t.seconds === null ? t.name : `${t.name}，影片`
     el.draggable = false
     el.setAttribute('role', 'option')
     el.setAttribute('aria-selected', String(t.id === this.picked || this.many.has(t.id)))
@@ -360,10 +364,23 @@ export class Wall {
     return el
   }
   private add(k: number, tier: number) {
-    const el = this.make(k, tier)
-    this.live.set(this.tiles[k].id, { el, tier, hash: this.tiles[k].hash })
-    this.inner.append(el)
+    const t: Live = { el: this.make(k, tier), tier, hash: this.tiles[k].hash }
+    this.live.set(this.tiles[k].id, t)
+    this.inner.append(t.el)
+    this.time(t, k)
     if (this.many.has(this.tiles[k].id)) this.mark(this.tiles[k].id)
+  }
+  /** A video wears its length. Like the other badges, not when the pictures are too small for it. */
+  private time(t: Live, k: number) {
+    const { seconds } = this.tiles[k]
+    if (seconds === null || this.look.target < ROOM) {
+      t.time?.remove()
+      t.time = undefined
+      return
+    }
+    t.time ??= div('time', this.inner)
+    t.time.innerHTML = `<span><svg width="8" height="9" viewBox="0 0 8 9"><path d="M0 0l8 4.5L0 9z" fill="currentColor"/></svg>${clock(seconds)}</span>`
+    this.cover(t.time, k)
   }
   private swap(t: Live, k: number, tier: number) {
     const { id, hash } = this.tiles[k]

@@ -1,7 +1,9 @@
 use crate::{
-    Error, Result, analyze,
-    decode::EXTENSIONS,
+    Error, Result,
+    analyze::{Analysis, analyze},
+    decode::{is_film, is_image},
     error::At,
+    film,
     store::{Image, Skip, Stamp, Store},
 };
 use jiff::Timestamp;
@@ -261,11 +263,12 @@ pub fn relink(store: &Store, from: &Path, to: &Path) -> Result<Vec<Image>> {
         let path = if rest.as_os_str().is_empty() { new.to_path_buf() } else { new.join(rest) };
         let Some(meta) = fs::metadata(&path).ok().filter(|m| m.is_file()) else { continue };
         let stamp = Stamp::of(&meta);
-        let same = || fs::read(&path).is_ok_and(|b| hash(&b) == i.hash);
+        let same = || digest(&path).is_ok_and(|h| h == i.hash);
         if used.contains(path.as_path()) || (stamp.bytes, stamp.modified) != (i.bytes, i.modified) && !((i.path == from || !in_cloud(&meta)) && stamp.bytes == i.bytes && same()) {
             continue;
         }
-        let folder = folders.iter().filter(|f| path.starts_with(&f.path)).max_by_key(|f| f.path.as_os_str().len()).map(|f| f.id);
+        // Folders do not bring videos in, so they do not own them either
+        let folder = folders.iter().filter(|f| !is_film(&path) && path.starts_with(&f.path)).max_by_key(|f| f.path.as_os_str().len()).map(|f| f.id);
         now.push(Image { path, folder, bytes: stamp.bytes, modified: stamp.modified, missing: false, ..i.clone() });
         was.push(i.clone());
     }
@@ -322,10 +325,6 @@ impl Own {
     }
 }
 
-pub(crate) fn is_image(p: &Path) -> bool {
-    p.extension().is_some_and(|e| EXTENSIONS.contains(&e.to_string_lossy().to_lowercase().as_str()))
-}
-
 /// Reading an iCloud or OneDrive file that isn't downloaded yet triggers the download, possibly several GB.
 pub fn in_cloud(_meta: &fs::Metadata) -> bool {
     #[cfg(windows)]
@@ -355,13 +354,32 @@ fn background() {
     }
 }
 
-fn hash(bytes: &[u8]) -> String {
-    blake3::hash(bytes).to_hex()[..32].to_string()
+fn name(h: blake3::Hash) -> String {
+    h.to_hex()[..32].to_string()
 }
 
-pub fn look(store: &Store, path: &Path) -> Result<(String, analyze::Analysis)> {
+/// Reads it piece by piece: a video can be larger than the memory.
+fn digest(path: &Path) -> Result<String> {
+    let mut h = blake3::Hasher::new();
+    fs::File::open(path).and_then(|f| h.update_reader(f).map(|h| h.finalize())).map(name).at(path)
+}
+
+/// A picture comes with its bytes, so it is not read twice.
+fn open(path: &Path) -> Result<(String, Option<Vec<u8>>)> {
+    if is_film(path) {
+        return Ok((digest(path)?, None));
+    }
     let bytes = fs::read(path).at(path)?;
-    let (hash, a) = (hash(&bytes), analyze::analyze(&bytes)?);
+    Ok((name(blake3::hash(&bytes)), Some(bytes)))
+}
+
+fn study(store: &Store, path: &Path, hash: &str, bytes: Option<Vec<u8>>) -> Result<Analysis> {
+    bytes.map_or_else(|| film::analyze(store, path, hash), |b| analyze(&b))
+}
+
+pub fn look(store: &Store, path: &Path) -> Result<(String, Analysis)> {
+    let (hash, bytes) = open(path)?;
+    let a = study(store, path, &hash, bytes)?;
     store.write_thumbs(&hash, &a)?;
     Ok((hash, a))
 }
@@ -377,11 +395,10 @@ fn read(store: &Store, job: &Job) -> Result<Event> {
     let folders = store.folders()?;
     let mine = folder.map(|f| folders.iter().find(|x| x.id == f).ok_or_else(|| Error::NotFound(format!("資料夾 {f}")))).transpose()?;
     let failed = |e: Error| Event::Failed { path: path.clone(), code: e.code(), message: e.to_string() };
-    let bytes = match fs::read(path).at(path) {
-        Ok(b) => b,
+    let (hash, bytes) = match open(path) {
+        Ok(o) => o,
         Err(e) => return Ok(failed(e)),
     };
-    let hash = hash(&bytes);
     let twins = store.find_by_hash(&hash)?;
     if !twins.iter().any(|t| t.path == *path) {
         let here = |t: &Image| match t.folder {
@@ -395,7 +412,7 @@ fn read(store: &Store, job: &Job) -> Result<Event> {
             }
         }
     }
-    let a = match analyze::analyze(&bytes) {
+    let a = match study(store, path, &hash, bytes) {
         Ok(a) => a,
         Err(e) => {
             store.skip(path, *stamp, if matches!(e, Error::Codec) { Skip::Codec } else { Skip::Broken })?;

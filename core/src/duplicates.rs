@@ -10,6 +10,10 @@ pub(crate) fn same(a: &Image, b: &Image) -> bool {
     if a.hash == b.hash {
         return true;
     }
+    // Two videos may start alike and go on differently
+    if a.seconds.is_some() || b.seconds.is_some() {
+        return false;
+    }
     let (ra, rb) = (a.width as f64 / a.height as f64, b.width as f64 / b.height as f64);
     if (ra / rb - 1.0).abs() > 0.02 || a.average.distance(b.average) > 0.03 {
         return false;

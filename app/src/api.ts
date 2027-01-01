@@ -1,6 +1,16 @@
 import { convertFileSrc, invoke } from '@tauri-apps/api/core'
 
-export type Tile = { id: number; name: string; hash: string; w: number; h: number; color: string; hue: number | null }
+export type Tile = {
+  id: number
+  name: string
+  hash: string
+  w: number
+  h: number
+  color: string
+  hue: number | null
+  /** How long a video runs. Null for a picture. */
+  seconds: number | null
+}
 export type Lab = { l: number; a: number; b: number }
 export type Swatch = { color: Lab; share: number }
 export type Focus = { x: number; y: number }
@@ -163,6 +173,13 @@ export const composing = (e: KeyboardEvent) => e.isComposing || e.keyCode === 22
 
 export const weigh = (n: number) =>
   n < 1e6 ? `${Math.max(1, Math.round(n / 1e3)).toLocaleString()} KB` : `${(n / 1e6).toFixed(1)} MB`
+/** 0:07, 12:30, 1:02:03 */
+export const clock = (seconds: number) => {
+  const t = Math.max(1, Math.round(seconds))
+  const two = (n: number) => String(n % 60).padStart(2, '0')
+  const m = Math.floor(t / 60)
+  return m < 60 ? `${m}:${two(t)}` : `${Math.floor(m / 60)}:${two(m)}:${two(t)}`
+}
 export const cropOf = (f: Fit) =>
   f.cut < 0.02 ? '剛好，不裁切' : `${f.sides ? '左右' : '上下'}裁掉 ${Math.round(f.cut * 100)}%`
 export const fitOf = (f: Fit) => (f.soft ? `放大 ${f.scale.toFixed(1)} 倍，會糊` : cropOf(f))

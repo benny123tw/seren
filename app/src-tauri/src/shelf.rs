@@ -4,10 +4,11 @@ use seren_core::{
     Error, Result,
     analyze::TIERS,
     color::Swatch,
-    decode::EXTENSIONS,
+    decode::{is_film, is_image},
     desktop::Desktop,
     display::{self, Display, Focus, Rect},
     engine::{Before, Engine, Trashed, same},
+    film,
     import::{self, Control, Event, Summary},
     render,
     search::{self, Filter, Sort},
@@ -51,10 +52,12 @@ pub struct Tile {
     pub h: u32,
     pub color: String,
     pub hue: Option<u8>,
+    /// How long a video runs. None for a picture.
+    pub seconds: Option<f64>,
 }
 impl From<&Image> for Tile {
     fn from(i: &Image) -> Self {
-        Tile { id: i.id, name: i.name(), hash: i.hash.clone(), w: i.width, h: i.height, color: i.average.hex(), hue: i.average.hue_bucket() }
+        Tile { id: i.id, name: i.name(), hash: i.hash.clone(), w: i.width, h: i.height, color: i.average.hex(), hue: i.average.hue_bucket(), seconds: i.seconds }
     }
 }
 
@@ -197,10 +200,6 @@ pub struct Shelf {
 
 pub(crate) fn hold<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
-}
-
-fn is_image(p: &Path) -> bool {
-    p.extension().is_some_and(|e| EXTENSIONS.contains(&e.to_string_lossy().to_lowercase().as_str()))
 }
 
 impl Shelf {
@@ -467,6 +466,12 @@ impl Shelf {
         if p.exists() { Ok(p) } else { Err(Error::Missing(p)) }
     }
 
+    /// Every pixel of a picture, or of a video's first frame.
+    pub fn pixels(&self, image: i64) -> Result<(u32, u32, Vec<u8>)> {
+        let (path, hash) = (self.path(image)?, self.with(image, |i| i.hash.clone())?);
+        render::pixels(&film::source(self.store, &path, &hash)?)
+    }
+
     pub fn display(&self, id: &str) -> Result<Display> {
         self.desk.displays()?.into_iter().find(|d| d.id == id).ok_or_else(|| Error::NotFound(format!("螢幕 {id}")))
     }
@@ -544,7 +549,7 @@ impl Shelf {
             if p.is_dir() {
                 self.store.add_folder(&p, 0)?;
                 all.push(p);
-            } else if is_image(&p) {
+            } else if is_image(&p) || is_film(&p) {
                 files.push(p.clone());
                 all.push(p);
             }
@@ -640,7 +645,7 @@ impl Shelf {
             return None;
         }
         if LARGE.contains(&tier) {
-            return self.originals(hash).iter().find_map(|p| render::large(p, tier).ok());
+            return self.originals(hash).iter().find_map(|p| film::source(self.store, p, hash).and_then(|p| render::large(&p, tier)).ok());
         }
         let file = TIERS.contains(&tier).then(|| self.store.thumb(hash, tier))?;
         if let Ok(b) = fs::read(&file) {
@@ -1144,6 +1149,47 @@ pub(crate) mod tests {
         assert!(b.shelf.thumb(&url).is_none());
         assert_eq!(b.shelf.path(id).unwrap_err().code(), "missing");
         assert!(b.shelf.detail(-1).is_err());
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_video_dragged_in_is_shown_hung_and_copied_through_its_first_frame() {
+        let b = bench();
+        let (film, other) = (b.root.join("pics/clip.mp4"), b.root.join("pics/family.mov"));
+        for p in [&film, &other] {
+            fs::write(p, include_bytes!("../../../core/tests/films/red-blue.mp4")).unwrap();
+        }
+        let picture = b.save("pics/a.jpg", [30, 60, 200]);
+        b.desk.set("left", &picture).unwrap();
+        // A folder brings only its pictures in
+        b.scan(b.shelf.add(&[b.root.join("pics")], None).unwrap().unwrap());
+        assert_eq!(b.shelf.tiles().iter().map(|t| (t.name.as_str(), t.seconds)).collect::<Vec<_>>(), [("a.jpg", None)]);
+        let filled = b.scan(b.shelf.add(std::slice::from_ref(&film), Some(Goal::New)).unwrap().unwrap()).pop().unwrap().filled.unwrap();
+        assert_eq!((filled.count, b.shelf.tiles().len()), (1, 2));
+
+        let id = b.id("clip.mp4");
+        let tile = b.shelf.some(&[id]).remove(0);
+        assert!(tile.seconds.is_some_and(|s| (s - 1.2).abs() < 0.05), "{tile:?}");
+        assert_eq!(b.shelf.detail(id).unwrap().kind, "MP4");
+        for tier in [320, 1080] {
+            assert!(b.shelf.thumb(&format!("/{}/{tier}", tile.hash)).is_some(), "{tier}");
+        }
+        let (w, h, px) = b.shelf.pixels(id).unwrap();
+        assert!((w, h) == (64, 36) && px[0] > 200 && px[2] < 40, "{w}x{h} {:?}", &px[..4]);
+
+        assert!(b.shelf.hang("left", id).unwrap());
+        assert!(!b.shelf.hang("left", id).unwrap(), "the same again is nothing to undo");
+        let s = b.shelf.screens().unwrap();
+        assert_eq!((s[0].image, s[0].hash.as_ref()), (Some(id), Some(&tile.hash)));
+        b.shelf.undo().unwrap();
+        assert_eq!(b.desk.current("left"), Some(picture));
+
+        // Without its thumbnails and its still, everything comes from the video again
+        for d in ["thumbs", "stills"] {
+            fs::remove_dir_all(b.root.join("library").join(d)).unwrap();
+        }
+        assert!(b.shelf.thumb(&format!("/{}/1080", tile.hash)).is_some());
+        assert!(b.shelf.thumb(&format!("/{}/320", tile.hash)).is_some());
     }
 
     #[test]

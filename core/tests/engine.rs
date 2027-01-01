@@ -1131,3 +1131,77 @@ fn a_new_gap_recuts_the_span() {
     e.refit(&b.desk, b.ids[0], now).unwrap();
     assert!(on() != was && matches!(b.store.wall("B").unwrap().unwrap().target, Target::Span(_)));
 }
+
+#[cfg(target_os = "macos")]
+mod films {
+    use super::*;
+
+    /// One picture and one video. Returns the ids in that order.
+    fn cinema() -> (Bench, i64, i64) {
+        let b = bench(&[50]);
+        let film = b.store.dir().with_file_name("a.mp4");
+        fs::write(&film, include_bytes!("films/red-blue.mp4")).unwrap();
+        import::run(&b.store, &[film], &Options { threads: 1 }, &Control::default(), &|_| {}).unwrap();
+        let ids: Vec<i64> = b.store.images().unwrap().iter().map(|i| i.id).collect();
+        (b, ids[0], ids[1])
+    }
+
+    #[test]
+    fn a_video_hangs_as_its_still_and_goes_away_like_a_picture() {
+        let (b, picture, film) = cinema();
+        let (mut e, now) = (Engine::new(&b.store), at("2027-01-01T12:00").timestamp());
+        b.desk.picky.replace(true);
+        let wide = screen("A", 0.0, (1280, 720), (640.0, 360.0));
+        b.desk.screens.replace(vec![wide, screen("B", 1280.0, (100, 100), (100.0, 100.0))]);
+        let still = b.store.still(&b.store.image(film).unwrap().hash);
+
+        e.hang(&b.desk, "A", picture, now).unwrap();
+        let was = b.desk.current("A").unwrap();
+        let before = e.hang(&b.desk, "A", film, now).unwrap();
+        assert_eq!((b.desk.current("A"), b.showing("A")), (Some(still.clone()), film));
+        e.undo(&b.desk, &before).unwrap();
+        assert_eq!((b.desk.current("A"), b.showing("A")), (Some(was.clone()), picture));
+
+        e.try_on(&b.desk, "A", film).unwrap();
+        assert_eq!(b.desk.current("A"), Some(still));
+        e.try_back(&b.desk).unwrap();
+        assert_eq!(b.desk.current("A"), Some(was));
+
+        b.store.set_focus(film, Focus { x: 1.0, y: 0.5 }).unwrap();
+        e.hang(&b.desk, "B", film, now).unwrap();
+        let cut = image::open(b.desk.current("B").unwrap()).unwrap().into_rgb8();
+        assert!(cut.dimensions() == (100, 100) && cut.get_pixel(50, 50)[0] > 200, "cropped from the first frame");
+        e.hang_span(&b.desk, film, now).unwrap();
+        assert!(["A", "B"].iter().all(|d| b.desk.current(d).unwrap().starts_with(b.store.dir().join("walls"))));
+    }
+
+    #[test]
+    fn an_album_turns_to_a_video_and_back() {
+        let (b, picture, film) = cinema();
+        let album = b.store.create_album("album", &[picture, film]).unwrap();
+        b.store.set_schedule(album, PLAIN).unwrap();
+        let mut e = Engine::new(&b.store);
+        let now = at("2027-01-01T12:00");
+        e.hang_album(&b.desk, "A", album, &now).unwrap();
+        let mut seen = vec![b.showing("A")];
+        for _ in 0..2 {
+            e.skip(&b.desk, album, &now).unwrap();
+            seen.push(b.showing("A"));
+        }
+        assert_eq!(seen, [picture, film, picture]);
+    }
+
+    #[test]
+    fn trashing_a_video_takes_the_video_and_leaves_the_desktop_alone() {
+        let (b, _, film) = cinema();
+        let (bin, e) = (can(&b), Engine::new(&b.store));
+        e.hang(&b.desk, "A", film, at("2027-01-01T12:00").timestamp()).unwrap();
+        let (up, was) = (b.desk.current("A").unwrap(), b.store.image(film).unwrap());
+        let (gone, failed) = e.trash(&b.desk, &bin, &[film]);
+        assert!(failed.is_empty() && !was.path.exists() && gone[0].inside.extension().unwrap() == "mp4");
+        assert!(b.desk.current("A").as_ref() == Some(&up) && up.exists());
+        assert!(e.untrash(&bin, &gone).is_empty());
+        assert_eq!(b.store.image(film).unwrap(), was, "its length too");
+        assert!(was.path.exists());
+    }
+}

@@ -19,6 +19,7 @@ The library is in `~/Library/Application Support/studio.benny.seren.next`; set `
 - Choose a folder (⌘O) or drag one in. Browse while it reads; reading can be paused. Pictures added to or removed from the folder are picked up automatically.
 - Search (找圖, ⌘F): color, brightness, which screen it suits, never used, last two months, file name.
 - Five sizes (⌘=, ⌘-, pinch), four sort orders.
+- Videos (MP4, MOV and M4V, macOS only): drag the files in. A folder never brings its videos in, so phone recordings among the pictures stay out. The wall marks a video with its length. For now a video is its first frame everywhere: it hangs, rotates, is tried on, copied and trashed like a picture, and does not play yet.
 - The color strip is the overview, the scrollbar, the filter results and the reading progress. Hover over it to see pictures, click to jump there.
 - Arrow keys select a picture, Enter hangs it on the chosen screen, or drag it onto a small screen.
 - Big-picture view (看大圖, Space or double-click): where each screen crops it, file information, main colors, pictures with similar colors. ←→ changes picture, Esc returns to the wall.

@@ -1,8 +1,21 @@
 use crate::{Error, Result};
 use image::RgbImage;
+use std::path::Path;
 
-pub const EXTENSIONS: [&str; 10] = ["jpg", "jpeg", "png", "webp", "heic", "heif", "avif", "tif", "tiff", "bmp"];
+const PICTURES: &[&str] = &["jpg", "jpeg", "png", "webp", "heic", "heif", "avif", "tif", "tiff", "bmp"];
+/// What macOS can play. On Windows videos are not taken in yet.
+const FILMS: &[&str] = if cfg!(target_os = "macos") { &["mp4", "mov", "m4v"] } else { &[] };
 const MAX_PIXELS: u64 = 500_000_000;
+
+fn ends(p: &Path, with: &[&str]) -> bool {
+    p.extension().is_some_and(|e| with.contains(&e.to_string_lossy().to_lowercase().as_str()))
+}
+pub fn is_image(p: &Path) -> bool {
+    ends(p, PICTURES)
+}
+pub fn is_film(p: &Path) -> bool {
+    ends(p, FILMS)
+}
 
 pub struct Picture {
     pub size: (u32, u32),
@@ -72,7 +85,7 @@ fn complete(b: &[u8]) -> bool {
     true
 }
 
-fn check(w: u32, h: u32) -> Result<()> {
+pub(crate) fn check(w: u32, h: u32) -> Result<()> {
     match w as u64 * h as u64 {
         0 => Err(Error::Broken),
         n if n > MAX_PIXELS => Err(Error::TooBig),
@@ -129,7 +142,7 @@ pub mod portable {
 }
 
 #[cfg(target_os = "macos")]
-mod system {
+pub(crate) mod system {
     use super::*;
     use objc2_core_foundation::{CFBoolean, CFData, CFDictionary, CFNumber, CFRetained, CFString, CFType, CGPoint, CGRect, CGSize};
     use objc2_core_graphics::{CGColorSpace, CGContext, CGImage, CGImageAlphaInfo, kCGColorSpaceSRGB};
@@ -182,7 +195,7 @@ mod system {
         })
     }
 
-    unsafe fn pixels(img: &CGImage) -> Result<RgbImage> {
+    pub(crate) unsafe fn pixels(img: &CGImage) -> Result<RgbImage> {
         let (w, h) = (CGImage::width(Some(img)), CGImage::height(Some(img)));
         let mut buf = vec![0u8; w * h * 4];
         unsafe {

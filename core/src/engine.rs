@@ -4,7 +4,7 @@ use crate::{
     desktop::{Desktop, Style},
     display::{self, Display, fit},
     error::At,
-    render,
+    film, render,
     rotate::is_night,
     store::{Image, Settings, Store, Taken, Target, Wall, write},
     trash::Bin,
@@ -101,11 +101,12 @@ impl<'a> Engine<'a> {
         if !i.path.exists() {
             return Err(Error::Missing(i.path.clone()));
         }
+        let src = film::source(self.store, &i.path, &i.hash)?;
         let (want, middle) = (fit((i.width, i.height), d, i.focus).crop, fit((i.width, i.height), d, Default::default()).crop);
-        if desk.shows(&i.path) && (want.x - middle.x).abs() < 1.0 && (want.y - middle.y).abs() < 1.0 {
-            return Ok(i.path.clone());
+        if desk.shows(&src) && (want.x - middle.x).abs() < 1.0 && (want.y - middle.y).abs() < 1.0 {
+            return Ok(src);
         }
-        Ok(render::pieces(&i.path, &i.hash, &[(want, d.px)], &self.store.dir().join("walls"))?.remove(0))
+        Ok(render::pieces(&src, &i.hash, &[(want, d.px)], &self.store.dir().join("walls"))?.remove(0))
     }
 
     /// If the hung file was renamed or moved, find it again from where the library has it now.
@@ -334,7 +335,7 @@ impl<'a> Engine<'a> {
     fn cuts(&self, i: &Image, all: &[Display]) -> Result<Vec<PathBuf>> {
         let plan = display::span((i.width, i.height), all, self.settings.gap, i.focus);
         let crops: Vec<_> = plan.pieces.iter().map(|p| (p.crop, p.px)).collect();
-        render::pieces(&i.path, &i.hash, &crops, &self.store.dir().join("walls"))
+        render::pieces(&film::source(self.store, &i.path, &i.hash)?, &i.hash, &crops, &self.store.dir().join("walls"))
     }
 
     fn put_all(&self, desk: &dyn Desktop, all: &[Display], files: Vec<PathBuf>, target: Target, i: &Image, now: Timestamp) -> Result<Vec<Before>> {
