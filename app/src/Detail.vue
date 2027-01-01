@@ -1,7 +1,20 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from 'vue'
 import { filing } from './albums'
-import { api, cropOf, fitOf, largeFor, mac, thumb, tierFor, weigh, type Detail, type Focus, type Tile } from './api'
+import {
+  api,
+  clock,
+  cropOf,
+  fitOf,
+  largeFor,
+  mac,
+  thumb,
+  tierFor,
+  weigh,
+  type Detail,
+  type Focus,
+  type Tile,
+} from './api'
 import { crop, drag, position } from './crop'
 import { act, hang } from './desk'
 import { reveal } from './pictures'
@@ -78,9 +91,10 @@ function allow() {
 }
 const facts = computed(() => {
   const d = info.value
+  const { w, h, seconds } = props.tile
   return [
-    ['尺寸', `${props.tile.w} × ${props.tile.h}`],
-    ['檔案', d && `${d.kind}，${weigh(d.bytes)}`],
+    ['尺寸', `${w} × ${h}`],
+    ['檔案', d && [d.kind, ...(seconds === null ? [] : [clock(seconds)]), weigh(d.bytes)].join('，')],
     ['加入', d && new Date(d.added).toLocaleDateString('zh-TW', { year: 'numeric', month: 'long', day: 'numeric' })],
     ['用過', d && (d.used ? `${d.used.toLocaleString()} 次` : '還沒用過')],
     ['位置', d?.folder],

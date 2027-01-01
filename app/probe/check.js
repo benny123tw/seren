@@ -1855,6 +1855,75 @@ window.addEventListener('DOMContentLoaded', async () => {
       await call('arm', { on: false })
     },
 
+    async film() {
+      await until('first launch screen', () => $('.start h1'))
+      const dir = `${cfg.out}/film`
+      const count = () => $$('.tile').length
+      const times = () => Object.fromEntries($$('.time').map((t) => [t.textContent, t]))
+      const over = (a, b) => {
+        const [p, q] = [a, b].map((e) => e.getBoundingClientRect())
+        return p.left >= q.left - 1 && p.right <= q.right + 1 && p.top >= q.top - 1 && p.bottom <= q.bottom + 1
+      }
+      call('add', { paths: [dir] })
+      await until('library', () => $('.sorter') && count() === cfg.total - 3)
+      await until('done reading', () => $('.toast'))
+      ok('a folder brings only its pictures in', !$('.time'), $('.toast').textContent.trim())
+      call('add', { paths: ['short', 'long', 'tall', 'broken'].map((n) => `${dir}/${n}.mp4`) })
+      await until('videos are in', () => count() === cfg.total)
+      await until('says what it could not read', () => $('.toast')?.textContent.includes('讀不了'))
+      ok('the broken one is mentioned, the others are in', true, $('.toast').textContent.trim())
+      const tile = (name) => $$('.tile').find((t) => t.alt.startsWith(name))
+      await until('thumbnails', () => $$('.tile').every((t) => t.complete && t.naturalWidth))
+      ok(
+        'every video wears its length, pictures do not',
+        Object.keys(times()).sort().join() === '0:03,0:04,12:34',
+        Object.keys(times()).join(),
+      )
+      ok(
+        'each on its own picture',
+        over(times()['12:34'].querySelector('span'), tile('long')) &&
+          over(times()['0:04'].querySelector('span'), tile('tall')),
+      )
+      ok('the portrait one stands', tile('tall').naturalHeight > tile('tall').naturalWidth)
+      await until('message gone', () => !$('.toast'))
+      await shot('120-videos-on-the-wall')
+      await zoom(0)
+      ok('no lengths when the pictures are small', !$('.time') && count() === cfg.total)
+      await zoom(2)
+      ok('and back again', $$('.time').length === 3)
+
+      const was = (await call('screens'))[0]
+      const film = tile('long')
+      click(...middle(film))
+      key(' ')
+      await until(
+        'big picture',
+        () => $('.detail h1')?.textContent === 'long' && $$('.fact').every((f) => f.lastChild.textContent),
+      )
+      const facts = $$('.fact').map((f) => [...f.children].map((c) => c.textContent.trim()).join(' '))
+      ok('its length is among the facts', facts[1].startsWith('檔案 MP4，12:34，'), facts.join(' | '))
+      await until('first frame', () => $('.photo img')?.complete && $('.photo img').naturalWidth)
+      await shot('121-big-picture')
+      key('Enter')
+      await until('put up', () => $('.toast')?.textContent.includes('換好了'))
+      const now = (await call('screens'))[0]
+      ok('it hangs like a picture', `t${now.image}` === film.id && now.hash !== was.hash)
+      await call('chord', { key: 'z', code: 6 })
+      await until('undone', async () => (await call('screens'))[0].hash === was.hash)
+      ok('and undo brings the old one back', true)
+      key('Escape')
+      await until('back to the wall', () => !$('.detail'))
+
+      await call('chord', { key: 'c', code: 8 })
+      await until('copied', () => $('.toast')?.textContent.includes('拷貝好了'))
+      await call('chord', { key: '\u007f', code: 51 })
+      await until('trashed', () => count() === cfg.total - 1)
+      ok('its length goes with it', !times()['12:34'])
+      await call('chord', { key: 'z', code: 6 })
+      await until('back', () => count() === cfg.total && times()['12:34'])
+      ok('and comes back with it', over(times()['12:34'].querySelector('span'), tile('long')))
+    },
+
     async page() {
       const drop = () => $$('.groups section:first-of-type .soft').find((b) => b.textContent === '移除')
       await until('photo wall', () => $('.sorter'))

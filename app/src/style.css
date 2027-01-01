@@ -352,6 +352,7 @@ h1 {
 .ring,
 .name,
 .use,
+.time,
 .check,
 .slot {
   position: absolute;
@@ -371,13 +372,12 @@ h1 {
   overflow: hidden;
   white-space: nowrap;
 }
-.use {
+.use,
+.time {
   z-index: 2;
 }
-.use span {
-  display: inline-block;
-  max-width: calc(100% - 14px);
-  margin: 7px;
+.use span,
+.time span {
   height: 22px;
   padding: 0 9px;
   border-radius: 11px;
@@ -385,11 +385,26 @@ h1 {
   color: #fff;
   font-size: 12px;
   line-height: 22px;
+}
+.time span {
+  position: absolute;
+  right: 7px;
+  bottom: 7px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-variant-numeric: tabular-nums;
+}
+.use span {
+  display: inline-block;
+  max-width: calc(100% - 14px);
+  margin: 7px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.win .use span {
+.win .use span,
+.win .time span {
   border-radius: 4px;
 }
 .ring {

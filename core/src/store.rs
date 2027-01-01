@@ -35,6 +35,8 @@ pub struct Image {
     pub used_at: Option<Timestamp>,
     pub focus: Focus,
     pub hidden: bool,
+    /// How long a video runs. None for a picture.
+    pub seconds: Option<f64>,
 }
 
 impl Image {
@@ -136,7 +138,8 @@ pub struct Store {
     dir: PathBuf,
 }
 
-const SCHEMA: &str = "
+/// One entry per version of the library, each bringing it to the next.
+const SCHEMA: [&str; 3] = ["
 CREATE TABLE folder(
   id INTEGER PRIMARY KEY AUTOINCREMENT, path TEXT NOT NULL UNIQUE,
   min_width INTEGER NOT NULL DEFAULT 0, online INTEGER NOT NULL DEFAULT 1);
@@ -166,13 +169,14 @@ CREATE TABLE wall(
   file TEXT NOT NULL, changed INTEGER NOT NULL);
 CREATE TABLE setting(id INTEGER PRIMARY KEY CHECK(id=1), data TEXT NOT NULL);
 CREATE TABLE keep_both(a INTEGER NOT NULL, b INTEGER NOT NULL, PRIMARY KEY(a, b)) WITHOUT ROWID;
-";
-const SCHEMA_2: &str = "
+", "
 CREATE TABLE shown(display TEXT NOT NULL, file TEXT NOT NULL, PRIMARY KEY(display, file)) WITHOUT ROWID;
 CREATE TABLE owed(display TEXT PRIMARY KEY, data TEXT NOT NULL);
-";
+", "
+ALTER TABLE image ADD COLUMN seconds REAL;
+"];
 
-const COLUMNS: &str = "id,path,folder,hash,bytes,modified,width,height,l,a,b,palette,print,added,missing,used,used_at,focus_x,focus_y,hidden";
+const COLUMNS: &str = "id,path,folder,hash,bytes,modified,width,height,l,a,b,palette,print,added,missing,used,used_at,focus_x,focus_y,hidden,seconds";
 
 fn image(r: &Row) -> rusqlite::Result<Image> {
     Ok(Image {
@@ -193,6 +197,7 @@ fn image(r: &Row) -> rusqlite::Result<Image> {
         used_at: r.get::<_, Option<i64>>(16)?.map(time),
         focus: Focus { x: r.get(17)?, y: r.get(18)? },
         hidden: r.get(19)?,
+        seconds: r.get(20)?,
     })
 }
 
@@ -226,6 +231,16 @@ fn text(p: &Path) -> Result<&str> {
     p.to_str().ok_or_else(|| Error::NotFound(p.display().to_string()))
 }
 
+/// An older Seren can't open the library once it is upgraded, so the old one is kept beside it.
+fn back_up(db: &Connection, to: &Path) -> Result<()> {
+    let tmp = to.with_extension("tmp");
+    if tmp.exists() {
+        fs::remove_file(&tmp).at(&tmp)?;
+    }
+    db.execute("VACUUM INTO ?1", [text(&tmp)?])?;
+    fs::rename(&tmp, to).at(to)
+}
+
 impl Store {
     pub fn open(dir: &Path) -> Result<Self> {
         fs::create_dir_all(dir).at(dir)?;
@@ -234,19 +249,20 @@ impl Store {
         db.pragma_update(None, "synchronous", "NORMAL")?;
         db.pragma_update(None, "foreign_keys", true)?;
         db.busy_timeout(std::time::Duration::from_secs(5))?;
-        let version: i32 = db.pragma_query_value(None, "user_version", |r| r.get(0))?;
-        match version {
-            0 | 1 => {
-                let tx = db.transaction()?;
-                if version == 0 {
-                    tx.execute_batch(SCHEMA)?;
-                }
-                tx.execute_batch(SCHEMA_2)?;
-                tx.pragma_update(None, "user_version", 2)?;
-                tx.commit()?;
+        let version = db.pragma_query_value(None, "user_version", |r| r.get::<_, u32>(0))? as usize;
+        if version > SCHEMA.len() {
+            return Err(Error::NotFound(format!("這個圖庫是較新版本建立的（{version}）")));
+        }
+        if version < SCHEMA.len() {
+            if version > 0 {
+                back_up(&db, &dir.join(format!("library-{version}.sqlite")))?;
             }
-            2 => {}
-            v => return Err(Error::NotFound(format!("這個圖庫是較新版本建立的（{v}）"))),
+            let tx = db.transaction()?;
+            for step in &SCHEMA[version..] {
+                tx.execute_batch(step)?;
+            }
+            tx.pragma_update(None, "user_version", SCHEMA.len() as u32)?;
+            tx.commit()?;
         }
         let store = Store { db: Mutex::new(db), dir: dir.into() };
         store.retry_codec()?;
@@ -268,6 +284,11 @@ impl Store {
 
     pub fn thumb(&self, hash: &str, tier: u32) -> PathBuf {
         self.dir.join("thumbs").join(&hash[..2]).join(format!("{hash}-{tier}.jpg"))
+    }
+
+    /// The first frame of a video, which stands in for it wherever a picture is needed.
+    pub fn still(&self, hash: &str) -> PathBuf {
+        self.dir.join("stills").join(format!("{hash}.jpg"))
     }
 
     pub fn write_thumbs(&self, hash: &str, a: &Analysis) -> Result<()> {
@@ -377,13 +398,13 @@ impl Store {
         let db = self.db();
         let old: Option<i64> = db.query_row("SELECT id FROM image WHERE path=?1", [text(path)?], |r| r.get(0)).optional()?;
         let id = db.query_row(
-            "INSERT INTO image(path,folder,hash,bytes,modified,width,height,l,a,b,palette,print,added)
-             VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13)
-             ON CONFLICT(path) DO UPDATE SET hash=?3,bytes=?4,modified=?5,width=?6,height=?7,l=?8,a=?9,b=?10,palette=?11,print=?12,missing=0
+            "INSERT INTO image(path,folder,hash,bytes,modified,width,height,l,a,b,palette,print,added,seconds)
+             VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14)
+             ON CONFLICT(path) DO UPDATE SET hash=?3,bytes=?4,modified=?5,width=?6,height=?7,l=?8,a=?9,b=?10,palette=?11,print=?12,seconds=?14,missing=0
              RETURNING id",
             params![
                 text(path)?, folder, hash, s.bytes as i64, s.modified, a.size.0, a.size.1,
-                a.average.l, a.average.a, a.average.b, palette, a.print.to_bytes(), now.as_millisecond()
+                a.average.l, a.average.a, a.average.b, palette, a.print.to_bytes(), now.as_millisecond(), a.seconds
             ],
             |r| r.get(0),
         )?;
@@ -482,11 +503,11 @@ impl Store {
                 tx.execute("DELETE FROM image WHERE id=?1", [twin])?;
             }
             tx.execute(
-                &format!("INSERT INTO image({COLUMNS}) VALUES(?1,?2,(SELECT id FROM folder WHERE id=?3),?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20) ON CONFLICT(id) DO NOTHING"),
+                &format!("INSERT INTO image({COLUMNS}) VALUES(?1,?2,(SELECT id FROM folder WHERE id=?3),?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21) ON CONFLICT(id) DO NOTHING"),
                 params![
                     i.id, path, i.folder, i.hash, i.bytes as i64, i.modified, i.width, i.height, i.average.l, i.average.a, i.average.b,
                     serde_json::to_string(&i.palette).expect("main colors always serialize to JSON"), i.print.to_bytes(), i.added.as_millisecond(), i.missing,
-                    i.used, i.used_at.map(|t| t.as_millisecond()), i.focus.x, i.focus.y, i.hidden
+                    i.used, i.used_at.map(|t| t.as_millisecond()), i.focus.x, i.focus.y, i.hidden, i.seconds
                 ],
             )?;
             for (album, pos) in albums {

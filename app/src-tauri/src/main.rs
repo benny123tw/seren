@@ -278,7 +278,7 @@ fn reveal(h: State<House>, image: i64) -> Reply<()> {
 
 #[tauri::command(async)]
 fn copy(h: State<House>, image: i64) -> Reply<()> {
-    clip::put(seren_core::render::pixels(&at(&h)?.shelf.path(image)?)?)
+    clip::put(at(&h)?.shelf.pixels(image)?)
 }
 
 #[tauri::command(async)]

@@ -1,4 +1,7 @@
-use crate::import::{Own, is_image, wanted};
+use crate::{
+    decode::is_image,
+    import::{Own, wanted},
+};
 use notify::{Event, EventKind, RecursiveMode, Watcher, event::{MetadataKind, ModifyKind}};
 use std::{
     fs,

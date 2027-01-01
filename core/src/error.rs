@@ -16,6 +16,8 @@ pub enum Error {
     Codec,
     #[error("圖片太大")]
     TooBig,
+    #[error("這段影片讀不了，可能壞了，或是 macOS 不支援它的格式")]
+    Film,
     #[error("找不到檔案：{0}")]
     Missing(PathBuf),
     #[error("系統沒有說這個螢幕原本的桌布是什麼，換不回去")]
@@ -49,6 +51,7 @@ impl Error {
             Error::Broken => "broken",
             Error::Codec => "codec",
             Error::TooBig => "too-big",
+            Error::Film => "film",
             Error::Missing(_) => "missing",
             Error::Original => "original",
             Error::NotFound(_) => "not-found",

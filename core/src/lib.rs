@@ -7,6 +7,7 @@ pub mod duplicates;
 pub mod engine;
 mod error;
 pub mod events;
+pub mod film;
 pub mod import;
 pub mod login;
 pub mod render;

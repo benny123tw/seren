@@ -15,6 +15,7 @@ Two more tests use the real trash and a temporary disk image; they are skipped b
 | `store` | SQLite library and settings. Only records where files are; never moves, renames or deletes the user's files |
 | `import` | Scans folders and reads pictures in the background; can pause, resume and stop |
 | `watch` | Watches folders and says when to scan again |
+| `film` | Videos, macOS only: how long one runs, and its first frame |
 | `decode`, `analyze` | Decoding, thumbnails (128/320/640 high), average color, main colors, comparison fingerprint |
 | `search`, `duplicates` | Filtering and sorting, finding pictures with similar colors, finding different versions of one picture |
 | `display`, `render` | Cropping, spanning several screens by their real millimeters, writing the cropped pictures and the ones for the big picture view |
@@ -28,6 +29,7 @@ Two more tests use the real trash and a temporary disk image; they are skipped b
 - Give `Watch::start` the library's folder (`Store::dir`); activity inside it doesn't count. It doesn't fire at the start, so run `import::run` yourself once, and after that only in its callback, so two never run at once. Call `Watch::set` after adding or removing folders.
 - `import::run` blocks the thread, so run it in the background; `Control` lets the interface pause it.
 - For a wallpaper that isn't in the library, use `import::look` to get its thumbnail and colors without adding it; `import::count` counts the pictures in a folder.
+- A video (`Image::seconds` is set) is read and hung through its first frame, which the library keeps in `stills/`. Get the file to read pixels from with `film::source`; for a picture that is the picture itself. `import::run` takes the videos it is given and never looks for any in folders.
 - To know which picture a screen is showing, use `Engine::current`; don't ask `Desktop` directly.
 - The photo wall is in [`app/`](../app/README.md); see `app/src-tauri/src/shelf.rs` for how it connects.
 - Staying resident: wrap what `Events::listen` receives in `Note::System`, send it into a channel, and run `resident::run` on another thread. On macOS, `Events` must be created on the main thread. `resident` in `examples/try.rs` shows a setup you can copy.
@@ -57,6 +59,8 @@ The design doesn't cover these; changing any of them touches only one place:
 
 ## Known limits
 
+- Opening a library from an older version upgrades it, and that version cannot open it afterwards. A copy from before the upgrade stays next to it as `library-<version>.sqlite`.
+- Two videos count as duplicates only if the files are identical.
 - Duplicate detection doesn't find cropped versions.
 - Pictures with a moved focus point and spanned pictures are re-encoded as sRGB, losing some of a wide gamut. Those without a moved focus use the original file and are unaffected.
 - Switching Spaces puts back the picture Seren remembers, so while Seren is open, what the user sets in System Settings gets overwritten. `Settings::follow_spaces` turns this off. Changes made while Seren is closed are not overwritten: at startup it checks first and leaves changed screens alone from then on (except those with an album). The exception is a Mac screen changed back to the picture from before Seren hung one: the system only reports the current Space, so there is no telling whether the user changed it or this Space just hasn't been filled in yet, and it is always treated as the latter.

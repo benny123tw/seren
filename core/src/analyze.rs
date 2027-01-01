@@ -9,6 +9,8 @@ pub const TIERS: [u32; 3] = [128, 320, 640];
 
 pub struct Analysis {
     pub size: (u32, u32),
+    /// How long a video runs.
+    pub seconds: Option<f64>,
     pub average: Lab,
     pub palette: Vec<Swatch>,
     pub print: Print,
@@ -16,7 +18,10 @@ pub struct Analysis {
 }
 
 pub fn analyze(bytes: &[u8]) -> Result<Analysis> {
-    let Picture { size, rgb } = decode(bytes, Some(TIERS[2]))?;
+    of(&decode(bytes, Some(TIERS[2]))?, None)
+}
+
+pub(crate) fn of(Picture { size, rgb }: &Picture, seconds: Option<f64>) -> Result<Analysis> {
     let shrink = |img: &RgbImage, t: u32| -> RgbImage {
         if img.height() <= t {
             return img.clone();
@@ -24,12 +29,13 @@ pub fn analyze(bytes: &[u8]) -> Result<Analysis> {
         let w = (img.width() as f64 * t as f64 / img.height() as f64).round().max(1.0) as u32;
         imageops::resize(img, w, t, imageops::FilterType::Triangle)
     };
-    let big = shrink(&rgb, TIERS[2]);
+    let big = shrink(rgb, TIERS[2]);
     let mid = shrink(&big, TIERS[1]);
     let small = shrink(&mid, TIERS[0]);
     let px = color::pixels(&small);
     Ok(Analysis {
-        size,
+        size: *size,
+        seconds,
         average: color::average(&px),
         palette: color::palette(&px),
         print: Print::of(&small),
