@@ -1248,7 +1248,7 @@ window.addEventListener('DOMContentLoaded', async () => {
         }
         const set = (k) => async () => (await call('settings'))[k]
         for (const n of [1, 2]) {
-          await flip('用電池時暫停輪播', set('battery_pause'))
+          await flip('用電池時暫停輪播和影片', set('battery_pause'))
           await flip('切換空間時補上同一張', set('follow_spaces'))
           await wait(1500)
           if (n === 1) await shot('83-switched-off')
@@ -1924,6 +1924,169 @@ window.addEventListener('DOMContentLoaded', async () => {
       ok('and comes back with it', over(times()['12:34'].querySelector('span'), tile('long')))
     },
 
+    async play() {
+      const on = async (d) => (await call('reels')).filter((r) => r.display === d)
+      const playing = async (d, name) => {
+        const all = await on(d)
+        return all.length === 1 && all[0].shown && all[0].rate === 1 && all[0].file.endsWith(`/${name}.mp4`)
+      }
+      if (me === 'try') {
+        await until('panel', () => $$('.film button').length)
+        await until('the tried video plays', () => playing('1', 'two'))
+        ok('a try-on plays too', true)
+        return key('Escape')
+      }
+      await until('first launch screen', () => $('.start h1'))
+      await call('power', { battery: false })
+      await until('pictures on the desktop are taken in', () => $('.start h1').textContent.includes('已經在圖庫裡'))
+      const names = ['one', 'two', 'tall', 'late', 'torn']
+      call('add', { paths: names.map((n) => `${cfg.out}/play/${n}.mp4`) })
+      const tile = (name) => $$('.tile').find((t) => t.alt.startsWith(name))
+      await until('videos are in', () => names.every(tile))
+      const ids = Object.fromEntries(names.map((n) => [n, Number(tile(n).id.slice(1))]))
+      const hang = (display, name) => call('hang', { display, image: ids[name] })
+      ok('nothing plays at first', (await call('reels')).length === 0)
+
+      await hang('1', 'one')
+      const ms = await until('it plays', () => playing('1', 'one'))
+      const [a] = await on('1')
+      ok('a hung video plays', true, `after ${ms} ms`)
+      ok(
+        'as large as the screen, outside every real one',
+        a.window[0] < -90000 && a.window[2] === 1440 && a.window[3] === 900,
+        a.window.join(),
+      )
+      const near = (p, q) => p.every((v, i) => Math.abs(v - q[i]) < 0.01)
+      ok('its crop fills the screen', near(a.film, [-80, 0, 1600, 900]), a.film.join())
+      ok(
+        'the edge of the screen is left out of what has to be covered',
+        near(a.eye, [a.window[0] + 40, a.window[1] + 40, 1360, 820]),
+        a.eye.join(),
+      )
+      ok('at the level of the desktop, under the icons', a.level === -2147483623, a.level)
+      ok('it takes neither clicks nor the keyboard', !a.clicks && !a.focus)
+      await call('reel_shot', { display: '1', out: `${cfg.out}/130-playing.png` })
+
+      await wait(600)
+      const b = (await on('1'))[0]
+      ok('it moves', b.time > a.time + 0.4, `${a.time.toFixed(2)} → ${b.time.toFixed(2)}`)
+      await hang('1', 'one')
+      await wait(300)
+      const c = (await on('1'))[0]
+      ok('hung again, it does not start over', (await on('1')).length === 1 && c.time > b.time)
+
+      const held = async (what, command, yes, no) => {
+        await call(command, yes)
+        await until(what, async () => (await on('1'))[0].rate === 0, 3000)
+        const at = (await on('1'))[0].time
+        await wait(500)
+        const [still] = await on('1')
+        ok(`${what}, it stops where it is`, still.shown && still.time === at, at.toFixed(2))
+        await call(command, no)
+        await until(`no longer ${what}`, () => playing('1', 'one'), 3000)
+        const again = (await on('1'))[0].time
+        ok(`no longer ${what}, it goes on from there`, again >= at && again < at + 1, again.toFixed(2))
+      }
+      await held('covered', 'cover', { on: true }, { on: false })
+      await held('on battery', 'power', { battery: true }, { battery: false })
+      await call('configure', { settings: { battery_pause: false } })
+      await call('power', { battery: true })
+      await wait(400)
+      ok('on battery with that switch off, it plays on', await playing('1', 'one'))
+      await call('configure', { settings: { battery_pause: true } })
+      await until('the switch works at once', async () => (await on('1'))[0].rate === 0, 1000)
+      await call('power', { battery: false })
+      await until('plugged in', () => playing('1', 'one'), 1000)
+
+      const before = (await on('1'))[0]
+      await call('focus', { image: ids.one, at: { x: 1, y: 0.5 } })
+      await until('crop moved', async () => near((await on('1'))[0].film, [-160, 0, 1600, 900]), 3000)
+      ok('a moved crop moves the video without starting over', (await on('1'))[0].time > before.time)
+      await call('focus', { image: ids.one, at: { x: 0.5, y: 0.5 } })
+
+      await call('calm', { on: true })
+      await until('less motion', async () => !(await on('1')).length, 5000)
+      ok('with less motion asked for, the first frame stays', (await call('screens'))[0].image === ids.one)
+      await call('calm', { on: false })
+      await until('motion again', () => playing('1', 'one'), 4000)
+
+      let gap = false
+      const swapped = async (name) => {
+        const all = await on('1')
+        gap ||= !all.some((r) => r.shown)
+        return playing('1', name)
+      }
+      await hang('1', 'two')
+      await until('the next one', () => swapped('two'))
+      ok('another video takes its place with nothing in between', !gap)
+      await call('chord', { key: 'z', code: 6 })
+      await until('undone', () => swapped('one'), 3000)
+      ok('undo brings the one before back, playing', !gap)
+
+      const visible = (label) => call('plugin:window|is_visible', { label })
+      await call('try_start', { display: '1', image: ids.two, list: [ids.one, ids.two] })
+      await until('main window put away', async () => !(await visible('main')))
+      await until('main window is back', () => visible('main'))
+      await until('what was there before plays', () => playing('1', 'one'), 4000)
+      ok('after the try-on, the one before is back', true)
+
+      await call('album_new', { images: [ids.one, ids.two], display: '1' })
+      const [now, next] = (await call('screens'))[0].image === ids.one ? ['one', 'two'] : ['two', 'one']
+      await until('the album is up', () => swapped(now))
+      await call('next', { display: '1' })
+      await until('its next one', () => swapped(next), 3000)
+      ok('an album of videos goes from one to the next', !gap)
+
+      await call('cover', { on: true })
+      await call('hang_all', { image: ids.tall })
+      const everywhere = async (rate) =>
+        (await call('reels')).filter((r) => r.shown && r.rate === rate && r.file.endsWith('/tall.mp4'))
+      await until('on every screen', async () => (await everywhere(0)).length === 3, 5000)
+      const wide = (await everywhere(0)).map((r) => r.film[2]).sort()
+      ok('on all three screens, each with its own crop', wide.join() === '1200,1440,3440', wide.join())
+      ok(
+        'covered from the start, it waits at the first frame',
+        (await everywhere(0)).every((r) => r.time === 0),
+      )
+      for (const s of await call('screens'))
+        await call('reel_shot', { display: s.id, out: `${cfg.out}/131-tall-on-${s.id}.png` })
+      await call('cover', { on: false })
+      await until('all three play', async () => (await everywhere(1)).length === 3, 3000)
+      await call('hang_all', { image: ids.one, span: { x: 0.5, y: 0.5 } })
+      await until('one picture across them', async () => !(await call('reels')).length, 3000)
+      ok(
+        'across all screens, only the first frame',
+        (await call('screens')).every((s) => s.span),
+      )
+
+      await hang('1', 'late')
+      await until('the one that begins with nothing', () => playing('1', 'late'))
+      await until('a second round', async () => (await on('1'))[0].rounds >= 2, 8000)
+      ok('a video that begins with nothing plays over and over', await playing('1', 'late'))
+
+      // Space changes are the real ones of whoever runs this, and would put the video back
+      await call('configure', { settings: { ...(await call('settings')), follow_spaces: false } })
+      await call('outside', { display: '1', file: `${cfg.out}/wallpapers/1.jpg` })
+      const took = await until('changed by another app', async () => !(await on('1')).length, 5000)
+      ok('when another app changes the wallpaper, the video goes away', true, `after ${took} ms`)
+
+      await hang('1', 'torn')
+      await wait(5000)
+      const [torn] = await on('1')
+      const end = torn
+        ? `shown ${torn.shown}, rate ${torn.rate}, at ${torn.time.toFixed(2)}, round ${torn.rounds}`
+        : 'closed'
+      ok('a file that ends early gives way to its first frame', !torn?.shown, end)
+      await call('reel_shot', { display: '1', out: `${cfg.out}/132-torn.png` })
+
+      await hang('1', 'one')
+      await until('it plays again', () => playing('1', 'one'))
+      await call('toss', { piles: [{ keep: [], out: [ids.one] }] })
+      await until('trashed', async () => !(await on('1')).length, 3000)
+      ok('a trashed video stops playing', true)
+      ok('no errors', !errors.length, errors.join(' | '))
+    },
+
     async page() {
       const drop = () => $$('.groups section:first-of-type .soft').find((b) => b.textContent === '移除')
       await until('photo wall', () => $('.sorter'))
@@ -2511,7 +2674,7 @@ window.addEventListener('DOMContentLoaded', async () => {
       await wait(800)
     },
   }
-  if (me === 'try' && cfg.run !== 'try' && cfg.run !== 'full') return
+  if (me === 'try' && !['try', 'full', 'play'].includes(cfg.run)) return
   if (me === 'settings' && !['prefs', 'quiet'].includes(cfg.run)) return
   if (me === 'tray' && !['tray', 'quiet', 'menu'].includes(cfg.run)) return
   try {

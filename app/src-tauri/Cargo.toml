@@ -29,7 +29,11 @@ tauri-plugin-opener = "2"
 [target.'cfg(target_os = "macos")'.dependencies]
 block2 = "0.6"
 objc2 = "0.6"
-objc2-foundation = "0.3"
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "block2", "NSAccessibility", "NSColor", "NSGraphics", "NSResponder", "NSScreen", "NSView", "NSWindow", "NSWorkspace", "objc2-core-foundation", "objc2-quartz-core"] }
+objc2-av-foundation = { version = "0.3", default-features = false, features = ["std", "AVAnimation", "AVAsset", "AVAssetTrack", "AVAssetTrackSegment", "AVComposition", "AVCompositionTrack", "AVMediaFormat", "AVPlayer", "AVPlayerItem", "AVPlayerLayer", "AVPlayerLooper", "objc2-core-foundation", "objc2-core-media", "objc2-quartz-core"] }
+objc2-core-media = { version = "0.3", default-features = false, features = ["std", "CMTime", "CMTimeRange"] }
+objc2-foundation = { version = "0.3", features = ["block2", "NSNotification", "NSOperation"] }
+objc2-quartz-core = { version = "0.3", default-features = false, features = ["std", "CALayer", "CATransaction", "objc2-core-foundation"] }
 
 # On Windows the app stays in the system tray after its window closes; opening it again must bring back that one
 [target.'cfg(windows)'.dependencies]

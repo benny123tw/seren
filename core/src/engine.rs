@@ -36,6 +36,9 @@ pub struct Before {
 struct Trying {
     before: Before,
     files: Vec<PathBuf>,
+    /// The picture being tried on now.
+    #[serde(default)]
+    image: i64,
 }
 
 #[derive(Debug)]
@@ -43,6 +46,15 @@ pub struct Change {
     pub display: String,
     pub image: i64,
     pub result: Result<()>,
+}
+
+/// What a screen shows now.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Up {
+    pub display: Display,
+    pub image: Image,
+    /// One picture across all screens, of which this one shows a piece.
+    pub span: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -172,6 +184,19 @@ impl<'a> Engine<'a> {
         just.or_else(|| desk.current(display))
     }
 
+    /// A try-on counts. A screen with a wallpaper that isn't Seren's is left out.
+    pub fn up(&self, desk: &dyn Desktop) -> Result<Vec<Up>> {
+        let walls = self.store.walls()?;
+        let on = |d: Display| {
+            let now = self.current(desk, &d.id)?;
+            let tried = self.trying.as_ref().filter(|t| t.before.display == d.id && t.on(&now)).map(|t| (t.image, false));
+            let hung = || walls.iter().find(|w| w.display == d.id && same(&w.file, &now)).map(|w| (w.image, matches!(w.target, Target::Span(_))));
+            let (image, span) = tried.or_else(hung)?;
+            Some(Up { display: d, image: self.store.image(image).ok()?, span })
+        };
+        Ok(desk.displays()?.into_iter().filter_map(on).collect())
+    }
+
     pub fn hang(&self, desk: &dyn Desktop, display: &str, image: i64, now: Timestamp) -> Result<Before> {
         self.free(display)?;
         self.hang_on(desk, display, image, now)
@@ -195,7 +220,7 @@ impl<'a> Engine<'a> {
             Some(t) => t,
             None => match self.owed(desk, display)? {
                 Some(t) => t,
-                None => Trying { before: self.before(desk, display)?, files: vec![] },
+                None => Trying { before: self.before(desk, display)?, files: vec![], image },
             },
         };
         if !t.files.contains(&file) {
@@ -205,6 +230,9 @@ impl<'a> Engine<'a> {
         if first && let Err(e) = done {
             let _ = self.forget();
             return Err(e);
+        }
+        if done.is_ok() {
+            t.image = image;
         }
         self.trying = Some(t);
         done
@@ -400,7 +428,7 @@ impl<'a> Engine<'a> {
             }
             self.store.paid(&b.display)?;
         } else {
-            self.store.owe(&b.display, &Trying { before: b.clone(), files: on.to_vec() }.json())?;
+            self.store.owe(&b.display, &Trying { before: b.clone(), files: on.to_vec(), image: 0 }.json())?;
         }
         match &wall {
             Some(w) => self.store.set_wall(w),
