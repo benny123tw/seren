@@ -53,7 +53,7 @@ jobs:
           $env:SEREN_LIBRARY = "$env:RUNNER_TEMP\library"
           $setup = Get-ChildItem src-tauri/target/release/bundle/nsis/*.exe
           Start-Process $setup -ArgumentList '/S' -Wait
-          $exe = Get-ChildItem "$env:LOCALAPPDATA\Seren" -Filter seren-next.exe
+          $exe = Get-ChildItem "$env:LOCALAPPDATA\Seren" -Filter Seren.exe
           $app = Start-Process $exe -PassThru
           for ($i = 0; $i -lt 60 -and -not $app.HasExited -and $app.MainWindowHandle -eq 0; $i++) { Start-Sleep 1; $app.Refresh() }
           Start-Sleep 5
