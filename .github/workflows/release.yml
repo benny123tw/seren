@@ -1,70 +1,54 @@
 name: Release
 
-# Run by hand from the Actions page. It makes a draft that nobody else sees until it is published there.
+# `pnpm release` in app/ pushes the tag that starts this. The release is public as soon as it is done.
 on:
-  workflow_dispatch:
+  push:
+    tags: ['v*']
 
 permissions:
   contents: read
 
-concurrency:
-  group: release
-
 jobs:
-  check:
-    name: Check
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      contents: read
-      actions: read
-    outputs:
-      tag: ${{ steps.check.outputs.tag }}
-    steps:
-      - uses: actions/checkout@v7
-      - name: Main, a new version and tests that passed
-        id: check
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          stop() { echo "::error::$1"; exit 1; }
-          [ "$GITHUB_REF" = refs/heads/main ] || stop "Releases are made from main, not from $GITHUB_REF_NAME"
-          version=$(jq -r .version app/package.json)
-          [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || stop "\"$version\" in app/package.json is not a version like 1.2.3"
-          tags=$(gh api "repos/$GH_REPO/git/matching-refs/tags/v$version" --jq '.[].ref')
-          ! grep -qx "refs/tags/v$version" <<< "$tags" || stop "v$version is already out. Change the version in app/package.json"
-          tests=$(gh api "repos/$GH_REPO/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&event=push" --jq '.workflow_runs[0] | .conclusion // .status // "missing"')
-          [ "$tests" = success ] || stop "The tests of this commit have not passed (CI is \"$tests\")"
-          echo "tag=v$version" >> "$GITHUB_OUTPUT"
+  test:
+    name: Test
+    uses: ./.github/workflows/ci.yml
 
   package:
     name: Package
-    needs: check
     uses: ./.github/workflows/package.yml
 
-  draft:
-    name: Draft
-    needs: [check, package]
+  release:
+    name: Release
+    needs: [test, package]
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     # The only job that can write
     permissions:
       contents: write
+    defaults:
+      run:
+        working-directory: app
     steps:
+      # The notes need every commit since the last tag
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: app/package.json
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - run: pnpm install --frozen-lockfile
       - uses: actions/download-artifact@v8
         with:
           pattern: seren-*
           merge-multiple: true
-      - name: Draft the release
+          path: ${{ runner.temp }}/installers
+      - run: pnpm exec changelogithub --output "$RUNNER_TEMP/notes.md"
+      # changelogithub could publish too, but it goes on when an upload fails. gh publishes once every file is up.
+      - run: gh release create "$GITHUB_REF_NAME" --verify-tag --title "$GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/notes.md" "$RUNNER_TEMP"/installers/*
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          TAG: ${{ needs.check.outputs.tag }}
-        run: |
-          # Only a token that can write sees drafts, so this cannot be checked any earlier
-          if gh release view "$TAG" > /dev/null 2>&1; then
-            echo "::error::There already is a draft of $TAG. Delete it and run this again"
-            exit 1
-          fi
-          gh release create "$TAG" --draft --target "$GITHUB_SHA" --title "Seren $TAG" --generate-notes ./*.dmg ./*.exe

@@ -109,11 +109,15 @@ To try the app from any branch, run "Package" (`.github/workflows/package.yml`) 
 
 ## Releasing
 
-1. Change `version` in `app/package.json` in a pull request and merge it. Nothing else needs the number.
-2. Once the tests on `main` have passed, run "Release" (`.github/workflows/release.yml`) from the Actions page. It stops before building anything if the branch is not `main`, the version is already out or the tests have not passed.
-3. It leaves a draft on the Releases page with the installers for macOS and Windows and notes made from the pull request titles. Only people who can write to the repository see it. Look it over, then press Publish.
+On `main`, up to date and with the tests passed:
 
-If a draft is no good, delete it and run "Release" again. Once a version is published, fix it with the next number instead.
+```bash
+pnpm release
+```
+
+It asks for the next version, writes it to `package.json`, commits `chore: release vX.Y.Z`, tags it and pushes both. Nothing else needs the number. The tag starts "Release" (`.github/workflows/release.yml`), which runs the tests, builds the installers for macOS and Windows, opens each app once and then **publishes the release right away**. The notes come from the `feat`, `fix` and `perf` commits that touch `app/` or `core/`.
+
+If it fails, nothing is published but the tag is already there. Run it again from the Actions page if it was bad luck, otherwise fix it and release the next number.
 
 ## Installing a release
 
