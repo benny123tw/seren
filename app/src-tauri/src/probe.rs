@@ -1,15 +1,15 @@
-use crate::{shelf::{Can, Desk}, summon};
+use crate::{House, film::STAGE, shelf::{Can, Desk}, summon};
 use objc2::{class, msg_send, runtime::AnyObject};
 use objc2_foundation::{NSPoint, NSRect, NSString};
-use seren_core::{Error, Result as Core, desktop::Desktop, display::{Display, Rect}, trash::Bin};
+use seren_core::{Error, Result as Core, desktop::Desktop, display::{Display, Rect}, events::Event, resident::Note, trash::Bin};
 use std::{
     collections::HashMap,
     ffi::c_void,
     path::{Path, PathBuf},
-    sync::{Mutex, mpsc},
+    sync::{Mutex, atomic::{AtomicBool, Ordering}, mpsc},
     time::{Duration, Instant},
 };
-use tauri::{AppHandle, Manager, WebviewWindow, WebviewWindowBuilder, Wry};
+use tauri::{AppHandle, Manager, State, WebviewWindow, WebviewWindowBuilder, Wry};
 use tauri_plugin_global_shortcut::GlobalShortcutExt;
 
 type Reply<T> = Result<T, String>;
@@ -230,6 +230,93 @@ pub fn poke() -> Option<[f64; 4]> {
             Some([f.origin.x, high - f.origin.y - f.size.height, f.size.width, f.size.height])
         })
     }
+}
+
+/// What the system would say, for the videos on a fake desktop: nothing covers windows outside every screen, and the user's own settings stay as they are.
+pub static COVERED: AtomicBool = AtomicBool::new(false);
+pub static CALM: AtomicBool = AtomicBool::new(false);
+
+#[tauri::command]
+pub fn cover(on: bool) {
+    COVERED.store(on, Ordering::Relaxed);
+}
+
+#[tauri::command]
+pub fn calm(on: bool) {
+    CALM.store(on, Ordering::Relaxed);
+}
+
+#[tauri::command]
+pub fn power(h: State<House>, battery: bool) {
+    if let Ok(h) = h.as_ref() {
+        h.notes.send(Note::System(Event::Battery(battery)));
+    }
+}
+
+/// Another app changes the wallpaper; nobody is told.
+#[tauri::command(async)]
+pub fn outside(h: State<House>, display: String, file: PathBuf) -> Reply<()> {
+    h.as_ref().map_err(|f| f.message.clone())?.shelf.desk.set(&display, &file).map_err(|e| e.to_string())
+}
+
+#[derive(serde::Serialize)]
+pub struct Running {
+    display: String,
+    file: PathBuf,
+    window: [f64; 4],
+    /// Where the whole video is inside its window.
+    film: [f64; 4],
+    level: i64,
+    shown: bool,
+    clicks: bool,
+    focus: bool,
+    rate: f32,
+    time: f64,
+    rounds: isize,
+}
+
+fn flat(r: NSRect) -> [f64; 4] {
+    [r.origin.x, r.origin.y, r.size.width, r.size.height]
+}
+
+#[tauri::command]
+pub fn reels() -> Vec<Running> {
+    STAGE.with_borrow(|s| {
+        s.reels
+            .iter()
+            .map(|r| unsafe {
+                Running {
+                    display: r.show.display.clone(),
+                    file: r.show.file.clone(),
+                    window: flat(r.window.frame()),
+                    film: flat(r.layer.frame()),
+                    level: r.window.level() as i64,
+                    shown: r.window.isVisible(),
+                    clicks: !r.window.ignoresMouseEvents(),
+                    focus: r.window.canBecomeKeyWindow() || r.window.isKeyWindow(),
+                    rate: r.player.rate(),
+                    time: r.player.currentTime().seconds(),
+                    rounds: r.round.loopCount(),
+                }
+            })
+            .collect()
+    })
+}
+
+#[tauri::command]
+pub fn reel_shot(display: String, out: PathBuf) -> bool {
+    STAGE.with_borrow(|s| {
+        let Some(r) = s.reels.iter().rfind(|r| r.show.display == display) else { return false };
+        unsafe {
+            let cg = CGWindowListCreateImage(CGRectNull, 8, r.window.windowNumber() as u32, 1);
+            if cg.is_null() {
+                return false;
+            }
+            let ok = save_png(cg, &out);
+            CFRelease(cg);
+            ok
+        }
+    })
 }
 
 #[derive(serde::Serialize)]

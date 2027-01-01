@@ -70,10 +70,12 @@ pub fn try_start(app: AppHandle, h: State<House>, trial: State<Trial>, display: 
     let display = shelf.display(&display)?;
     crate::tray::away(&app);
     shelf.try_on(&display.id, image)?;
+    at(&h)?.changed();
     *trial.now() = Some(Now { display, image, list, full: false });
     if let Err(e) = panel(&app) {
         *trial.now() = None;
         shelf.try_back()?;
+        at(&h)?.changed();
         return Err(trouble(e));
     }
     crate::tray::away(&app);
@@ -134,6 +136,7 @@ pub fn try_show(h: State<House>, trial: State<Trial>, image: i64) -> Reply<Vec<S
     let _turn = trial.turn();
     let Some(display) = trial.now().as_ref().map(|n| n.display.id.clone()) else { return Ok(vec![]) };
     shelf.try_on(&display, image)?;
+    at(&h)?.changed();
     if let Some(n) = &mut *trial.now() {
         n.image = image;
     }

@@ -19,7 +19,8 @@ The library is in `~/Library/Application Support/studio.benny.seren.next`; set `
 - Choose a folder (⌘O) or drag one in. Browse while it reads; reading can be paused. Pictures added to or removed from the folder are picked up automatically.
 - Search (找圖, ⌘F): color, brightness, which screen it suits, never used, last two months, file name.
 - Five sizes (⌘=, ⌘-, pinch), four sort orders.
-- Videos (MP4, MOV and M4V, macOS only): drag the files in. A folder never brings its videos in, so phone recordings among the pictures stay out. The wall marks a video with its length. For now a video is its first frame everywhere: it hangs, rotates, is tried on, copied and trashed like a picture, and does not play yet.
+- Videos (MP4, MOV and M4V, macOS only): drag the files in. A folder never brings its videos in, so phone recordings among the pictures stay out. The wall marks a video with its length. It hangs, rotates, is tried on, copied and trashed like a picture.
+- A video on a screen plays behind the desktop icons, over and over and without sound. It pauses while other windows cover the desktop, and on battery if that setting is on, and goes on from there afterwards. Only its first frame shows when one picture spans all screens, on the lock screen, inside Seren, and when Reduce motion is on in System Settings. Quit Seren and the first frame stays as the wallpaper.
 - The color strip is the overview, the scrollbar, the filter results and the reading progress. Hover over it to see pictures, click to jump there.
 - Arrow keys select a picture, Enter hangs it on the chosen screen, or drag it onto a small screen.
 - Big-picture view (看大圖, Space or double-click): where each screen crops it, file information, main colors, pictures with similar colors. ←→ changes picture, Esc returns to the wall.
@@ -47,7 +48,7 @@ The library is in `~/Library/Application Support/studio.benny.seren.next`; set `
 - ⌥⌘S (Ctrl+Alt+S on Windows) opens Seren from any app while the icon is there. If another app already has these keys, Windows refuses them, and the popover then does not show them.
 - Pause (暫停, in the popover, and also in "⋯" on Windows) stops rotation on all screens together. When you press Resume (繼續), if the album on the chosen screen is paused itself, it is resumed too.
 - Never show again (這張以後別再出現): rotation no longer picks it; the picture stays in the library and albums. It can be undone directly until the popover closes; later, press Let it show again (讓它再出現) in the big-picture view.
-- Rotation runs only while the app is open. Closing the window only hides it, and pictures keep changing while the icon is there; it stops only with ⌘Q on macOS, or Quit Seren (結束 Seren) in the popover. For an album that picks only dark pictures at night, pressing Next picture (換下一張) yourself switches to a light one if there is no other dark one. A missed change is made up on the next launch. On battery it holds off and catches up when power is connected.
+- Rotation runs only while the app is open. Closing the window only hides it, and pictures keep changing while the icon is there; it stops only with ⌘Q on macOS, or Quit Seren (結束 Seren) in the popover. For an album that picks only dark pictures at night, pressing Next picture (換下一張) yourself switches to a light one if there is no other dark one. A missed change is made up on the next launch. On battery it holds off and catches up when power is connected; videos pause too (用電池時暫停輪播和影片).
 
 ## Files
 
@@ -69,6 +70,7 @@ The library is in `~/Library/Application Support/studio.benny.seren.next`; set `
 | `src-tauri/src/shelf.rs` | The layer on top of `core`; does not depend on Tauri, so it can be tested directly |
 | `src-tauri/src/albums.rs` | Albums and the resident rotation, likewise |
 | `src-tauri/src/tidy.rs` | The Tidy page's queries, trashing and finding files again, likewise |
+| `src-tauri/src/film.rs` | Plays videos behind the desktop icons, macOS only |
 | `src-tauri/src/prefs.rs` | Settings window, folders, start at login |
 | `src-tauri/src/summon.rs` | The global shortcut that opens Seren |
 | `src-tauri/src/clip.rs` | Copying a picture to the clipboard |
@@ -114,7 +116,23 @@ To try the app on a Windows computer, run "Windows installer" (`.github/workflow
 
 On macOS, a normal window that receives keyboard input activates the whole app, so the popover is switched to the system's `NSPanel` after it is built (`float` in `tray.rs`). Two other approaches were tried: subclassing the window's original class, which makes AppKit abort as soon as it gives the window the keyboard; and not switching classes, where the popover gets no keyboard input, so neither Esc nor switching apps closes it. `_setPreventsActivation:` is a method Apple does not document. Without it everything looks right, but clicking the popover with the mouse brings up the main window. The `prefs` part of `check.sh` checks this flag.
 
+## Watch out when changing how videos play
+
+The wallpaper is always the video's first frame, and the video plays in a window of its own on top of it (`film.rs`). So every failure leaves a picture, and hanging, undo and try-on need to know nothing about videos. The film thread asks `Engine::up` what is on the screens and opens, moves or closes windows until they match.
+
+- The window reaches under the menu bar, and the menu bar lets it through, so the system never counts it as covered. A second, clear window over the part that other windows can cover answers that instead (tried 2027-01-01 with clear windows only).
+- The window appears only once its first frame is ready, and the video before it stays until then. Otherwise black or an older frame would show in between.
+- The system says nothing when another app changes the wallpaper, so this is checked every two seconds while there is a video, and has to be true twice before the video goes away.
+- The main thread must not wait for the engine, so the film thread works out the changes and hands them over.
+- With a fake desktop the windows are far outside every real screen. Keep it that way, or the checks would cover the desktop of whoever runs them.
+
+Measured on 2027-01-01 in such a window, in percent of one processor core, three rounds each: a 4K HEVC video at 60 frames a second takes 5% in Seren and 5 to 6% in the system's decoder, a 1080p H.264 one at 30 takes 2% and 2%, and a paused one under 0.5% in each. What the system needs to draw it on a real screen is not included.
+
 ## Not done yet
+
+Videos do not play on Windows, and cannot be added there either.
+
+With "Reapply the picture when switching Spaces (切換空間時補上同一張)" off, a video shows for about a second on a Space that has another wallpaper.
 
 If Seren is turned off under Login Items in System Settings, the macOS settings window can't tell and still shows it as on.
 
@@ -125,6 +143,7 @@ If Seren is turned off under Login Items in System Settings, the macOS settings 
 - Windows: `cargo test` passes on GitHub Actions (2026-12-31), with a fake desktop and trash. The app has never actually been opened there; its screens were simulated on mac.
 - Retina displays, and libraries larger than 1,207 pictures.
 - Try-on has been run only once on the real desktop (one screen, one picture, Esc to restore), and the wallpaper and system settings returned to how they were. Changing repeatedly, keeping, undo, restoring when the panel closes or the app quits, and hanging directly from the wall have only been tested with the fake desktop.
+- Videos playing on the real desktop. So far they have only played with the fake desktop, in windows outside the screens, where being covered, battery and Reduce motion are switches in the test. Real windows covering it, switching Spaces, waking from sleep, several screens, a Retina display and HDR recordings have not been tried.
 - Rotation has been tried only once on the real desktop (one screen, a built-in system picture): hanging an album, moving to the next picture when due, undo; the wallpaper and system settings returned to how they were. "When due" was done by moving the last change time two hours earlier, not by actually waiting. Changing after wake, restoring on Space switch and changing while the window is hidden have not been tried on the real desktop.
 - Same on all, spanning one picture, the screen gap and the desktop following the crop drag have only been tested with the fake desktop. The span crop was computed on 2026-12-29 from two real screens (built-in Retina and a 27-inch external): both had the same scale, a 16 mm gap and no height difference; but the two screens are too far apart to tell by eye whether the seam lines up. Actually setting it as wallpaper has not been tried.
 - Trashing, from the library and the Tidy page: files were only moved to a fake trash. A disconnected drive was simulated by renaming the folder, and the window for choosing a new location is fake too.

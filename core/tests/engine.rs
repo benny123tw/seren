@@ -184,6 +184,61 @@ fn the_current_wallpaper_is_right_even_before_the_system_catches_up() {
 }
 
 #[test]
+fn what_is_up_follows_every_way_to_change_it() {
+    let b = bench(&[50, 100]);
+    let (mut e, now) = (Engine::new(&b.store), at("2027-01-01T12:00"));
+    let (one, two, t) = (b.ids[0], b.ids[1], now.timestamp());
+    let up = |e: &Engine| -> Vec<(String, i64, bool)> { e.up(&b.desk).unwrap().into_iter().map(|u| (u.display.id, u.image.id, u.span)).collect() };
+    let on = |d: &str, image, span| (d.to_string(), image, span);
+    b.own("A");
+    assert_eq!(up(&e), [], "neither somebody else's wallpaper nor an unknown one");
+
+    let before = e.hang(&b.desk, "A", one, t).unwrap();
+    assert_eq!(up(&e), [on("A", one, false)]);
+    e.undo(&b.desk, &before).unwrap();
+    assert_eq!(up(&e), []);
+
+    e.hang_all(&b.desk, one, t).unwrap();
+    e.try_on(&b.desk, "B", two).unwrap();
+    assert_eq!(up(&e), [on("A", one, false), on("B", two, false)], "a try-on counts");
+    e.try_back(&b.desk).unwrap();
+    assert_eq!(up(&e), [on("A", one, false), on("B", one, false)]);
+
+    e.hang_span(&b.desk, two, t).unwrap();
+    assert_eq!(up(&e), [on("A", two, true), on("B", two, true)]);
+    e.try_on(&b.desk, "A", two).unwrap();
+    assert_eq!(up(&e), [on("A", two, false), on("B", two, true)], "a try-on is never a piece of something larger");
+    e.try_back(&b.desk).unwrap();
+
+    let album = b.album(PLAIN);
+    e.hang_album(&b.desk, "A", album, &now).unwrap();
+    let first = b.showing("A");
+    assert_eq!(up(&e)[0], on("A", first, false));
+    b.desk.slow.replace(true);
+    e.skip(&b.desk, album, &now).unwrap();
+    assert_ne!(b.showing("A"), first);
+    assert_eq!(up(&e)[0], on("A", b.showing("A"), false), "even before the system catches up");
+    b.desk.slow.replace(false);
+
+    b.desk.unplug();
+    assert_eq!(up(&e).len(), 1);
+    std::thread::sleep(Duration::from_millis(2050));
+    b.own("A");
+    assert_eq!(up(&e), [], "changed by somebody else");
+}
+
+#[test]
+fn a_failed_try_on_leaves_what_is_up() {
+    let b = bench(&[50, 100]);
+    let mut e = Engine::new(&b.store);
+    b.own("A");
+    e.try_on(&b.desk, "A", b.ids[0]).unwrap();
+    b.desk.broken.replace(Some("A".into()));
+    e.try_on(&b.desk, "A", b.ids[1]).unwrap_err();
+    assert_eq!(e.up(&b.desk).unwrap()[0].image.id, b.ids[0]);
+}
+
+#[test]
 fn a_moved_focus_is_cropped_to_the_exact_screen() {
     let b = bench(&[50]);
     let e = Engine::new(&b.store);

@@ -37,7 +37,12 @@ const groups = computed<{ title: string; rows: Switch[] }[]>(() => {
           off: login.value === null,
           set: setLogin,
         },
-        { name: '用電池時暫停輪播', note: '插上電源後接著換', on: s.battery_pause, set: keep('battery_pause') },
+        {
+          name: mac ? '用電池時暫停輪播和影片' : '用電池時暫停輪播',
+          note: '插上電源後繼續',
+          on: s.battery_pause,
+          set: keep('battery_pause'),
+        },
       ],
     },
     mac

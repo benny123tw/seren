@@ -30,7 +30,7 @@ Two more tests use the real trash and a temporary disk image; they are skipped b
 - `import::run` blocks the thread, so run it in the background; `Control` lets the interface pause it.
 - For a wallpaper that isn't in the library, use `import::look` to get its thumbnail and colors without adding it; `import::count` counts the pictures in a folder.
 - A video (`Image::seconds` is set) is read and hung through its first frame, which the library keeps in `stills/`. Get the file to read pixels from with `film::source`; for a picture that is the picture itself. `import::run` takes the videos it is given and never looks for any in folders.
-- To know which picture a screen is showing, use `Engine::current`; don't ask `Desktop` directly.
+- To know which file a screen is showing, use `Engine::current`; don't ask `Desktop` directly. `Engine::up` says which picture of the library that is on every screen, a try-on included; `app/` plays videos by it.
 - The photo wall is in [`app/`](../app/README.md); see `app/src-tauri/src/shelf.rs` for how it connects.
 - Staying resident: wrap what `Events::listen` receives in `Note::System`, send it into a channel, and run `resident::run` on another thread. On macOS, `Events` must be created on the main thread. `resident` in `examples/try.rs` shows a setup you can copy.
 - After hanging something else, changing a schedule, ending a try-on or changing settings with `Engine::configure`, send one `Note::Changed`.

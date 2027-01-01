@@ -13,7 +13,8 @@
 #   ./check.sh PICTURES prefs    every setting, then open at login and the Windows settings page. Makes its own pictures and library; start at login is not really changed
 #   ./check.sh PICTURES menu     the context menu, trashing from the library, copying, and the global shortcut. Makes its own pictures and library, fake trash and clipboard
 #   ./check.sh PICTURES film     videos: dragged in, on the wall, hung, copied and trashed. Makes its own pictures, videos and library; needs ffmpeg
-#   ./check.sh PICTURES full     try-on while the main window is full screen; switches Spaces
+#   ./check.sh PICTURES play     videos playing behind the icons, but in windows outside every real screen. Makes its own videos and library; needs ffmpeg
+#   ./check.sh PICTURES full    try-on while the main window is full screen; switches Spaces
 #   ./check.sh PICTURES speed    measures how smooth scrolling and resizing are. Run tour first too, and compile nothing else meanwhile
 #   ./check.sh PICTURES look     screenshots only. NAME is the file name, WIN=1 shows the Windows look, THEME=dark or light, FINDER=true opens search, BIG=true opens the big picture view, ALBUMS=true shows albums, DESK=true the desktop page, TIDY=true the tidy page (run tidy with the same OUT first)
 #
@@ -87,6 +88,21 @@ reel() {
   roll "${pic[10]}" tall 4 30 1080:1920
   echo 'not a video' > "$out/film/broken.mp4"
 }
+# Moving pictures, or nobody could tell that they play
+spin() {
+  ffmpeg -v error -f lavfi -i "$2=size=$3:rate=30:duration=$4" -vf "setsar=1,format=yuv420p" -c:v libx264 -preset ultrafast -g 30 -movflags +faststart "$out/$1.mp4" < /dev/null
+}
+studio() {
+  mkdir "$out/play" "$out/raw"
+  spin play/one testsrc2 1920x1080 20
+  spin play/two testsrc 1280x720 20
+  spin play/tall testsrc2 1080x1920 20
+  spin raw/short testsrc2 1280x720 1
+  spin raw/whole testsrc2 640x360 8
+  ffmpeg -v error -itsoffset 0.5 -i "$out/raw/short.mp4" -c copy "$out/play/late.mp4" < /dev/null
+  # The index at its front still promises eight seconds
+  head -c $(($(stat -f %z "$out/raw/whole.mp4") / 4)) "$out/raw/whole.mp4" > "$out/play/torn.mp4"
+}
 once() {
   local run=$1
   {
@@ -140,6 +156,13 @@ for run in "${@:-tour}"; do
     total=14 once film
     [ "$(find "$out/film" -type f | wc -l | tr -d ' ')" = 12 ] && echo "ok   the trashed video is back in place after undo" || { echo "FAIL a file did not come back"; exit 1; }
     grep -q '^3840 x 2160, ' "$out/film-library.clip" && echo "ok   its first frame was copied: $(cat "$out/film-library.clip")" || { echo "FAIL the first frame was not copied"; exit 1; }
+    continue
+  fi
+  if [ "$run" = play ]; then
+    export SEREN_LIBRARY="$out/play-library"
+    [ ! -d "$SEREN_LIBRARY" ] || { echo "play needs a new OUT"; exit 1; }
+    studio
+    once play
     continue
   fi
   [ "$run" != turn ] || sqlite3 "$SEREN_LIBRARY/library.sqlite" 'UPDATE album SET turned = turned - 7200000'

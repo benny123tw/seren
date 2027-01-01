@@ -25,6 +25,8 @@ use tauri::ActivationPolicy;
 mod albums;
 mod clip;
 #[cfg(target_os = "macos")]
+mod film;
+#[cfg(target_os = "macos")]
 mod menu;
 mod prefs;
 #[cfg(all(feature = "probe", target_os = "macos"))]
@@ -39,12 +41,22 @@ struct Home {
     shelf: Arc<Shelf>,
     jobs: Sender<Job>,
     watch: Watch,
-    notes: Sender<Note>,
+    notes: Notes,
+}
+
+/// What happens outside goes to everyone who acts on it: rotation, and the videos on macOS.
+#[derive(Clone)]
+struct Notes(Vec<Sender<Note>>);
+
+impl Notes {
+    fn send(&self, n: Note) {
+        self.0.iter().for_each(|s| _ = s.send(n));
+    }
 }
 
 impl Home {
     fn changed(&self) {
-        let _ = self.notes.send(Note::Changed);
+        self.notes.send(Note::Changed);
     }
     fn rescan(&self) -> Reply<()> {
         self.watch.set(self.shelf.folders()?.into_iter().map(|f| f.path).collect());
@@ -267,7 +279,10 @@ fn detail(h: State<House>, image: i64) -> Reply<Detail> {
 
 #[tauri::command(async)]
 fn focus(h: State<House>, image: i64, at: Focus) -> Reply<()> {
-    Ok(self::at(&h)?.shelf.focus(image, at)?)
+    let h = self::at(&h)?;
+    h.shelf.focus(image, at)?;
+    h.changed();
+    Ok(())
 }
 
 #[tauri::command(async)]
@@ -326,25 +341,34 @@ fn house(app: &AppHandle) -> House {
         None => app.path().app_data_dir().map_err(|e| Fail { code: "io", message: e.to_string() })?,
     };
     let shelf = Arc::new(Shelf::open(&dir, desk(), bin())?);
-    let ((jobs, todo), (notes, heard)) = (channel(), channel());
+    let ((jobs, todo), (notes, heard), (films, seen)) = (channel(), channel(), channel());
     let (tell, me, again) = (app.clone(), shelf.clone(), jobs.clone());
+    let turned = films.clone();
     std::thread::spawn(move || {
         let _ = me.recover();
+        #[cfg(target_os = "macos")]
+        {
+            let (app, shelf) = (tell.clone(), me.clone());
+            std::thread::spawn(move || film::run(&app, &shelf, seen));
+        }
+        #[cfg(windows)]
+        drop(seen);
         let (app, shelf) = (tell.clone(), me.clone());
-        std::thread::spawn(move || reside(&app, &shelf, heard));
+        std::thread::spawn(move || reside(&app, &shelf, heard, turned));
         let _ = again.send(me.first().unwrap_or_default());
         drop(again);
         me.work(todo, &|scan| _ = tell.emit("scan", scan));
     });
     let stir = jobs.clone();
     let watch = Watch::start(&dir, shelf.folders()?.into_iter().map(|f| f.path).collect(), move || _ = stir.send(Job::default()));
-    Ok(Home { shelf, jobs, watch, notes })
+    Ok(Home { shelf, jobs, watch, notes: Notes(vec![notes, films]) })
 }
 
-fn reside(app: &AppHandle, shelf: &Shelf, heard: Receiver<Note>) {
+fn reside(app: &AppHandle, shelf: &Shelf, heard: Receiver<Note>, films: Sender<Note>) {
     let said = RefCell::new(None::<String>);
     shelf.reside(on_battery(), heard, &|bad| {
         let _ = app.emit("desk", ());
+        let _ = films.send(Note::Changed);
         let now = bad.as_ref().map(|b| b.message.clone());
         if said.replace(now.clone()) != now && bad.is_some() {
             let _ = app.emit("trouble", bad);
@@ -357,7 +381,7 @@ fn listen(app: &AppHandle) {
     let notes = app.state::<House>().as_ref().ok().map(|h| h.notes.clone());
     let on = move |e: Event| {
         if let Some(n) = &notes {
-            let _ = n.send(Note::System(e));
+            n.send(Note::System(e));
         }
         if !matches!(e, Event::Battery(_)) {
             let _ = app.emit("desk", ());
@@ -458,7 +482,8 @@ fn main() {
         prefs::folders, prefs::narrow, prefs::login_on, prefs::login_set, prefs::prefs,
         tray::tray_ready, tray::glance, tray::halt, tray::ban, tray::unban, tray::see, tray::leave, summon::summons,
         trial::try_start, trial::try_info, trial::try_ready, trial::try_show, trial::try_end,
-        probe::snapshot, probe::fling, probe::track, probe::say, probe::quit, probe::full, probe::terminate, probe::reopen, probe::size, probe::press, probe::windows, probe::poke, probe::stance, probe::chord, probe::arm, probe::strike
+        probe::snapshot, probe::fling, probe::track, probe::say, probe::quit, probe::full, probe::terminate, probe::reopen, probe::size, probe::press, probe::windows, probe::poke, probe::stance, probe::chord, probe::arm, probe::strike,
+        probe::reels, probe::reel_shot, probe::cover, probe::calm, probe::power, probe::outside
     ]);
     #[cfg_attr(not(target_os = "macos"), expect(unused_mut))]
     let mut app = app.build(tauri::generate_context!()).expect("failed to start");
