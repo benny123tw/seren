@@ -266,6 +266,8 @@ pub struct Running {
     window: [f64; 4],
     /// Where the whole video is inside its window.
     film: [f64; 4],
+    /// The part that has to be covered for it to pause.
+    eye: [f64; 4],
     level: i64,
     shown: bool,
     clicks: bool,
@@ -290,6 +292,7 @@ pub fn reels() -> Vec<Running> {
                     file: r.show.file.clone(),
                     window: flat(r.window.frame()),
                     film: flat(r.layer.frame()),
+                    eye: flat(r.eye.frame()),
                     level: r.window.level() as i64,
                     shown: r.window.isVisible(),
                     clicks: !r.window.ignoresMouseEvents(),

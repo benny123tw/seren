@@ -186,7 +186,7 @@ pub struct Reel {
     pub show: Show,
     pub window: Retained<NSWindow>,
     /// A clear window over the part of the screen that other windows can cover. The video reaches under the menu bar, which lets it through, so by itself it never counts as covered.
-    eye: Retained<NSWindow>,
+    pub eye: Retained<NSWindow>,
     pub player: Retained<AVQueuePlayer>,
     pub layer: Retained<AVPlayerLayer>,
     pub round: Retained<AVPlayerLooper>,
@@ -252,13 +252,17 @@ fn bare(main: MainThreadMarker, frame: NSRect, color: &NSColor, above: isize) ->
 /// `kCGDesktopWindowLevel`: above the wallpaper. The icons are 20 higher.
 const DESKTOP: isize = i32::MIN as isize + 25;
 
-/// The screen in AppKit's coordinates, y pointing up from the bottom of the main screen, and the part of it that windows can cover.
+/// How much to leave out on every side, as the desktop shows at the round corners of a maximized window. On macOS 26 the system did not count it as covered with 24 points left out, but with 32 it did; a tiled window can have a gap of 8 around it.
+const EDGE: f64 = 40.0;
+
+/// The screen in AppKit's coordinates, y pointing up from the bottom of the main screen, and the part of it that has to be covered for the desktop to count as covered.
 fn screen(main: MainThreadMarker, frame: Rect) -> (NSRect, NSRect) {
     let all = NSScreen::screens(main);
     let high = all.firstObject().map_or(0.0, |s| s.frame().size.height);
     let whole = NSRect::new(NSPoint::new(frame.x + aside(), high - frame.y - frame.h), NSSize::new(frame.w, frame.h));
     let work = all.iter().find(|s| s.frame() == whole).map_or(whole, |s| s.visibleFrame());
-    (whole, work)
+    let inner = NSRect::new(NSPoint::new(work.origin.x + EDGE, work.origin.y + EDGE), NSSize::new(work.size.width - 2.0 * EDGE, work.size.height - 2.0 * EDGE));
+    (whole, inner)
 }
 
 /// With a fake desktop the videos play far outside every real screen.

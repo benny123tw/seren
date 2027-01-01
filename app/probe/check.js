@@ -1958,6 +1958,11 @@ window.addEventListener('DOMContentLoaded', async () => {
       )
       const near = (p, q) => p.every((v, i) => Math.abs(v - q[i]) < 0.01)
       ok('its crop fills the screen', near(a.film, [-80, 0, 1600, 900]), a.film.join())
+      ok(
+        'the edge of the screen is left out of what has to be covered',
+        near(a.eye, [a.window[0] + 40, a.window[1] + 40, 1360, 820]),
+        a.eye.join(),
+      )
       ok('at the level of the desktop, under the icons', a.level === -2147483623, a.level)
       ok('it takes neither clicks nor the keyboard', !a.clicks && !a.focus)
       await call('reel_shot', { display: '1', out: `${cfg.out}/130-playing.png` })
@@ -2059,6 +2064,8 @@ window.addEventListener('DOMContentLoaded', async () => {
       await until('a second round', async () => (await on('1'))[0].rounds >= 2, 8000)
       ok('a video that begins with nothing plays over and over', await playing('1', 'late'))
 
+      // Space changes are the real ones of whoever runs this, and would put the video back
+      await call('configure', { settings: { ...(await call('settings')), follow_spaces: false } })
       await call('outside', { display: '1', file: `${cfg.out}/wallpapers/1.jpg` })
       const took = await until('changed by another app', async () => !(await on('1')).length, 5000)
       ok('when another app changes the wallpaper, the video goes away', true, `after ${took} ms`)
