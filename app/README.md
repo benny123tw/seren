@@ -103,9 +103,24 @@ cd src-tauri && cargo test
 
 On every push to `main` and every PR, GitHub Actions runs (`.github/workflows/ci.yml`) `lint`, `format:check`, `build` and `test` here, plus `cargo test` for `core/` and `src-tauri/` on macOS and Windows. `check.sh` and tests marked ignored are not included.
 
-To try the app on a Windows computer, run "Windows installer" (`.github/workflows/windows.yml`) from the Actions page and download `seren-windows` from that run. It is not signed, so Windows warns before installing it. The run also installs it and checks that the window opens; the screenshot is in `opened`.
+To try the app from any branch, run "Package" (`.github/workflows/package.yml`) from the Actions page and download `seren-macOS` or `seren-Windows` from that run. The run also installs each one and checks that the window opens; the screenshots are in `opened-macOS` and `opened-Windows`.
 
 `check-windows.sh` only checks that the Windows code compiles. `check.sh` opens real windows, walks through each operation and takes screenshots, using a fake desktop, a fake trash and a temporary library; usage is at the top of the file. Before running it, be sure to rebuild as it says: `cargo test` and the like replace the executable with the normal build, which uses the real desktop, trash and start at login.
+
+## Releasing
+
+1. Change `version` in `app/package.json` in a pull request and merge it. Nothing else needs the number.
+2. Once the tests on `main` have passed, run "Release" (`.github/workflows/release.yml`) from the Actions page. It stops before building anything if the branch is not `main`, the version is already out or the tests have not passed.
+3. It leaves a draft on the Releases page with the installers for macOS and Windows and notes made from the pull request titles. Only people who can write to the repository see it. Look it over, then press Publish.
+
+If a draft is no good, delete it and run "Release" again. Once a version is published, fix it with the next number instead.
+
+## Installing a release
+
+The installers are not signed with a paid certificate, so both systems may stop the first launch.
+
+- macOS 26 or later on Apple silicon: open the `.dmg` and drag Seren to Applications. If macOS blocks it, go to System Settings, Privacy & Security, and press Open Anyway.
+- Windows: run the `.exe`. If Windows says it protected your PC, press More info, then Run anyway. Windows 11 with Smart App Control on can refuse it, with no way to allow a single app.
 
 ## Watch out when changing the photo wall
 
@@ -140,10 +155,11 @@ If Seren is turned off under Login Items in System Settings, the macOS settings 
 
 ## Not tried yet
 
-- Windows: `cargo test` passes on GitHub Actions (2026-12-31), with a fake desktop and trash. The app has never actually been opened there; its screens were simulated on mac.
+- Windows: `cargo test` passes on GitHub Actions, with a fake desktop and trash. The app has been used on one real PC, on 2027-01-01. The only problem was that the browser's own shortcuts worked in it. They were turned off after that, which has not been checked on a PC.
+- Opening a downloaded release on macOS, where the system blocks it at first.
 - Retina displays, and libraries larger than 1,207 pictures.
 - Try-on has been run only once on the real desktop (one screen, one picture, Esc to restore), and the wallpaper and system settings returned to how they were. Changing repeatedly, keeping, undo, restoring when the panel closes or the app quits, and hanging directly from the wall have only been tested with the fake desktop.
-- Videos have played on the real desktop only once, for 90 seconds on 2027-01-01 (one 1920x1080 screen, two of macOS's own 4K aerials). Hanging, changing and undo, a test window covering the desktop, Seren in full screen and another program changing the wallpaper worked, and the wallpaper and system settings returned to how they were. The edge was left out of the covered check after that, and has not been tried in the app itself with real windows. Clicking icons over a video, waking from sleep, battery, several screens, a Retina display and HDR recordings have not been tried. In all other tests the videos play in windows outside the screens, where being covered, battery and Reduce motion are switches.
+- Videos have played on the real desktop only twice, both on 2027-01-01. The first time was for 90 seconds (one 1920x1080 screen, two of macOS's own 4K aerials). Hanging, changing and undo, a test window covering the desktop, Seren in full screen and another program changing the wallpaper worked, and the wallpaper and system settings returned to how they were. The edge was left out of the covered check after that. In the second trial, of about 20 seconds, the video stayed paused under real maximized windows. Clicking icons over a video, waking from sleep, battery, several screens, a Retina display and HDR recordings have not been tried. In all other tests the videos play in windows outside the screens, where being covered, battery and Reduce motion are switches.
 - Rotation has been tried only once on the real desktop (one screen, a built-in system picture): hanging an album, moving to the next picture when due, undo; the wallpaper and system settings returned to how they were. "When due" was done by moving the last change time two hours earlier, not by actually waiting. Changing after wake, restoring on Space switch and changing while the window is hidden have not been tried on the real desktop.
 - Same on all, spanning one picture, the screen gap and the desktop following the crop drag have only been tested with the fake desktop. The span crop was computed on 2026-12-29 from two real screens (built-in Retina and a 27-inch external): both had the same scale, a 16 mm gap and no height difference; but the two screens are too far apart to tell by eye whether the seam lines up. Actually setting it as wallpaper has not been tried.
 - Trashing, from the library and the Tidy page: files were only moved to a fake trash. A disconnected drive was simulated by renaming the folder, and the window for choosing a new location is fake too.
