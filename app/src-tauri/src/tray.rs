@@ -1,15 +1,17 @@
-use crate::{House, Reply, albums::Glance, at, emerge, shelf::hold, tell, trial};
+use crate::{House, Reply, albums::Glance, at, emerge, shelf::hold, tell, trial, update};
 use std::{
     sync::Mutex,
     time::{Duration, Instant},
 };
 use tauri::{
-    AppHandle, Emitter, Manager, Rect, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent,
+    AppHandle, Emitter, LogicalSize, Manager, Rect, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent,
     tray::{MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent},
 };
 
 pub const WINDOW: &str = "tray";
 const SIZE: (f64, f64) = (352.0, 362.0);
+/// One more line in the menu, when there is a new version.
+const LINE: f64 = 32.0;
 const GAP: f64 = if cfg!(target_os = "macos") { 6.0 } else { 12.0 };
 /// System menus open on press; the Windows system tray opens on release.
 const PRESS: MouseButtonState = if cfg!(target_os = "macos") { MouseButtonState::Down } else { MouseButtonState::Up };
@@ -19,8 +21,11 @@ const LATE: Duration = Duration::from_millis(150);
 /// The icon was clicked and the window is not shown yet.
 static WANTED: Mutex<Option<Instant>> = Mutex::new(None);
 
+/// Its name inside the app
+pub const ICON: &str = "seren";
+
 pub fn set(app: &AppHandle) -> tauri::Result<()> {
-    let t = TrayIconBuilder::with_id("seren").tooltip("Seren").on_tray_icon_event(|t, e| {
+    let t = TrayIconBuilder::with_id(ICON).tooltip("Seren").on_tray_icon_event(|t, e| {
         if let TrayIconEvent::Click { rect, button_state, .. } = e
             && button_state == PRESS
         {
@@ -51,7 +56,11 @@ fn toggle(t: &TrayIcon, icon: Rect) -> tauri::Result<()> {
     if hold(&GONE).is_some_and(|t| t.elapsed() < JUST) {
         return Ok(());
     }
-    let put = |w: &WebviewWindow| spot(t, icon).map_or(Ok(()), |s| place(w, s.corner()));
+    let high = SIZE.1 + if update::offered(app) { LINE } else { 0.0 };
+    let put = |w: &WebviewWindow| {
+        w.set_size(LogicalSize::new(SIZE.0, high))?;
+        spot(t, icon).map_or(Ok(()), |s| place(w, s.corner(high)))
+    };
     let Some(w) = app.get_webview_window(WINDOW) else {
         *hold(&WANTED) = Some(Instant::now());
         return put(&build(app)?);
@@ -151,9 +160,9 @@ struct Spot {
 
 impl Spot {
     /// Below the icon if it is in the top half of the screen, above it if in the bottom half.
-    fn corner(&self) -> (f64, f64) {
+    fn corner(&self, high: f64) -> (f64, f64) {
         let Spot { icon: [ix, iy, iw, ih], screen: [_, sy, _, sh], work: [x, y, w, h], scale } = *self;
-        let (gap, wide, high) = (GAP * scale, SIZE.0 * scale, SIZE.1 * scale);
+        let (gap, wide, high) = (GAP * scale, SIZE.0 * scale, high * scale);
         let left = (ix + iw / 2.0 - wide / 2.0).min(x + w - wide - gap).max(x + gap);
         let top = if iy + ih / 2.0 < sy + sh / 2.0 { y.max(iy + ih) + gap } else { (y + h).min(iy) - high - gap };
         (left, top)
@@ -321,12 +330,13 @@ mod tests {
 
     #[test]
     fn the_window_stays_next_to_the_icon_and_on_its_screen() {
-        let bar = |x: f64| Spot { icon: [x, -98.0, 34.0, 30.0], screen: [1512.0, -98.0, 1920.0, 1080.0], work: [1512.0, -68.0, 1920.0, 1050.0], scale: 1.0 }.corner();
+        let bar = |x: f64| Spot { icon: [x, -98.0, 34.0, 30.0], screen: [1512.0, -98.0, 1920.0, 1080.0], work: [1512.0, -68.0, 1920.0, 1050.0], scale: 1.0 }.corner(SIZE.1);
         assert_eq!(bar(2400.0), (2417.0 - SIZE.0 / 2.0, -68.0 + GAP));
         assert_eq!(bar(3390.0).0, 3432.0 - SIZE.0 - GAP);
         assert_eq!(bar(1520.0).0, 1512.0 + GAP);
 
         let taskbar = Spot { icon: [3000.0, 2090.0, 48.0, 48.0], screen: [0.0, 0.0, 3840.0, 2160.0], work: [0.0, 0.0, 3840.0, 2070.0], scale: 1.5 };
-        assert_eq!(taskbar.corner(), (3024.0 - SIZE.0 * 0.75, 2070.0 - (SIZE.1 + GAP) * 1.5));
+        assert_eq!(taskbar.corner(SIZE.1), (3024.0 - SIZE.0 * 0.75, 2070.0 - (SIZE.1 + GAP) * 1.5));
+        assert_eq!(taskbar.corner(SIZE.1 + LINE).1, taskbar.corner(SIZE.1).1 - LINE * 1.5, "the longer one grows away from the taskbar");
     }
 }

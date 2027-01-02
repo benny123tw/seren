@@ -59,7 +59,7 @@ fn open(app: &AppHandle) -> tauri::Result<()> {
     use crate::shelf::hold;
     use std::sync::Mutex;
     use tauri::{LogicalPosition, TitleBarStyle, WebviewUrl, WebviewWindowBuilder};
-    const SIZE: (f64, f64) = (660.0, 488.0);
+    const SIZE: (f64, f64) = (660.0, 632.0);
     // Tauri does not stop two windows with the same name from being built at once
     static ONE: Mutex<()> = Mutex::new(());
     let _one = hold(&ONE);

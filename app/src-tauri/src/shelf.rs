@@ -88,6 +88,7 @@ pub struct Change {
     pub battery_pause: Option<bool>,
     pub follow_spaces: Option<bool>,
     pub lock_screen: Option<bool>,
+    pub check_updates: Option<bool>,
     pub gap: Option<f64>,
 }
 
@@ -382,6 +383,7 @@ impl Shelf {
             battery_pause: c.battery_pause.unwrap_or(was.battery_pause),
             follow_spaces: c.follow_spaces.unwrap_or(was.follow_spaces),
             lock_screen: c.lock_screen.unwrap_or(was.lock_screen),
+            check_updates: c.check_updates.unwrap_or(was.check_updates),
             gap: c.gap.unwrap_or(was.gap),
         };
         let moved = was.gap != s.gap;

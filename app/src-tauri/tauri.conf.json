@@ -32,6 +32,13 @@
       "devCsp": null
     }
   },
+  "plugins": {
+    "updater": {
+      "endpoints": ["https://github.com/benny123tw/seren/releases/latest/download/latest.json"],
+      "pubkey": "",
+      "requireSignedVersion": true
+    }
+  },
   "bundle": {
     "active": true,
     "targets": "all",

@@ -60,7 +60,8 @@ The library is in `~/Library/Application Support/studio.benny.seren`; set `SEREN
 | `src/pictures.ts`, `src/Context.vue` | What can be done to the selected pictures: trash, copy, show in Finder; and the context menu |
 | `src/desk.ts`, `src/Desktop.vue`, `src/Reel.vue` | Desktop page: changing wallpaper and undo, the three hanging modes, the picture strip |
 | `src/tidy.ts`, `src/Tidy.vue` | Tidy page: what has been chosen, undoing one step at a time, the three tabs |
-| `src/settings.ts`, `src/Settings.vue`, `src/Prefs.vue` | Settings: available actions, the three groups of settings, the macOS settings window |
+| `src/settings.ts`, `src/Settings.vue`, `src/Prefs.vue` | Settings: available actions, the groups of settings, the macOS settings window |
+| `src/update.ts`, `src-tauri/src/update.rs` | Finding a new version, downloading and installing it. Only Rust talks to the network |
 | `src/Tray.vue`, `src-tauri/src/tray.rs` | The menu bar icon and its popover |
 | `src/color.ts` | Derives the whole interface's colors from the main screen's wallpaper |
 | `src/crop.ts` | The crop math; must match `display::cover` and `display::span` in `core` |
@@ -155,6 +156,16 @@ The installers are not signed with a paid certificate, so both systems may stop 
 
 On macOS, a normal window that receives keyboard input activates the whole app, so the popover is switched to the system's `NSPanel` after it is built (`float` in `tray.rs`). Two other approaches were tried: subclassing the window's original class, which makes AppKit abort as soon as it gives the window the keyboard; and not switching classes, where the popover gets no keyboard input, so neither Esc nor switching apps closes it. `_setPreventsActivation:` is a method Apple does not document. Without it everything looks right, but clicking the popover with the mouse brings up the main window. The `prefs` part of `check.sh` checks this flag.
 
+## Watch out when changing updates
+
+Seren looks for a new version ten seconds after it opens and then once a day, unless that is switched off. It never installs one without a click. `tauri-plugin-updater` does the download, the signature and the replacing.
+
+- On Windows the installer ends the app without `RunEvent::Exit`, so whatever has to happen before quitting also belongs in `on_before_exit` in `update.rs`. Windows may refuse the installer, and then the app goes on, so nothing there may be final.
+- macOS opens the app from a read-only place when it is still on the disk image, and sometimes from a hidden copy even when it is in Applications. Nothing can be replaced there, so Seren says so instead of failing after the download. Having Finder move the app out and back from a script did not stop the hidden copy (2027-01-02, macOS 26), so in that case Seren points to the download instead.
+- After an update the system opens the app again, without the environment of the old one. A bundle built with the `probe` feature therefore reads a file next to it and does not start without a fake desktop.
+
+`check.sh PICTURES update` updates 0.0.1 to 0.0.2 on macOS, with a server on this Mac and a key made on the spot. It also tries a changed file, an old file announced as new, no connection, a disk image, and an update in the middle of a try-on.
+
 ## Watch out when changing how videos play
 
 The wallpaper is always the video's first frame, and the video plays in a window of its own on top of it (`film.rs`). So every failure leaves a picture, and hanging, undo and try-on need to know nothing about videos. The film thread asks `Engine::up` what is on the screens and opens, moves or closes windows until they match.
@@ -180,7 +191,9 @@ If Seren is turned off under Login Items in System Settings, the macOS settings 
 ## Not tried yet
 
 - Windows: `cargo test` passes on GitHub Actions, with a fake desktop and trash. The app has been used on one real PC, on 2027-01-01. The only problem was that the browser's own shortcuts worked in it. They were turned off after that, which has not been checked on a PC.
-- Opening a downloaded release on macOS, where the system blocks it at first.
+- Updating a real release, on either system. On macOS an app without a paid certificate has replaced itself in `check.sh`; on Windows only the installer has been run with the arguments of an update, on GitHub Actions.
+- What Seren says when macOS runs a hidden copy of it. Only tested with a made-up path, because programs may not make such a copy themselves.
+- After an update macOS may ask again for access to folders, because without a paid certificate every version looks like a new app to it.
 - Retina displays, and libraries larger than 1,207 pictures.
 - Try-on has been run only once on the real desktop (one screen, one picture, Esc to restore), and the wallpaper and system settings returned to how they were. Changing repeatedly, keeping, undo, restoring when the panel closes or the app quits, and hanging directly from the wall have only been tested with the fake desktop.
 - Videos have played on the real desktop only twice, both on 2027-01-01. The first time was for 90 seconds (one 1920x1080 screen, two of macOS's own 4K aerials). Hanging, changing and undo, a test window covering the desktop, Seren in full screen and another program changing the wallpaper worked, and the wallpaper and system settings returned to how they were. The edge was left out of the covered check after that. In the second trial, of about 20 seconds, the video stayed paused under real maximized windows. Clicking icons over a video, waking from sleep, battery, several screens, a Retina display and HDR recordings have not been tried. In all other tests the videos play in windows outside the screens, where being covered, battery and Reduce motion are switches.

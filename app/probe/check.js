@@ -1184,8 +1184,8 @@ window.addEventListener('DOMContentLoaded', async () => {
         await until('two folders', () => rows().length === 3 && row('downloads').textContent.includes('5 張'))
         await until('window opened', async () => (await windows()).settings)
         ok(
-          'folders, counts, three groups of settings',
-          row('wallpapers').textContent.includes('6 張') && $$('.groups h2').length === 3 && $$('.switch').length === 3,
+          'folders, counts, four groups of settings',
+          row('wallpapers').textContent.includes('6 張') && $$('.groups h2').length === 4 && $$('.switch').length === 4,
           rows().join(' | '),
         )
         ok(
@@ -2087,6 +2087,140 @@ window.addEventListener('DOMContentLoaded', async () => {
       ok('no errors', !errors.length, errors.join(' | '))
     },
 
+    // cfg.name says what the version on offer is like
+    async update() {
+      const look = () => call('update_look')
+      const open = async (w) => !!Object.fromEntries(await call('windows'))[w]
+      const row = (name) => $$('.groups section > .row').find((r) => r.textContent.trim().startsWith(name))
+      const about = () => row('Seren ')?.textContent ?? ''
+      const press = () => row('Seren ').querySelector('.soft').click()
+      const flip = () => row('自動檢查更新').querySelector('.switch').click()
+      const on = async () => (await call('settings')).check_updates
+      const kept = (n) => until(n, async () => (await call('open')).tiles.length === cfg.total)
+      const refused = async () => {
+        press()
+        await until('refused', () => about().includes('簽名不對，沒有安裝'))
+        const l = await look()
+        ok('a wrong signature is not installed', l.version === '0.0.1' && l.step === 'rest', about())
+        ok('it can be tried again', row('Seren ').querySelector('.soft').textContent === '再試一次')
+      }
+      const { version } = await look()
+      if (me === 'tray') {
+        await until('popover opened', () => open('tray'))
+        const line = () => $('.tray .menu button').textContent.trim()
+        await until('offered', () => line() === '更新到 0.0.2 並重新打開')
+        const r = $('.tray')
+        ok(
+          'the popover offers it and still fits',
+          r.scrollHeight <= r.clientHeight,
+          `${r.scrollHeight} / ${r.clientHeight}`,
+        )
+        await shot(`a5-popover-${cfg.look}`)
+        return void key('Escape')
+      }
+      if (me === 'settings') {
+        await until('settings', () => about() && row('自動檢查更新'))
+        await until('window opened', () => open('settings'))
+        if (version === '0.0.2') {
+          ok('the settings name the new version', about().startsWith('Seren 0.0.2'), about())
+          await shot('a7-updated')
+        } else if (cfg.name === 'offline') {
+          await wait(12000)
+          const l = await look()
+          ok('a check on its own fails quietly', !l.checked && !l.trouble && about().includes('還沒檢查過'), about())
+          const p = $('.prefs')
+          ok(
+            'all visible without scrolling',
+            p.scrollHeight <= p.clientHeight + 1,
+            `${p.scrollHeight} / ${p.clientHeight}`,
+          )
+          await shot('a1-never-checked')
+          press()
+          await until('says why', () => about().includes('連不上 GitHub'))
+          ok('asked to check, it says what is wrong', true, about())
+          await shot('a2-offline')
+          flip()
+          await until('switched off', async () => !(await on()))
+          await call('configure', { settings: { follow_spaces: false } })
+        } else if (cfg.name === 'altered') {
+          await wait(12000)
+          ok('switched off, it does not check', !(await look()).checked)
+          press()
+          await until('found', () => about().includes('有新版 0.0.2，看看改了什麼'))
+          await shot('a3-found')
+          await refused()
+          await shot('a4-wrong-signature')
+          flip()
+          await until('switched on', on)
+        } else if (cfg.name === 'image') {
+          press()
+          await until('found', () => about().includes('有新版 0.0.2。先把 Seren 搬進'))
+          ok('from a disk image it says to move the app first', row('Seren ').querySelector('.soft').disabled, about())
+          await shot('a8-disk-image')
+        } else {
+          await until('found on its own', async () => (await look()).found === '0.0.2')
+          press()
+          await until('downloading or beyond', async () => (await look()).step !== 'rest')
+          return
+        }
+        return void call('plugin:window|close', { label: 'settings' })
+      }
+      if (me === 'try') {
+        await say('     trying a picture on display 1')
+        // Once it is ready, the panel closes the settings
+        await until('main window put away', async () => !(await call('plugin:window|is_visible', { label: 'main' })))
+        await call('prefs')
+        return until('replaced', () => false, 60000)
+      }
+      if (me !== 'main') return
+      const settle = async () => {
+        await call('prefs')
+        await until('settings window', () => open('settings'))
+        await until('settings window closed', async () => !(await open('settings')), 60000)
+      }
+      if (version === '0.0.2') {
+        await say('     opened again as 0.0.2')
+        await kept('the library is still there')
+        const [s, a] = [await call('settings'), await call('album_all')]
+        ok('library, album and settings are kept', !s.follow_spaces && a.length === 1 && a[0].images.length === 2)
+        await settle()
+        return void setTimeout(() => say('done'), 0)
+      }
+      if (cfg.name === 'offline') {
+        await until('first launch screen', () => $('.start h1'))
+        await call('add', { paths: [`${cfg.out}/update/pictures`], goal: null })
+        await kept('pictures are in')
+        const { tiles } = await call('open')
+        await call('album_new', { images: tiles.slice(0, 2).map((t) => t.id), display: null })
+      }
+      await kept('library')
+      if (cfg.name === 'older') {
+        await until('found on its own', async () => (await look()).found === '0.0.3')
+        ok('switched on again, it finds a version by itself', true)
+        await until('photo wall', () => $('.sorter'))
+        $('[aria-label="更多"]').click()
+        await until('menu', () => $$('.more button').length === 7)
+        $$('.more button')[6].click()
+        await until('settings page', () => about().includes('有新版 0.0.3'))
+        row('自動檢查更新').scrollIntoView()
+        await shot('a6-windows')
+        return refused()
+      }
+      if (cfg.name === 'good') {
+        await until('found on its own', async () => (await look()).found === '0.0.2')
+        await call('poke')
+        await until('popover', () => open('tray'))
+        await until('popover closed', async () => !(await open('tray')))
+        const { tiles } = await call('open')
+        const was = (await call('screens'))[0].hash
+        const other = tiles.find((t) => t.hash !== was)
+        await call('try_start', { display: '1', image: other.id, list: [other.id] })
+        await until('trying', async () => (await call('screens'))[0].hash === other.hash)
+        // Hidden during a try-on, this page may sleep. Its panel goes on
+        return until('replaced', () => false, 60000)
+      }
+      await settle()
+    },
     async page() {
       const drop = () => $$('.groups section:first-of-type .soft').find((b) => b.textContent === '移除')
       await until('photo wall', () => $('.sorter'))
@@ -2127,7 +2261,7 @@ window.addEventListener('DOMContentLoaded', async () => {
       ok('Delete trashes the selected picture on Windows, Ctrl+Z brings it back', true)
       await more('暫停所有輪播')
       $$('.more button')[6].click()
-      await until('settings page', () => $$('.switch').length === 3 && $('.prefs h1'))
+      await until('settings page', () => $$('.switch').length === 4 && $('.prefs h1'))
       ok(
         'the More menu opens the settings page, lock screen is here',
         !$('.more') &&
@@ -2674,9 +2808,9 @@ window.addEventListener('DOMContentLoaded', async () => {
       await wait(800)
     },
   }
-  if (me === 'try' && !['try', 'full', 'play'].includes(cfg.run)) return
-  if (me === 'settings' && !['prefs', 'quiet'].includes(cfg.run)) return
-  if (me === 'tray' && !['tray', 'quiet', 'menu'].includes(cfg.run)) return
+  if (me === 'try' && !['try', 'full', 'play', 'update'].includes(cfg.run)) return
+  if (me === 'settings' && !['prefs', 'quiet', 'update'].includes(cfg.run)) return
+  if (me === 'tray' && !['tray', 'quiet', 'menu', 'update'].includes(cfg.run)) return
   try {
     await run[cfg.run]()
   } catch (e) {
