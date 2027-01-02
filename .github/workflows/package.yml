@@ -27,8 +27,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: macOS, os: macos-latest, bundle: dmg, file: '*.dmg' }
-          - { name: Windows, os: windows-latest, bundle: nsis, file: '*.exe' }
+          - { name: macOS, os: macos-latest, bundles: 'app,dmg', files: 'dmg/Seren_*' }
+          - { name: Windows, os: windows-latest, bundles: nsis, files: 'nsis/*.exe' }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     defaults:
@@ -50,11 +50,21 @@ jobs:
           workspaces: app/src-tauri
           key: installer
       - run: pnpm install --frozen-lockfile
-      - run: pnpm tauri build --bundles ${{ matrix.bundle }}
+      - run: pnpm tauri build --bundles ${{ matrix.bundles }}
+      # An installed Seren replaces itself with this. On Windows it runs the installer
+      - name: Pack the app for updates
+        if: runner.os == 'macOS'
+        working-directory: app/src-tauri/target/release/bundle
+        run: |
+          dmg=$(ls dmg/Seren_*.dmg)
+          COPYFILE_DISABLE=1 tar --no-xattrs -czf "${dmg%.dmg}.app.tar.gz" -C macos Seren.app
+          mkdir "$RUNNER_TEMP/unpacked"
+          tar -xzf "${dmg%.dmg}.app.tar.gz" -C "$RUNNER_TEMP/unpacked"
+          codesign --verify --deep --strict --verbose=2 "$RUNNER_TEMP/unpacked/Seren.app"
       - uses: actions/upload-artifact@v7
         with:
           name: seren-${{ matrix.name }}
-          path: app/src-tauri/target/release/bundle/${{ matrix.bundle }}/${{ matrix.file }}
+          path: app/src-tauri/target/release/bundle/${{ matrix.files }}
           if-no-files-found: error
       # The window stays hidden until its page has loaded, so a visible one means more than a running process
       - name: Copy it out of the disk image and see that it opens
@@ -101,6 +111,23 @@ jobs:
           if ($app.HasExited) { throw "Seren quit with code $($app.ExitCode)" }
           if ($app.MainWindowHandle -eq 0) { throw 'No window after a minute' }
           "Window `"$($app.MainWindowTitle)`" is open"
+          Stop-Process $app
+      # What an installed Seren does to update itself, with the same arguments. It has quit by then
+      - name: Install it again as an update and see that it opens by itself
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem src-tauri/target/release/bundle/nsis/*.exe
+          $install = Start-Process $setup -ArgumentList '/P /UPDATE /R /ARGS' -PassThru
+          if (-not $install.WaitForExit(120000)) { throw 'The installer is still there after two minutes' }
+          if ($install.ExitCode -ne 0) { throw "The installer ended with code $($install.ExitCode)" }
+          for ($i = 0; $i -lt 60; $i++) {
+            $app = Get-Process Seren -ErrorAction SilentlyContinue | Where-Object MainWindowHandle -ne 0
+            if ($app) { break }
+            Start-Sleep 1
+          }
+          if (-not $app) { throw 'No window after a minute' }
+          "Window `"$($app.MainWindowTitle)`" is open again"
           Stop-Process $app
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}

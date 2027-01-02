@@ -115,9 +115,29 @@ On `main`, up to date and with the tests passed:
 pnpm release
 ```
 
-It asks for the next version, writes it to `package.json`, commits `chore: release vX.Y.Z`, tags it and pushes both. Nothing else needs the number. The tag starts "Release" (`.github/workflows/release.yml`), which runs the tests, builds the installers for macOS and Windows, opens each app once and then **publishes the release right away**. The notes come from the `feat`, `fix` and `perf` commits that touch `app/` or `core/`.
+It asks for the next version, writes it to `package.json`, commits `chore: release vX.Y.Z`, tags it and pushes both. Nothing else needs the number. The tag starts "Release" (`.github/workflows/release.yml`), which runs the tests, builds the installers for macOS and Windows, opens each app once, signs the updates and then **publishes the release right away**. The notes come from the `feat`, `fix` and `perf` commits that touch `app/` or `core/`.
 
 If it fails, nothing is published but the tag is already there. Run it again from the Actions page if it was bad luck, otherwise fix it and release the next number.
+
+### The key for updates
+
+An installed Seren reads `latest.json` from the newest release, downloads the file it names and installs it only if it was signed with our key. This has nothing to do with the paid certificates of Apple and Microsoft. The public half of the key is `plugins.updater.pubkey` in `src-tauri/tauri.conf.json`. The private half is only in the repository's secrets and in a backup of the owner:
+
+```bash
+pnpm tauri signer generate -w ~/.tauri/seren.key
+```
+
+```bash
+gh secret set TAURI_SIGNING_PRIVATE_KEY --repo benny123tw/seren < ~/.tauri/seren.key
+```
+
+```bash
+gh secret set TAURI_SIGNING_PRIVATE_KEY_PASSWORD --repo benny123tw/seren
+```
+
+**Keep a copy of the key and its password outside this computer.** If either is lost, no installed Seren can be updated any more, and everyone has to install the next release by hand.
+
+`latest.mjs` writes `latest.json`. It stops the release if a file is missing or a signature does not match, because GitHub cannot say so later: every installed Seren would only refuse the update.
 
 ## Installing a release
 
