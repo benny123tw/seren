@@ -121,8 +121,9 @@ jobs:
           $install = Start-Process $setup -ArgumentList '/P /UPDATE /R /ARGS' -PassThru
           if (-not $install.WaitForExit(120000)) { throw 'The installer is still there after two minutes' }
           if ($install.ExitCode -ne 0) { throw "The installer ended with code $($install.ExitCode)" }
+          # By name, because a hidden window of its own comes first
           for ($i = 0; $i -lt 60; $i++) {
-            $app = Get-Process Seren -ErrorAction SilentlyContinue | Where-Object MainWindowHandle -ne 0
+            $app = Get-Process Seren -ErrorAction SilentlyContinue | Where-Object MainWindowTitle -eq 'Seren'
             if ($app) { break }
             Start-Sleep 1
           }
