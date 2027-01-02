@@ -108,9 +108,9 @@ studio() {
 publish() {
   local to=$out/update/feed/$1 from=$2 as=$3 says=$4
   mkdir -p "$to"
-  (cd "$from" && COPYFILE_DISABLE=1 tar --no-xattrs -czf "$to/Seren.app.tar.gz" 'Seren Check.app')
-  echo 'not an installer' > "$to/Seren-setup.exe"
-  for f in Seren.app.tar.gz Seren-setup.exe; do pnpm -s tauri signer sign -f "$out/update/key" -p '' --app-version "$as" "$to/$f" > /dev/null 2>&1; done
+  (cd "$from" && COPYFILE_DISABLE=1 tar --no-xattrs -czf "$to/Seren_${as}_aarch64.app.tar.gz" 'Seren Check.app')
+  echo 'not an installer' > "$to/Seren_${as}_x64-setup.exe"
+  for f in "$to"/Seren_*; do pnpm -s tauri signer sign -f "$out/update/key" -p '' --app-version "$as" "$f" > /dev/null 2>&1; done
   node latest.mjs "$to" "$as" "http://127.0.0.1:$port/$1" "$(cat "$out/update/key.pub")"
   [ "$as" = "$says" ] || sed -i '' "s/\"version\": \"$as\"/\"version\": \"$says\"/" "$to/latest.json"
 }
@@ -212,7 +212,7 @@ for run in "${@:-tour}"; do
     publish good "$made/0.0.2" 0.0.2 0.0.2
     publish older "$made/0.0.1" 0.0.1 0.0.3
     publish altered "$made/0.0.2" 0.0.2 0.0.2
-    printf x | dd of="$out/update/feed/altered/Seren.app.tar.gz" bs=1 seek=5000000 conv=notrunc 2> /dev/null
+    printf x | dd of="$out/update/feed/altered/Seren_0.0.2_aarch64.app.tar.gz" bs=1 seek=5000000 conv=notrunc 2> /dev/null
     python3 -m http.server "$port" --bind 127.0.0.1 --directory "$out/update/feed" > "$out/update/server.txt" 2>&1 &
     server=$!
     trap 'kill $server' EXIT
