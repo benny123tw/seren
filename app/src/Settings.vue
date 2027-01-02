@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { mac, type Folder, type Settings } from './api'
+import { api, mac, type Folder, type Settings } from './api'
 import { configure, settings } from './desk'
 import { drop, login, look, narrow, rule, setLogin, WIDTHS } from './settings'
 import { browse, folders, scan, screens, sorry } from './shelf'
+import { more, offer, stand, update, watch } from './update'
 
-onMounted(() => look().catch(sorry))
+onMounted(() => Promise.all([look(), watch()]).catch(sorry))
+const todo = computed(() => offer(update.value))
 
 const reading = computed(() =>
   scan.value?.asked ? `正在讀取 ${scan.value.done.toLocaleString()} / ${scan.value.found.toLocaleString()}` : null,
@@ -68,6 +70,17 @@ const groups = computed<{ title: string; rows: Switch[] }[]>(() => {
             },
           ],
         },
+    {
+      title: '更新',
+      rows: [
+        {
+          name: '自動檢查更新',
+          note: '每天向 GitHub 查一次，不會自己安裝',
+          on: s.check_updates,
+          set: keep('check_updates'),
+        },
+      ],
+    },
   ]
 })
 </script>
@@ -102,6 +115,18 @@ const groups = computed<{ title: string; rows: Switch[] }[]>(() => {
     <template v-for="g in groups" :key="g.title">
       <h2>{{ g.title }}</h2>
       <section>
+        <div v-if="g.title === '更新'" class="row">
+          <div class="grow">
+            <div class="cut">Seren {{ update?.version }}</div>
+            <div class="num cut" :class="update?.trouble ? 'bad' : 'dim'" :title="update ? stand(update) : undefined"
+              >{{ update ? stand(update) : '打包後的 app 才能用'
+              }}<template v-if="more(update)"
+                >，<button class="pick" @click="api.updateNotes().catch(sorry)">{{ more(update) }}</button></template
+              ></div
+            >
+          </div>
+          <button class="soft" :disabled="todo.off" @click="todo.go().catch(sorry)">{{ todo.name }}</button>
+        </div>
         <div v-for="r in g.rows" :key="r.name" class="row">
           <div class="grow">
             <div class="cut">{{ r.name }}</div>

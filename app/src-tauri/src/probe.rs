@@ -5,6 +5,7 @@ use seren_core::{Error, Result as Core, desktop::Desktop, display::{Display, Rec
 use std::{
     collections::HashMap,
     ffi::c_void,
+    io::Write,
     path::{Path, PathBuf},
     sync::{Mutex, atomic::{AtomicBool, Ordering}, mpsc},
     time::{Duration, Instant},
@@ -20,6 +21,33 @@ pub fn desk() -> Option<Desk> {
     let on = std::env::var("SEREN_FAKE").ok()?;
     let walls = on.split(':').filter(|s| !s.is_empty()).zip(["1", "2", "3"]).map(|(f, d)| (d.into(), f.into())).collect();
     Some(Box::new(Fake(Mutex::new(walls))))
+}
+
+pub fn faked() -> bool {
+    std::env::var_os("SEREN_FAKE").is_some()
+}
+
+/// Opened by the system, as after an update, the app gets none of our variables and would use the real desktop.
+/// A bundle takes them from the file next to it, and does not start without.
+pub fn dress() {
+    let exe = std::env::current_exe().expect("the app has a path");
+    let Some(bundle) = exe.ancestors().find(|p| p.extension().is_some_and(|e| e == "app")) else { return };
+    let file = bundle.with_extension("env");
+    for line in std::fs::read_to_string(&file).unwrap_or_default().lines() {
+        if let Some((k, v)) = line.split_once('=') {
+            // Nothing else runs yet
+            unsafe { std::env::set_var(k, v) };
+        }
+    }
+    if !faked() || std::env::var_os("SEREN_LIBRARY").is_none() {
+        eprintln!("a bundle for checks needs a fake desktop and library, in {}", file.display());
+        std::process::exit(1);
+    }
+}
+
+/// Where the checks keep their releases, and the key these are signed with.
+pub fn feed() -> Option<(tauri::Url, String)> {
+    Some((std::env::var("SEREN_FEED").ok()?.parse().expect("SEREN_FEED is not a URL"), std::env::var("SEREN_FEED_KEY").ok()?))
 }
 
 struct Crate(PathBuf);
@@ -71,6 +99,7 @@ impl Desktop for Fake {
             return Err(Error::Missing(file.into()));
         }
         self.0.lock().unwrap().insert(display.into(), file.into());
+        note(&format!("     display {display} shows {}", file.display()));
         Ok(())
     }
 }
@@ -85,6 +114,15 @@ pub fn script(window: WebviewWindowBuilder<'_, Wry, AppHandle>) -> WebviewWindow
 #[tauri::command]
 pub fn say(line: String) {
     println!("{line}");
+    note(&line);
+}
+
+/// Opened by the system, there is nobody to read what the app prints.
+fn note(line: &str) {
+    if let Some(f) = std::env::var_os("SEREN_LOG") {
+        let mut f = std::fs::File::options().create(true).append(true).open(f).expect("cannot open the log");
+        writeln!(f, "{line}").expect("cannot write the log");
+    }
 }
 
 #[tauri::command]

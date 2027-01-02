@@ -124,12 +124,13 @@ pub struct Settings {
     pub battery_pause: bool,
     pub follow_spaces: bool,
     pub lock_screen: bool,
+    pub check_updates: bool,
     pub gap: f64,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { paused: false, battery_pause: true, follow_spaces: true, lock_screen: true, gap: 16.0 }
+        Settings { paused: false, battery_pause: true, follow_spaces: true, lock_screen: true, check_updates: true, gap: 16.0 }
     }
 }
 

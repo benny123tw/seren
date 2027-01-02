@@ -14,6 +14,7 @@
 #   ./check.sh PICTURES menu     the context menu, trashing from the library, copying, and the global shortcut. Makes its own pictures and library, fake trash and clipboard
 #   ./check.sh PICTURES film     videos: dragged in, on the wall, hung, copied and trashed. Makes its own pictures, videos and library; needs ffmpeg
 #   ./check.sh PICTURES play     videos playing behind the icons, but in windows outside every real screen. Makes its own videos and library; needs ffmpeg
+#   ./check.sh PICTURES update   the app updates itself, from a server on this Mac. Builds two versions of it with a name of their own, which takes minutes; BUNDLES keeps them for the next time
 #   ./check.sh PICTURES full    try-on while the main window is full screen; switches Spaces
 #   ./check.sh PICTURES speed    measures how smooth scrolling and resizing are. Run tour first too, and compile nothing else meanwhile
 #   ./check.sh PICTURES look     screenshots only. NAME is the file name, WIN=1 shows the Windows look, THEME=dark or light, FINDER=true opens search, BIG=true opens the big picture view, ALBUMS=true shows albums, DESK=true the desktop page, TIDY=true the tidy page (run tidy with the same OUT first)
@@ -103,18 +104,52 @@ studio() {
   # The index at its front still promises eight seconds
   head -c $(($(stat -f %z "$out/raw/whole.mp4") / 4)) "$out/raw/whole.mp4" > "$out/play/torn.mp4"
 }
+# Signed with a key made on the spot, which has nothing to do with the real one
+publish() {
+  local to=$out/update/feed/$1 from=$2 as=$3 says=$4
+  mkdir -p "$to"
+  (cd "$from" && COPYFILE_DISABLE=1 tar --no-xattrs -czf "$to/Seren_${as}_aarch64.app.tar.gz" 'Seren Check.app')
+  echo 'not an installer' > "$to/Seren_${as}_x64-setup.exe"
+  for f in "$to"/Seren_*; do pnpm -s tauri signer sign -f "$out/update/key" -p '' --app-version "$as" "$f" > /dev/null 2>&1; done
+  node latest.mjs "$to" "$as" "http://127.0.0.1:$port/$1" "$(cat "$out/update/key.pub")"
+  [ "$as" = "$says" ] || sed -i '' "s/\"version\": \"$as\"/\"version\": \"$says\"/" "$to/latest.json"
+}
+bundles() {
+  for v in 0.0.1 0.0.2; do
+    [ -d "$1/$v/Seren Check.app" ] && continue
+    echo "── building $v"
+    pnpm -s tauri build --debug --bundles app --features probe --config "{\"version\":\"$v\",\"productName\":\"Seren Check\",\"identifier\":\"studio.benny.seren.check\"}" > "$out/build-$v.txt" 2>&1 || { tail -20 "$out/build-$v.txt"; exit 1; }
+    mkdir -p "$1/$v"
+    mv 'src-tauri/target/debug/bundle/macos/Seren Check.app' "$1/$v/"
+  done
+}
+# After an update the system opens the app, without our variables, so a bundle reads them from a file next to it
+told() {
+  local at=$1 feed=$2
+  for v in SEREN_FAKE SEREN_LIBRARY SEREN_SCRIPT; do echo "$v=${!v}"; done > "$at/Seren Check.env"
+  echo "SEREN_LOG=$out/update.txt
+SEREN_FEED=http://127.0.0.1:$port/$feed/latest.json
+SEREN_FEED_KEY=$(cat "$out/update/key.pub")" >> "$at/Seren Check.env"
+}
 once() {
   local run=$1
   {
-    echo "window.SEREN_CHECK = { run: '$run', out: '$out', pics: '$pics', total: ${total:-$(($(images | wc -l) + 3))}, name: '${NAME:-look}', at: ${AT:-0.45}, finder: ${FINDER:-false}, big: ${BIG:-false}, albums: ${ALBUMS:-false}, desk: ${DESK:-false}, tidy: ${TIDY:-false} }"
+    echo "window.SEREN_CHECK = { run: '$run', out: '$out', pics: '$pics', total: ${total:-$(($(images | wc -l) + 3))}, name: '${NAME:-look}', look: '${THEME:-light}', at: ${AT:-0.45}, finder: ${FINDER:-false}, big: ${BIG:-false}, albums: ${ALBUMS:-false}, desk: ${DESK:-false}, tidy: ${TIDY:-false} }"
     [ -z "$WIN" ] || echo "window.SEREN_OS = 'win'"
     [ -z "$THEME" ] || echo "{ const old = matchMedia.bind(window); window.matchMedia = (q) => (q.includes('color-scheme') ? { matches: '$THEME' === 'dark', addEventListener() {} } : old(q)) }"
     cat probe/check.js
   } > "$SEREN_SCRIPT"
   echo "── $run"
-  local app=(src-tauri/target/debug/seren-next)
+  local app=("${APP:-src-tauri/target/debug/seren-next}")
   [ "$run" != quiet ] || app+=(--quiet)
-  "${app[@]}" | tee "$out/$run.txt"
+  if [ "${APP:-}" = opened ]; then
+    open -n -g "$out/update/app/Seren Check.app"
+    for _ in $(seq 180); do grep -qE '^(done|FAIL)' "$out/$run.txt" && break; sleep 0.5; done
+    cat "$out/$run.txt"
+    grep -q '^done' "$out/$run.txt" || { pkill -f "$out/update/app/Seren Check.app"; echo "FAIL it did not come back"; exit 1; }
+  else
+    "${app[@]}" | tee "$out/$run.txt"
+  fi
   # The exit code only counts the failures of the window that quits
   if grep -q '^FAIL' "$out/$run.txt"; then exit 1; fi
 }
@@ -163,6 +198,46 @@ for run in "${@:-tour}"; do
     [ ! -d "$SEREN_LIBRARY" ] || { echo "play needs a new OUT"; exit 1; }
     studio
     once play
+    continue
+  fi
+  if [ "$run" = update ]; then
+    export SEREN_LIBRARY="$out/update-library"
+    [ ! -d "$SEREN_LIBRARY" ] || { echo "update needs a new OUT"; exit 1; }
+    mkdir -p "$out/update/app" "$out/update/image"
+    made=${BUNDLES:-$out/update/bundles}
+    bundles "$made"
+    images | awk 'NR % 31 == 3' | head -4 | while read -r f; do draw "$f" 1600 "$(basename "$f" | tr ' ' _).jpg" update/pictures; done
+    pnpm -s tauri signer generate --ci -w "$out/update/key" > /dev/null 2>&1
+    port=$((20000 + RANDOM % 20000))
+    publish good "$made/0.0.2" 0.0.2 0.0.2
+    publish older "$made/0.0.1" 0.0.1 0.0.3
+    publish altered "$made/0.0.2" 0.0.2 0.0.2
+    printf x | dd of="$out/update/feed/altered/Seren_0.0.2_aarch64.app.tar.gz" bs=1 seek=5000000 conv=notrunc 2> /dev/null
+    python3 -m http.server "$port" --bind 127.0.0.1 --directory "$out/update/feed" > "$out/update/server.txt" 2>&1 &
+    server=$!
+    trap 'kill $server' EXIT
+    here="$out/update/app"
+    ditto "$made/0.0.1/Seren Check.app" "$here/Seren Check.app"
+    export APP="$here/Seren Check.app/Contents/MacOS/Seren" total=7
+    told "$here" nowhere && sed -i '' "s/:$port/:1/" "$here/Seren Check.env" && NAME=offline once update
+    told "$here" altered && NAME=altered once update
+    told "$here" older && NAME=older WIN=1 once update
+    ditto "$here/Seren Check.app" "$out/update/image/Seren Check.app"
+    told "$out/update/image" good
+    hdiutil create -quiet -srcfolder "$out/update/image" -format UDRO "$out/update/image.dmg"
+    hdiutil attach -quiet -nobrowse -readonly -mountpoint "$out/update/disk" "$out/update/image.dmg"
+    APP="$out/update/disk/Seren Check.app/Contents/MacOS/Seren" NAME=image once update || { hdiutil detach -quiet "$out/update/disk"; exit 1; }
+    hdiutil detach -quiet "$out/update/disk"
+    told "$here" good
+    : > "$out/update.txt"
+    APP=opened NAME=good THEME=${THEME:-dark} once update
+    log="$out/update.txt"
+    [ "$(plutil -extract CFBundleShortVersionString raw "$here/Seren Check.app/Contents/Info.plist")" = 0.0.2 ] && codesign --verify --deep --strict "$here/Seren Check.app" && echo "ok   the app was replaced and its signature is valid" || { echo "FAIL the app was not replaced"; exit 1; }
+    last=$(sed '/opened again/,$d' "$log" | grep 'display 1 shows' | tail -1)
+    [ "${last##* }" = "${SEREN_FAKE%%:*}" ] && echo "ok   the wallpaper was put back before the update" || { echo "FAIL the try-on was left on the desktop: $last"; exit 1; }
+    unset APP total
+    kill "$server"
+    trap - EXIT
     continue
   fi
   [ "$run" != turn ] || sqlite3 "$SEREN_LIBRARY/library.sqlite" 'UPDATE album SET turned = turned - 7200000'

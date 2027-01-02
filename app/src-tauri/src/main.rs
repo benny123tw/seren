@@ -36,6 +36,7 @@ mod summon;
 mod tidy;
 mod tray;
 mod trial;
+mod update;
 
 struct Home {
     shelf: Arc<Shelf>,
@@ -418,6 +419,8 @@ fn emerge(app: &AppHandle) -> tauri::Result<()> {
 }
 
 fn main() {
+    #[cfg(all(feature = "probe", target_os = "macos"))]
+    probe::dress();
     let quiet = std::env::args().any(|a| a == QUIET);
     let app = tauri::Builder::default();
     #[cfg(target_os = "macos")]
@@ -430,6 +433,7 @@ fn main() {
     }));
     let app = app
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .register_asynchronous_uri_scheme_protocol("thumb", |ctx, req, reply| {
             let app = ctx.app_handle().clone();
             tauri::async_runtime::spawn_blocking(move || {
@@ -446,6 +450,7 @@ fn main() {
             let app = app.handle();
             app.manage(house(app));
             app.manage(trial::Trial::default());
+            update::start(app);
             listen(app);
             #[cfg(target_os = "macos")]
             menu::set(app)?;
@@ -471,6 +476,7 @@ fn main() {
         album_all, album_new, album_name, album_plan, album_add, album_remove, album_order, album_delete, album_spin,
         tidy, keep_both, toss, relink, forget,
         prefs::folders, prefs::narrow, prefs::login_on, prefs::login_set, prefs::prefs,
+        update::update_look, update::update_check, update::update_install, update::update_notes,
         tray::tray_ready, tray::glance, tray::halt, tray::ban, tray::unban, tray::see, tray::leave, summon::summons,
         trial::try_start, trial::try_info, trial::try_ready, trial::try_show, trial::try_end
     ]);
@@ -480,6 +486,7 @@ fn main() {
         album_all, album_new, album_name, album_plan, album_add, album_remove, album_order, album_delete, album_spin,
         tidy, keep_both, toss, relink, forget,
         prefs::folders, prefs::narrow, prefs::login_on, prefs::login_set, prefs::prefs,
+        update::update_look, update::update_check, update::update_install, update::update_notes,
         tray::tray_ready, tray::glance, tray::halt, tray::ban, tray::unban, tray::see, tray::leave, summon::summons,
         trial::try_start, trial::try_info, trial::try_ready, trial::try_show, trial::try_end,
         probe::snapshot, probe::fling, probe::track, probe::say, probe::quit, probe::full, probe::terminate, probe::reopen, probe::size, probe::press, probe::windows, probe::poke, probe::stance, probe::chord, probe::arm, probe::strike,

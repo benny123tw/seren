@@ -25,9 +25,11 @@ tauri = { version = "2.13", features = ["macos-private-api", "tray-icon"] }
 tauri-plugin-dialog = "2"
 tauri-plugin-global-shortcut = "2.4"
 tauri-plugin-opener = "2"
+tauri-plugin-updater = { version = "2.14", default-features = false, features = ["native-tls", "system-proxy", "zip"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 block2 = "0.6"
+libc = "0.2"
 objc2 = "0.6"
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "block2", "NSAccessibility", "NSColor", "NSGraphics", "NSResponder", "NSScreen", "NSView", "NSWindow", "NSWorkspace", "objc2-core-foundation", "objc2-quartz-core"] }
 objc2-av-foundation = { version = "0.3", default-features = false, features = ["std", "AVAnimation", "AVAsset", "AVAssetTrack", "AVAssetTrackSegment", "AVComposition", "AVCompositionTrack", "AVMediaFormat", "AVPlayer", "AVPlayerItem", "AVPlayerLayer", "AVPlayerLooper", "objc2-core-foundation", "objc2-core-media", "objc2-quartz-core"] }

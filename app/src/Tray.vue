@@ -6,6 +6,7 @@ import { api, mac, type Fail, type Glance } from './api'
 import { follow } from './color'
 import Screens from './Screens.vue'
 import { screen, screens, target, tiles } from './shelf'
+import { line, update, watch } from './update'
 
 follow(() => screens.value.find((s) => s.main)?.palette ?? [])
 
@@ -60,6 +61,7 @@ function ban() {
   if (t && s) return act(() => api.ban(t.id, true, s.id), t)
 }
 const summons = ref(false)
+const newer = ref(false)
 const see = (id: number | null) => api.see(id).catch(why)
 
 const root = useTemplateRef('root')
@@ -70,12 +72,14 @@ function fresh() {
   trouble.value = ''
   banned.value = null
   root.value?.focus()
-  return look().catch(why)
+  return Promise.all([look(), watch()]).catch(why)
 }
 async function open() {
   // Until fresh data arrives, nothing can be clicked on the previous picture
   seen.value = null
   await fresh()
+  // The window was made high enough for it, or not, when it opened
+  newer.value = !!line(update.value)
   await nextTick()
   await api.trayReady().catch(why)
 }
@@ -109,6 +113,14 @@ onMounted(async () => {
     </template>
     <div v-else class="grow" :class="{ bad: trouble }">{{ trouble }}</div>
     <div class="menu">
+      <button
+        v-if="newer && line(update)"
+        :disabled="update?.step !== 'rest'"
+        :title="update?.trouble?.message"
+        @click="api.updateInstall().catch(why)"
+      >
+        <span class="cut num">{{ line(update) }}</span>
+      </button>
       <button :disabled="!banned && !(tile && screen?.more)" @click="ban">
         <span class="cut">{{ banned ? `復原，讓「${banned.name}」再出現` : '這張以後別再出現' }}</span>
       </button>

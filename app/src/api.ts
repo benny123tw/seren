@@ -35,6 +35,7 @@ export type Settings = {
   battery_pause: boolean
   follow_spaces: boolean
   lock_screen: boolean
+  check_updates: boolean
   gap: number
 }
 export type Plan = { every: 'morning' | 'hour' | 'wake'; shuffle: boolean; night_dark: boolean; paused: boolean }
@@ -82,6 +83,15 @@ export type Pile = { keep: number[]; out: number[] }
 export type Trial = { screen: string; main: boolean; tiles: Tile[]; image: number; palette: Swatch[] }
 export type Tried = { image: number; kept: boolean; changed: boolean; fail: Fail | null }
 export type Fail = { code: string; message: string }
+export type Update = {
+  version: string
+  found: string | null
+  checked: number | null
+  step: 'rest' | 'checking' | { getting: number } | 'installing'
+  trouble: Fail | null
+  /** Why this copy of the app cannot be replaced. */
+  stuck: 'outside' | 'copy' | null
+}
 export type Summary = {
   added: number
   updated: number
@@ -119,6 +129,11 @@ export const api = {
   loginOn: () => invoke<boolean | null>('login_on'),
   loginSet: (on: boolean) => invoke<void>('login_set', { on }),
   prefs: () => invoke<void>('prefs'),
+  /** Null: not available in this build. */
+  updateLook: () => invoke<Update | null>('update_look'),
+  updateCheck: () => invoke<void>('update_check'),
+  updateInstall: () => invoke<void>('update_install'),
+  updateNotes: () => invoke<void>('update_notes'),
   undo: () => invoke<boolean>('undo'),
   glance: () => invoke<Glance>('glance'),
   trayReady: () => invoke<void>('tray_ready'),
