@@ -46,6 +46,20 @@ jobs:
           pattern: seren-*
           merge-multiple: true
           path: ${{ runner.temp }}/installers
+      # Every installed Seren refuses an update that was not signed with this key. Only this step gets it
+      - name: Sign the updates
+        run: |
+          for f in "$RUNNER_TEMP"/installers/*.app.tar.gz "$RUNNER_TEMP"/installers/*-setup.exe; do
+            pnpm tauri signer sign --app-version "${GITHUB_REF_NAME#v}" "$f"
+          done
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+      # The signatures are inside latest.json, so the files with them are not published
+      - name: Write latest.json
+        run: |
+          node latest.mjs "$RUNNER_TEMP/installers" "${GITHUB_REF_NAME#v}" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME"
+          rm "$RUNNER_TEMP"/installers/*.sig
       - run: pnpm exec changelogithub --output "$RUNNER_TEMP/notes.md"
       # changelogithub could publish too, but it goes on when an upload fails. gh publishes once every file is up.
       - run: gh release create "$GITHUB_REF_NAME" --verify-tag --title "$GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/notes.md" "$RUNNER_TEMP"/installers/*
