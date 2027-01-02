@@ -3,7 +3,7 @@
 //   node latest.mjs FOLDER VERSION URL [KEY]
 //
 // URL is where the files will be. KEY is the public key, by default the one inside the app.
-// Stops if a file is missing, or if a signature does not match the file, the version or the key: every installed Seren
+// Stops if a file is missing or was built as another version, or if a signature does not match the file, the version or the key: every installed Seren
 // would refuse such an update.
 import { createHash, createPublicKey, verify } from 'node:crypto'
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -12,8 +12,11 @@ import { join } from 'node:path'
 const [folder, version, url, key] = process.argv.slice(2)
 const lines = (base64) => Buffer.from(base64, 'base64').toString().split('\n')
 const conf = JSON.parse(readFileSync(new URL('src-tauri/tauri.conf.json', import.meta.url)))
-const pub = Buffer.from(lines(key ?? conf.plugins?.updater?.pubkey ?? '')[1] ?? '', 'base64')
+const text = key ?? conf.plugins?.updater?.pubkey ?? ''
+const pub = Buffer.from(lines(text)[1] ?? '', 'base64')
 if (pub.length !== 42) throw new Error('no public key for updates in tauri.conf.json')
+// node skips a stray space or line break, the app does not
+if (Buffer.from(text, 'base64').toString('base64') !== text) throw new Error('the public key has something extra in it')
 // node wants the 32 bytes of an Ed25519 key behind this header
 const known = createPublicKey({
   key: Buffer.concat([Buffer.from('302a300506032b6570032100', 'hex'), pub.subarray(10)]),
@@ -40,8 +43,8 @@ function check(file, signature) {
 
 const platforms = {}
 for (const [platform, end] of [
-  ['darwin-aarch64', '.app.tar.gz'],
-  ['windows-x86_64', '-setup.exe'],
+  ['darwin-aarch64', `_${version}_aarch64.app.tar.gz`],
+  ['windows-x86_64', `_${version}_x64-setup.exe`],
 ]) {
   const found = readdirSync(folder).filter((f) => f.endsWith(end))
   if (found.length !== 1) throw new Error(`expected one *${end}, found ${found.length}`)

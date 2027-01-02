@@ -136,7 +136,7 @@ gh secret set TAURI_SIGNING_PRIVATE_KEY --repo benny123tw/seren < ~/.tauri/seren
 gh secret set TAURI_SIGNING_PRIVATE_KEY_PASSWORD --repo benny123tw/seren
 ```
 
-**Keep a copy of the key and its password outside this computer.** If either is lost, no installed Seren can be updated any more, and everyone has to install the next release by hand.
+**Keep a copy of the key and its password outside this computer.** If either is lost, no installed Seren can be updated any more, and everyone has to install the next release by hand. The same happens if the key is changed: an installed Seren only trusts the one it came with.
 
 `latest.mjs` writes `latest.json`. It stops the release if a file is missing or a signature does not match, because GitHub cannot say so later: every installed Seren would only refuse the update.
 
