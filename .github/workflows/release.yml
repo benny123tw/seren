@@ -46,7 +46,7 @@ jobs:
           pattern: seren-*
           merge-multiple: true
           path: ${{ runner.temp }}/installers
-      # Every installed Seren refuses an update that was not signed with this key. Only this step sees it
+      # Every installed Seren refuses an update that was not signed with this key. Only this step gets it
       - name: Sign the updates
         run: |
           for f in "$RUNNER_TEMP"/installers/*.app.tar.gz "$RUNNER_TEMP"/installers/*-setup.exe; do
